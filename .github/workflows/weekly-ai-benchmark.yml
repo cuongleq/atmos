@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   update-ai-models:
-    name: Collect WMO Obs, Train Hybrid AI & Build
+    name: Collect 30-Point VN Obs, Train National Spatial AI & Build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -29,15 +29,21 @@ jobs:
       - name: Install Python ML dependencies
         run: pip install -r ai/requirements.txt
 
-      - name: Collect 12-month Vietnam WMO station obs & Open-Meteo previous-runs
+      - name: Collect 12-month 17 WMO + 6 Dak Lak + 7 Strategic Vietnam Anchors
         env:
           PYTHONUTF8: '1'
-        run: python ai/collect_ground_history.py --start 2025-03-01 --end 2026-02-25 --sleep 2.0
+        run: |
+          python ai/collect_ground_history.py --start 2025-03-01 --end 2026-02-25 --sleep 2.0
+          python ai/collect_daklak.py --start 2025-03-01 --end 2026-02-25 --sleep 2.0
+          python ai/collect_vietnam_anchors.py --start 2025-03-01 --end 2026-02-25 --sleep 2.0
 
-      - name: Train Hybrid EMOS + LightGBM Residual + Conformal AI & export JSON
+      - name: Train WMO, Dak Lak & Nationwide 31-Feature Spatial Hybrid AI
         env:
           PYTHONUTF8: '1'
-        run: python ai/train_ai_postproc.py
+        run: |
+          python ai/train_ai_postproc.py
+          python ai/train_daklak_ai.py
+          python ai/train_national_spatial_ai.py
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -58,10 +64,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add dist/ai-benchmark.json dist/ai-models.json dist/index.html dist/app.js dist/app.js.map dist/health.json dist/sw.js dist/sw.js.map
+          git add dist/ai-benchmark.json dist/daklak-benchmark.json dist/national-ai-benchmark.json dist/ai-models.json dist/index.html dist/app.js dist/app.js.map dist/health.json dist/sw.js dist/sw.js.map
           if git diff --cached --quiet; then
             echo "No AI benchmark or model updates to commit."
           else
-            git commit -m "chore(ai): weekly 12m WMO benchmark & Hybrid AI model refresh"
+            git commit -m "chore(ai): weekly 30-point Vietnam & Spatial AI model refresh"
             git push
           fi

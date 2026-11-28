@@ -261,6 +261,15 @@ async function assembleHtml() {
   }
   const daklakBenchStr = JSON.stringify(daklakBench).replace(/</g, '\\u003c');
   html = html.replace('/*DAKLAK_BENCHMARK_JSON*/', () => daklakBenchStr);
+
+  // Nationwide 30-point + Spatial AI benchmark data (optional)
+  const nationalBenchPath = join(DIST, 'national-ai-benchmark.json');
+  let nationalBench = { stub: true, leaveLocationOut: [], nationalChronological: [], anchorResults: [] };
+  if (existsSync(nationalBenchPath)) {
+    nationalBench = JSON.parse(readFileSync(nationalBenchPath, 'utf8'));
+  }
+  const nationalBenchStr = JSON.stringify(nationalBench).replace(/</g, '\\u003c');
+  html = html.replace('/*NATIONAL_BENCHMARK_JSON*/', () => nationalBenchStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

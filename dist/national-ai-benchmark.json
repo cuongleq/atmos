@@ -1,0 +1,3402 @@
+{
+  "stub": false,
+  "generatedAt": "2026-11-28T18:06:14Z",
+  "scope": "Toàn lãnh thổ Việt Nam (Đất liền · Cao nguyên · ĐBSCL · Hải đảo Hoàng Sa & Trường Sa)",
+  "sources": {
+    "totalPoints": 30,
+    "wmoStations": 17,
+    "daklakSubregions": 6,
+    "strategicAnchors": 7,
+    "liveOpenSources": [
+      "Meteostat Bulk v2 (17 trạm WMO thực đo theo giờ)",
+      "AviationWeather Live METAR (VVNB, VVDN, VVTS, VVCR, VVPQ...)",
+      "ECMWF ERA5-Land 9 km + ERA5 Seamless (đất liền & biển đảo)",
+      "NASA POWER Hourly GPM IMERG (lượng mưa vệ tinh PRECTOTCORR)",
+      "Open-Meteo Elevation + 7 Mô hình Vật lý + ECMWF AIFS 0.25°",
+      "WATEC Vrain Open API (kết nối trạm đo mưa tự động đối tác)"
+    ],
+    "catalog": {
+      "wmo": [
+        {
+          "id": "camau",
+          "name": "Cà Mau",
+          "lat": 9.17,
+          "lon": 105.17,
+          "elevM": 2.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "caobang",
+          "name": "Cao Bằng",
+          "lat": 22.67,
+          "lon": 106.25,
+          "elevM": 244.0,
+          "rows": 8156,
+          "zone": ""
+        },
+        {
+          "id": "danang",
+          "name": "Đà Nẵng",
+          "lat": 16.0544,
+          "lon": 108.2022,
+          "elevM": 7.0,
+          "rows": 8685,
+          "zone": ""
+        },
+        {
+          "id": "donghoi",
+          "name": "Đồng Hới (Quảng Bình)",
+          "lat": 17.52,
+          "lon": 106.58,
+          "elevM": 7.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "haiphong",
+          "name": "Hải Phòng (Phù Liễn)",
+          "lat": 20.8,
+          "lon": 106.63,
+          "elevM": 116.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "hanoi",
+          "name": "Hà Nội (Nội Bài)",
+          "lat": 21.0285,
+          "lon": 105.8542,
+          "elevM": 12.0,
+          "rows": 8685,
+          "zone": ""
+        },
+        {
+          "id": "hcm",
+          "name": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+          "lat": 10.8231,
+          "lon": 106.6297,
+          "elevM": 19.0,
+          "rows": 8685,
+          "zone": ""
+        },
+        {
+          "id": "hue",
+          "name": "Huế (Phú Bài)",
+          "lat": 16.4015,
+          "lon": 107.7026,
+          "elevM": 17.0,
+          "rows": 8297,
+          "zone": ""
+        },
+        {
+          "id": "langson",
+          "name": "Lạng Sơn",
+          "lat": 21.83,
+          "lon": 106.77,
+          "elevM": 259.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "nhatrang",
+          "name": "Nha Trang",
+          "lat": 12.2395,
+          "lon": 109.196,
+          "elevM": 10.0,
+          "rows": 8178,
+          "zone": ""
+        },
+        {
+          "id": "phanthiet",
+          "name": "Phan Thiết (Bình Thuận)",
+          "lat": 10.93,
+          "lon": 108.1,
+          "elevM": 8.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "phuquoc",
+          "name": "Phú Quốc (Kiên Giang)",
+          "lat": 10.22,
+          "lon": 103.97,
+          "elevM": 4.0,
+          "rows": 8163,
+          "zone": ""
+        },
+        {
+          "id": "pleiku",
+          "name": "Pleiku (Gia Lai)",
+          "lat": 13.98,
+          "lon": 108.0,
+          "elevM": 801.0,
+          "rows": 8177,
+          "zone": ""
+        },
+        {
+          "id": "quynhon",
+          "name": "Quy Nhơn",
+          "lat": 13.77,
+          "lon": 109.22,
+          "elevM": 6.0,
+          "rows": 8178,
+          "zone": ""
+        },
+        {
+          "id": "sonla",
+          "name": "Sơn La",
+          "lat": 21.33,
+          "lon": 103.9,
+          "elevM": 676.0,
+          "rows": 8156,
+          "zone": ""
+        },
+        {
+          "id": "thanhhoa",
+          "name": "Thanh Hóa",
+          "lat": 19.8,
+          "lon": 105.78,
+          "elevM": 5.0,
+          "rows": 8151,
+          "zone": ""
+        },
+        {
+          "id": "vinh",
+          "name": "Vinh (Nghệ An)",
+          "lat": 18.7,
+          "lon": 105.67,
+          "elevM": 6.0,
+          "rows": 8177,
+          "zone": ""
+        }
+      ],
+      "daklak": [
+        {
+          "id": "dl_bmt",
+          "name": "Buôn Ma Thuột (Tây Nguyên)",
+          "lat": 12.6675,
+          "lon": 108.0378,
+          "elevM": 515.0,
+          "rows": 8688,
+          "zone": "Cao nguyên trung tâm"
+        },
+        {
+          "id": "dl_buonho",
+          "name": "Buôn Hồ (Bắc Đắk Lắk)",
+          "lat": 12.9195,
+          "lon": 108.263,
+          "elevM": 710.0,
+          "rows": 8688,
+          "zone": "Cao nguyên phía Bắc"
+        },
+        {
+          "id": "dl_mdrak",
+          "name": "M'Đrắk (Đông Trường Sơn)",
+          "lat": 12.742,
+          "lon": 108.765,
+          "elevM": 460.0,
+          "rows": 8688,
+          "zone": "Đèo Phượng Hoàng · giáp duyên hải"
+        },
+        {
+          "id": "dl_songcau",
+          "name": "P. Sông Cầu (Vịnh Xuân Đài)",
+          "lat": 13.4556,
+          "lon": 109.2235,
+          "elevM": 10.0,
+          "rows": 8688,
+          "zone": "Ven biển phía Đông Bắc"
+        },
+        {
+          "id": "dl_songhinh",
+          "name": "Sông Hinh (Trung du Đắk Lắk mới)",
+          "lat": 12.978,
+          "lon": 108.926,
+          "elevM": 150.0,
+          "rows": 8688,
+          "zone": "Lưu vực sông Ba · chuyển tiếp núi–biển"
+        },
+        {
+          "id": "dl_tuyhoa",
+          "name": "Tuy Hòa (Ven biển Đắk Lắk mới)",
+          "lat": 13.0955,
+          "lon": 109.3209,
+          "elevM": 12.0,
+          "rows": 8688,
+          "zone": "Đồng bằng ven biển Phú Yên cũ"
+        }
+      ],
+      "anchors": [
+        {
+          "id": "vn_cantho",
+          "name": "Cần Thơ (ĐBSCL Trung tâm)",
+          "lat": 10.0452,
+          "lon": 105.7469,
+          "elevM": 3.0,
+          "rows": 8688,
+          "zone": "Đồng bằng sông Cửu Long"
+        },
+        {
+          "id": "vn_condao",
+          "name": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+          "lat": 8.686,
+          "lon": 106.605,
+          "elevM": 6.0,
+          "rows": 8688,
+          "zone": "Hải đảo Nam Biển Đông"
+        },
+        {
+          "id": "vn_dalat",
+          "name": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+          "lat": 11.9469,
+          "lon": 108.4583,
+          "elevM": 1511.0,
+          "rows": 8688,
+          "zone": "Cao nguyên Langbiang"
+        },
+        {
+          "id": "vn_hagiang",
+          "name": "Hà Giang (Đông Bắc Bộ)",
+          "lat": 22.8233,
+          "lon": 104.9836,
+          "elevM": 120.0,
+          "rows": 8688,
+          "zone": "Vùng núi cực Bắc"
+        },
+        {
+          "id": "vn_hoangsa",
+          "name": "Quần đảo Hoàng Sa (Đà Nẵng)",
+          "lat": 16.5333,
+          "lon": 111.6167,
+          "elevM": 3.0,
+          "rows": 8688,
+          "zone": "Hải đảo Bắc Biển Đông"
+        },
+        {
+          "id": "vn_sapa",
+          "name": "Sa Pa (Lào Cai · Tây Bắc)",
+          "lat": 22.3364,
+          "lon": 103.8438,
+          "elevM": 1514.0,
+          "rows": 8688,
+          "zone": "Núi cao Tây Bắc"
+        },
+        {
+          "id": "vn_truongsa",
+          "name": "Quần đảo Trường Sa (Khánh Hòa)",
+          "lat": 8.644,
+          "lon": 111.92,
+          "elevM": 4.0,
+          "rows": 8688,
+          "zone": "Hải đảo Nam Biển Đông"
+        }
+      ]
+    }
+  },
+  "split": {
+    "train_end": "2025-11-30",
+    "purge_days": 7,
+    "test_start": "2025-12-08",
+    "test_end": "2026-02-25"
+  },
+  "lloHoldoutIds": [
+    "vn_sapa",
+    "danang",
+    "dl_bmt",
+    "vn_dalat",
+    "vn_condao"
+  ],
+  "spatialValidationIds": [
+    "caobang",
+    "dl_tuyhoa",
+    "hue",
+    "pleiku",
+    "vn_cantho"
+  ],
+  "headline": {
+    "totalLocations": 30,
+    "localNodes": 30,
+    "wmoNodes": 17,
+    "regionalAndAnchorNodes": 13,
+    "nationalTestHoursMax": 53601,
+    "nationalVarsBetterThanEqualWeight": 3,
+    "nationalVarsBetterThanEmos": 3,
+    "nationalMeanSkillVsEqualPct": 4.92,
+    "nationalMeanSkillVsEmosPct": 2.12,
+    "nationalMeanCoverage80Pct": 81.0,
+    "lloEvaluated": 20,
+    "lloBetterThanEqualWeight": 13,
+    "lloBetterThanEmos": 17,
+    "lloMeanSkillVsEqualPct": 5.13,
+    "lloMeanSkillVsEmosPct": 8.64,
+    "lloMeanCoverage80Pct": 84.2,
+    "lloVarMeanSkillVsEqualPct": {
+      "temperature_2m": 0.98,
+      "relative_humidity_2m": 6.46,
+      "wind_speed_10m": 1.54,
+      "precipitation": 11.57
+    },
+    "browserBundleKb": 1634.3
+  },
+  "nationalChronological": [
+    {
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "screenedTrainBiasStations": [
+        "sonla(+3.96)"
+      ],
+      "nTrain": 188393,
+      "nTest": 53601,
+      "wRes": 1.0,
+      "nTrees": 21,
+      "featureMode": "spatial31",
+      "maxFidelityDiff": 1.8e-06,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 53601,
+          "rmse": 1.4521,
+          "mae": 0.9829,
+          "bias": -0.2698
+        },
+        "ecmwf_aifs": {
+          "n": 53601,
+          "rmse": 1.4776,
+          "mae": 1.0702,
+          "bias": 0.1984
+        },
+        "equal_weight": {
+          "n": 53601,
+          "rmse": 1.3453,
+          "mae": 0.9159,
+          "bias": -0.1743
+        },
+        "emos_ridge": {
+          "n": 53601,
+          "rmse": 1.2766,
+          "mae": 0.8696,
+          "bias": -0.0731
+        },
+        "spatial_ai": {
+          "n": 53601,
+          "rmse": 1.1951,
+          "mae": 0.8056,
+          "bias": -0.1392
+        }
+      },
+      "skillAiVsEqualPct": 11.16,
+      "skillAiVsEmosPct": 6.38,
+      "coverage80Pct": 79.9,
+      "pinballLoss": 0.289,
+      "topFeatures": [
+        {
+          "name": "geo_elev_km",
+          "sharePct": 28.8
+        },
+        {
+          "name": "geo_lon",
+          "sharePct": 22.0
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 12.9
+        },
+        {
+          "name": "geo_lat",
+          "sharePct": 9.8
+        },
+        {
+          "name": "m_meteofrance_seamless",
+          "sharePct": 4.5
+        },
+        {
+          "name": "phys_std",
+          "sharePct": 3.8
+        }
+      ]
+    },
+    {
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "screenedTrainBiasStations": [],
+      "nTrain": 194746,
+      "nTest": 53601,
+      "wRes": 1.0,
+      "nTrees": 1,
+      "featureMode": "spatial31",
+      "maxFidelityDiff": 4e-07,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 53601,
+          "rmse": 6.4426,
+          "mae": 4.7067,
+          "bias": 0.6545
+        },
+        "ecmwf_aifs": {
+          "n": 53601,
+          "rmse": 6.5596,
+          "mae": 4.8872,
+          "bias": 1.2512
+        },
+        "equal_weight": {
+          "n": 53601,
+          "rmse": 5.973,
+          "mae": 4.472,
+          "bias": 0.4398
+        },
+        "emos_ridge": {
+          "n": 53601,
+          "rmse": 5.5361,
+          "mae": 4.1599,
+          "bias": 0.3511
+        },
+        "spatial_ai": {
+          "n": 53601,
+          "rmse": 5.5063,
+          "mae": 4.0916,
+          "bias": 0.5139
+        }
+      },
+      "skillAiVsEqualPct": 7.81,
+      "skillAiVsEmosPct": 0.54,
+      "coverage80Pct": 83.2,
+      "pinballLoss": 1.3267,
+      "topFeatures": [
+        {
+          "name": "geo_lat",
+          "sharePct": 42.9
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 28.6
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 14.3
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 14.3
+        }
+      ]
+    },
+    {
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "screenedTrainBiasStations": [
+        "caobang(+4.57)",
+        "donghoi(+11.91)",
+        "hcm(+3.86)",
+        "langson(+4.26)",
+        "nhatrang(+10.26)",
+        "phanthiet(+8.19)",
+        "quynhon(+4.46)",
+        "sonla(+3.83)",
+        "thanhhoa(+5.02)",
+        "vinh(+7.24)",
+        "dl_songcau(+4.38)"
+      ],
+      "nTrain": 124324,
+      "nTest": 53601,
+      "wRes": 1.0,
+      "nTrees": 60,
+      "featureMode": "spatial31",
+      "maxFidelityDiff": 5.6e-06,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 53601,
+          "rmse": 7.9599,
+          "mae": 4.9663,
+          "bias": -2.695
+        },
+        "ecmwf_aifs": {
+          "n": 53601,
+          "rmse": 7.5187,
+          "mae": 4.4805,
+          "bias": -3.1611
+        },
+        "equal_weight": {
+          "n": 53601,
+          "rmse": 6.9647,
+          "mae": 4.5826,
+          "bias": -3.371
+        },
+        "emos_ridge": {
+          "n": 53601,
+          "rmse": 6.967,
+          "mae": 4.3965,
+          "bias": -2.7475
+        },
+        "spatial_ai": {
+          "n": 53601,
+          "rmse": 7.0151,
+          "mae": 4.2168,
+          "bias": -2.801
+        }
+      },
+      "skillAiVsEqualPct": -0.72,
+      "skillAiVsEmosPct": -0.69,
+      "coverage80Pct": 73.5,
+      "pinballLoss": 1.4397,
+      "topFeatures": [
+        {
+          "name": "geo_lon",
+          "sharePct": 19.7
+        },
+        {
+          "name": "geo_elev_km",
+          "sharePct": 10.0
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 9.5
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 7.0
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.8
+        },
+        {
+          "name": "geo_lat",
+          "sharePct": 6.1
+        }
+      ]
+    },
+    {
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "screenedTrainBiasStations": [],
+      "nTrain": 192850,
+      "nTest": 52313,
+      "wRes": 1.0,
+      "nTrees": 60,
+      "featureMode": "causal28",
+      "maxFidelityDiff": 4e-06,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 52313,
+          "rmse": 0.3445,
+          "mae": 0.0979,
+          "bias": 0.034
+        },
+        "ecmwf_aifs": {
+          "n": 52313,
+          "rmse": 0.2785,
+          "mae": 0.0911,
+          "bias": 0.0326
+        },
+        "equal_weight": {
+          "n": 52313,
+          "rmse": 0.271,
+          "mae": 0.074,
+          "bias": 0.0062
+        },
+        "emos_ridge": {
+          "n": 52313,
+          "rmse": 0.2732,
+          "mae": 0.1061,
+          "bias": 0.0407
+        },
+        "spatial_ai": {
+          "n": 52313,
+          "rmse": 0.2671,
+          "mae": 0.0913,
+          "bias": 0.0294
+        }
+      },
+      "skillAiVsEqualPct": 1.44,
+      "skillAiVsEmosPct": 2.23,
+      "coverage80Pct": 87.5,
+      "pinballLoss": 0.0319,
+      "topFeatures": [
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 14.6
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 11.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 11.0
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 10.7
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.3
+        },
+        {
+          "name": "phys_mean",
+          "sharePct": 8.1
+        }
+      ]
+    }
+  ],
+  "leaveLocationOut": [
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.9675,
+          "mae": 1.6398,
+          "bias": -1.5308
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.9448,
+          "mae": 0.7572,
+          "bias": 0.3695
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.6276,
+          "mae": 1.4358,
+          "bias": -1.4135
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.3846,
+          "mae": 2.2425,
+          "bias": -2.2411
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 1.7508,
+          "mae": 1.5927,
+          "bias": -1.5842
+        }
+      },
+      "skillAiVsEqualPct": -7.57,
+      "skillAiVsEmosPct": 26.58,
+      "coverage80Pct": 80.8
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "featureMode": "spatial31",
+      "nTest": 1917,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1917,
+          "rmse": 1.4835,
+          "mae": 1.2341,
+          "bias": -0.8589
+        },
+        "ecmwf_aifs": {
+          "n": 1917,
+          "rmse": 1.3297,
+          "mae": 1.0594,
+          "bias": -0.5247
+        },
+        "equal_weight": {
+          "n": 1917,
+          "rmse": 1.5593,
+          "mae": 1.3102,
+          "bias": -1.161
+        },
+        "emos_ridge": {
+          "n": 1917,
+          "rmse": 1.6738,
+          "mae": 1.4327,
+          "bias": -1.3118
+        },
+        "spatial_ai": {
+          "n": 1917,
+          "rmse": 1.494,
+          "mae": 1.266,
+          "bias": -1.0822
+        }
+      },
+      "skillAiVsEqualPct": 4.19,
+      "skillAiVsEmosPct": 10.74,
+      "coverage80Pct": 40.9
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.7739,
+          "mae": 0.6045,
+          "bias": 0.1994
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.1875,
+          "mae": 1.0395,
+          "bias": 0.9828
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.5401,
+          "mae": 0.4237,
+          "bias": -0.0145
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.5834,
+          "mae": 0.4547,
+          "bias": -0.148
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.5772,
+          "mae": 0.4473,
+          "bias": 0.2231
+        }
+      },
+      "skillAiVsEqualPct": -6.87,
+      "skillAiVsEmosPct": 1.06,
+      "coverage80Pct": 98.4
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.0281,
+          "mae": 0.7927,
+          "bias": 0.02
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.7889,
+          "mae": 1.5372,
+          "bias": 1.4751
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.6629,
+          "mae": 0.5018,
+          "bias": 0.0781
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.7162,
+          "mae": 0.5485,
+          "bias": 0.0358
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.8249,
+          "mae": 0.6446,
+          "bias": 0.435
+        }
+      },
+      "skillAiVsEqualPct": -24.44,
+      "skillAiVsEmosPct": -15.18,
+      "coverage80Pct": 93.5
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.242,
+          "mae": 0.1837,
+          "bias": 0.0367
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.3692,
+          "mae": 0.3351,
+          "bias": 0.3317
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.2872,
+          "mae": 0.2417,
+          "bias": 0.229
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.211,
+          "mae": 0.1661,
+          "bias": 0.0776
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.1735,
+          "mae": 0.1317,
+          "bias": 0.0623
+        }
+      },
+      "skillAiVsEqualPct": 39.59,
+      "skillAiVsEmosPct": 17.77,
+      "coverage80Pct": 100.0
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 6.9789,
+          "mae": 5.4474,
+          "bias": 1.5839
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 6.0739,
+          "mae": 4.7891,
+          "bias": -0.4578
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 5.4049,
+          "mae": 4.0942,
+          "bias": 2.3818
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 5.1749,
+          "mae": 3.9458,
+          "bias": 1.4637
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 5.1038,
+          "mae": 3.8707,
+          "bias": 1.1243
+        }
+      },
+      "skillAiVsEqualPct": 5.57,
+      "skillAiVsEmosPct": 1.37,
+      "coverage80Pct": 90.7
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "featureMode": "spatial31",
+      "nTest": 1917,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1917,
+          "rmse": 7.4017,
+          "mae": 5.8936,
+          "bias": 2.1555
+        },
+        "ecmwf_aifs": {
+          "n": 1917,
+          "rmse": 7.6789,
+          "mae": 6.2911,
+          "bias": 1.8195
+        },
+        "equal_weight": {
+          "n": 1917,
+          "rmse": 8.0464,
+          "mae": 6.6095,
+          "bias": 5.3042
+        },
+        "emos_ridge": {
+          "n": 1917,
+          "rmse": 7.2572,
+          "mae": 5.9348,
+          "bias": 4.1347
+        },
+        "spatial_ai": {
+          "n": 1917,
+          "rmse": 6.9884,
+          "mae": 5.7659,
+          "bias": 3.3404
+        }
+      },
+      "skillAiVsEqualPct": 13.15,
+      "skillAiVsEmosPct": 3.7,
+      "coverage80Pct": 64.7
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.0256,
+          "mae": 3.763,
+          "bias": 0.963
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.1873,
+          "mae": 3.3292,
+          "bias": -0.0208
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 4.5492,
+          "mae": 3.6311,
+          "bias": 2.8821
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 4.646,
+          "mae": 3.6561,
+          "bias": 2.8104
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 3.5598,
+          "mae": 2.7198,
+          "bias": 1.2127
+        }
+      },
+      "skillAiVsEqualPct": 21.75,
+      "skillAiVsEmosPct": 23.38,
+      "coverage80Pct": 94.5
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 9.0791,
+          "mae": 6.5036,
+          "bias": 0.0849
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 9.1896,
+          "mae": 7.413,
+          "bias": -0.1641
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 6.1585,
+          "mae": 4.5222,
+          "bias": 0.0429
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 6.6336,
+          "mae": 4.7788,
+          "bias": 0.1696
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 7.024,
+          "mae": 5.1514,
+          "bias": -0.8034
+        }
+      },
+      "skillAiVsEqualPct": -14.05,
+      "skillAiVsEmosPct": -5.89,
+      "coverage80Pct": 78.3
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "featureMode": "spatial31",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.0517,
+          "mae": 2.4464,
+          "bias": 1.1339
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.9299,
+          "mae": 1.5245,
+          "bias": -0.9161
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.1009,
+          "mae": 1.6499,
+          "bias": -0.9027
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.1519,
+          "mae": 1.7374,
+          "bias": -0.5553
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 1.9776,
+          "mae": 1.5849,
+          "bias": -0.8241
+        }
+      },
+      "skillAiVsEqualPct": 5.87,
+      "skillAiVsEmosPct": 8.1,
+      "coverage80Pct": 98.2
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.5971,
+          "mae": 2.1395,
+          "bias": 0.0652
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.1689,
+          "mae": 1.8905,
+          "bias": -1.8558
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.3677,
+          "mae": 1.0957,
+          "bias": 0.2687
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.8965,
+          "mae": 1.5601,
+          "bias": 1.2165
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 1.2146,
+          "mae": 0.9942,
+          "bias": -0.0535
+        }
+      },
+      "skillAiVsEqualPct": 11.19,
+      "skillAiVsEmosPct": 35.96,
+      "coverage80Pct": 99.1
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "featureMode": "causal28",
+      "nTest": 1917,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1917,
+          "rmse": 4.879,
+          "mae": 3.7512,
+          "bias": 1.6599
+        },
+        "ecmwf_aifs": {
+          "n": 1917,
+          "rmse": 4.5777,
+          "mae": 3.6353,
+          "bias": 1.1693
+        },
+        "equal_weight": {
+          "n": 1917,
+          "rmse": 4.1115,
+          "mae": 3.2065,
+          "bias": 0.3218
+        },
+        "emos_ridge": {
+          "n": 1917,
+          "rmse": 4.218,
+          "mae": 3.4179,
+          "bias": 1.2516
+        },
+        "spatial_ai": {
+          "n": 1917,
+          "rmse": 4.5835,
+          "mae": 3.7445,
+          "bias": 2.0031
+        }
+      },
+      "skillAiVsEqualPct": -11.48,
+      "skillAiVsEmosPct": -8.67,
+      "coverage80Pct": 46.6
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.4761,
+          "mae": 3.5619,
+          "bias": 1.1009
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.7681,
+          "mae": 2.232,
+          "bias": 1.0773
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.7004,
+          "mae": 2.1456,
+          "bias": -1.2574
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.578,
+          "mae": 2.0835,
+          "bias": -0.3098
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 2.5635,
+          "mae": 2.0213,
+          "bias": 0.4278
+        }
+      },
+      "skillAiVsEqualPct": 5.07,
+      "skillAiVsEmosPct": 0.56,
+      "coverage80Pct": 82.4
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.6551,
+          "mae": 4.6452,
+          "bias": 3.5814
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.5769,
+          "mae": 2.0151,
+          "bias": -1.2756
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.3407,
+          "mae": 1.8477,
+          "bias": -0.4518
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.8046,
+          "mae": 2.3247,
+          "bias": 1.3149
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 2.3426,
+          "mae": 1.9402,
+          "bias": 0.3667
+        }
+      },
+      "skillAiVsEqualPct": -0.08,
+      "skillAiVsEmosPct": 16.47,
+      "coverage80Pct": 85.6
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.973,
+          "mae": 4.1293,
+          "bias": 3.7239
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 3.0211,
+          "mae": 2.2839,
+          "bias": 1.3451
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.7262,
+          "mae": 2.9381,
+          "bias": 2.3269
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.8715,
+          "mae": 3.0666,
+          "bias": 2.6355
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 3.6152,
+          "mae": 2.9543,
+          "bias": 2.4968
+        }
+      },
+      "skillAiVsEqualPct": 2.98,
+      "skillAiVsEmosPct": 6.62,
+      "coverage80Pct": 69.8
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.1689,
+          "mae": 0.054,
+          "bias": 0.0209
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1321,
+          "mae": 0.0759,
+          "bias": 0.061
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.137,
+          "mae": 0.0658,
+          "bias": 0.0467
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.111,
+          "mae": 0.0818,
+          "bias": 0.0675
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.1077,
+          "mae": 0.0723,
+          "bias": 0.0588
+        }
+      },
+      "skillAiVsEqualPct": 21.39,
+      "skillAiVsEmosPct": 2.97,
+      "coverage80Pct": 87.0
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "featureMode": "causal28",
+      "nTest": 1609,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1609,
+          "rmse": 0.3399,
+          "mae": 0.1455,
+          "bias": -0.0001
+        },
+        "ecmwf_aifs": {
+          "n": 1609,
+          "rmse": 0.3654,
+          "mae": 0.1665,
+          "bias": 0.0315
+        },
+        "equal_weight": {
+          "n": 1609,
+          "rmse": 0.3892,
+          "mae": 0.1649,
+          "bias": 0.0155
+        },
+        "emos_ridge": {
+          "n": 1609,
+          "rmse": 0.3662,
+          "mae": 0.1624,
+          "bias": 0.0024
+        },
+        "spatial_ai": {
+          "n": 1609,
+          "rmse": 0.3586,
+          "mae": 0.1562,
+          "bias": 0.0052
+        }
+      },
+      "skillAiVsEqualPct": 7.86,
+      "skillAiVsEmosPct": 2.08,
+      "coverage80Pct": 80.4
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.0839,
+          "mae": 0.0201,
+          "bias": -0.003
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.0489,
+          "mae": 0.0148,
+          "bias": -0.0126
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.0416,
+          "mae": 0.0132,
+          "bias": -0.0097
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.0579,
+          "mae": 0.0474,
+          "bias": 0.0359
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.0435,
+          "mae": 0.0233,
+          "bias": 0.0072
+        }
+      },
+      "skillAiVsEqualPct": -4.57,
+      "skillAiVsEmosPct": 24.87,
+      "coverage80Pct": 99.1
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.1467,
+          "mae": 0.0523,
+          "bias": -0.0022
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.0952,
+          "mae": 0.0401,
+          "bias": -0.0014
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.0989,
+          "mae": 0.0375,
+          "bias": -0.0161
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.0959,
+          "mae": 0.0604,
+          "bias": 0.0274
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.0803,
+          "mae": 0.0391,
+          "bias": 0.0032
+        }
+      },
+      "skillAiVsEqualPct": 18.81,
+      "skillAiVsEmosPct": 16.27,
+      "coverage80Pct": 96.8
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "featureMode": "causal28",
+      "nTest": 1920,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.2294,
+          "mae": 0.0481,
+          "bias": -0.0044
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1289,
+          "mae": 0.0344,
+          "bias": -0.0152
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.1402,
+          "mae": 0.0353,
+          "bias": -0.0163
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1251,
+          "mae": 0.0628,
+          "bias": 0.0254
+        },
+        "spatial_ai": {
+          "n": 1920,
+          "rmse": 0.1201,
+          "mae": 0.0425,
+          "bias": 0.0014
+        }
+      },
+      "skillAiVsEqualPct": 14.34,
+      "skillAiVsEmosPct": 4.0,
+      "coverage80Pct": 97.3
+    }
+  ],
+  "anchorResults": [
+    {
+      "stationId": "vn_cantho",
+      "stationName": "Cần Thơ (ĐBSCL Trung tâm)",
+      "zone": "Đồng bằng sông Cửu Long",
+      "elevM": 3.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.6097,
+          "mae": 0.4564,
+          "bias": 0.1241
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.9878,
+          "mae": 0.8217,
+          "bias": 0.7345
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.8253,
+          "mae": 0.6614,
+          "bias": 0.5671
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.5368,
+          "mae": 0.415,
+          "bias": 0.1724
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.5021,
+          "mae": 0.3882,
+          "bias": 0.114
+        }
+      },
+      "skillAiVsEqualPct": 39.16,
+      "skillAiVsEmosPct": 6.46,
+      "skillAifsVsIfsPct": -62.01,
+      "coverage80Pct": 87.9,
+      "pinballLoss": 0.1255,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 11.7
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 10.0
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 9.1
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 7.4
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 7.4
+        }
+      ]
+    },
+    {
+      "stationId": "vn_cantho",
+      "stationName": "Cần Thơ (ĐBSCL Trung tâm)",
+      "zone": "Đồng bằng sông Cửu Long",
+      "elevM": 3.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 48,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.8247,
+          "mae": 2.9125,
+          "bias": -0.2594
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.1576,
+          "mae": 3.3932,
+          "bias": -0.9651
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 5.8582,
+          "mae": 4.9289,
+          "bias": -4.5046
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.417,
+          "mae": 2.6899,
+          "bias": -0.3374
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.1537,
+          "mae": 2.4787,
+          "bias": -0.4509
+        }
+      },
+      "skillAiVsEqualPct": 46.17,
+      "skillAiVsEmosPct": 7.71,
+      "skillAifsVsIfsPct": -8.7,
+      "coverage80Pct": 84.1,
+      "pinballLoss": 0.792,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 9.6
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.6
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 8.6
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 7.8
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 7.8
+        }
+      ]
+    },
+    {
+      "stationId": "vn_cantho",
+      "stationName": "Cần Thơ (ĐBSCL Trung tâm)",
+      "zone": "Đồng bằng sông Cửu Long",
+      "elevM": 3.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.8,
+      "nTrees": 34,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.6254,
+          "mae": 2.0782,
+          "bias": 0.6305
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.1837,
+          "mae": 1.7147,
+          "bias": 0.2534
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.0709,
+          "mae": 1.6366,
+          "bias": 0.3949
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.034,
+          "mae": 1.6164,
+          "bias": 0.5048
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.796,
+          "mae": 1.4261,
+          "bias": 0.4724
+        }
+      },
+      "skillAiVsEqualPct": 13.27,
+      "skillAiVsEmosPct": 11.7,
+      "skillAifsVsIfsPct": 16.82,
+      "coverage80Pct": 82.9,
+      "pinballLoss": 0.461,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 10.1
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 9.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 8.6
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.0
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 6.7
+        }
+      ]
+    },
+    {
+      "stationId": "vn_cantho",
+      "stationName": "Cần Thơ (ĐBSCL Trung tâm)",
+      "zone": "Đồng bằng sông Cửu Long",
+      "elevM": 3.0,
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 49,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.314,
+          "mae": 0.0617,
+          "bias": 0.0207
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1427,
+          "mae": 0.0461,
+          "bias": 0.0086
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.1665,
+          "mae": 0.0415,
+          "bias": 0.0075
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1767,
+          "mae": 0.1411,
+          "bias": 0.1192
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1391,
+          "mae": 0.0681,
+          "bias": 0.0366
+        }
+      },
+      "skillAiVsEqualPct": 16.46,
+      "skillAiVsEmosPct": 21.28,
+      "skillAifsVsIfsPct": 54.55,
+      "coverage80Pct": 94.9,
+      "pinballLoss": 0.0261,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 14.6
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 14.6
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 11.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 6.0
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 5.8
+        }
+      ]
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 6.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 54,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.242,
+          "mae": 0.1837,
+          "bias": 0.0367
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.3692,
+          "mae": 0.3351,
+          "bias": 0.3317
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.2872,
+          "mae": 0.2417,
+          "bias": 0.229
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.2085,
+          "mae": 0.1626,
+          "bias": -0.0915
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1696,
+          "mae": 0.1301,
+          "bias": 0.0684
+        }
+      },
+      "skillAiVsEqualPct": 40.95,
+      "skillAiVsEmosPct": 18.66,
+      "skillAifsVsIfsPct": -52.56,
+      "coverage80Pct": 99.5,
+      "pinballLoss": 0.0578,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 10.2
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 9.1
+        },
+        {
+          "name": "m_icon_global",
+          "sharePct": 6.6
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.6
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 6.2
+        }
+      ]
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 6.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 20,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.0517,
+          "mae": 2.4464,
+          "bias": 1.1339
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.9299,
+          "mae": 1.5245,
+          "bias": -0.9161
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.1009,
+          "mae": 1.6499,
+          "bias": -0.9027
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.9698,
+          "mae": 1.5728,
+          "bias": 0.5483
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.6287,
+          "mae": 1.3151,
+          "bias": 0.1144
+        }
+      },
+      "skillAiVsEqualPct": 22.48,
+      "skillAiVsEmosPct": 17.32,
+      "skillAifsVsIfsPct": 36.76,
+      "coverage80Pct": 97.3,
+      "pinballLoss": 0.4731,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 19.1
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 10.1
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 7.4
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.9
+        },
+        {
+          "name": "all8_std",
+          "sharePct": 6.4
+        }
+      ]
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 6.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 7,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.973,
+          "mae": 4.1293,
+          "bias": 3.7239
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 3.0211,
+          "mae": 2.2839,
+          "bias": 1.3451
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.7262,
+          "mae": 2.9381,
+          "bias": 2.3269
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.5706,
+          "mae": 2.7939,
+          "bias": 2.2302
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 2.9659,
+          "mae": 2.2314,
+          "bias": 1.3621
+        }
+      },
+      "skillAiVsEqualPct": 20.4,
+      "skillAiVsEmosPct": 16.94,
+      "skillAifsVsIfsPct": 39.25,
+      "coverage80Pct": 89.7,
+      "pinballLoss": 0.7202,
+      "topFeatures": [
+        {
+          "name": "x_prcp",
+          "sharePct": 14.3
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 13.0
+        },
+        {
+          "name": "m_gfs_global",
+          "sharePct": 10.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 9.1
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 6.5
+        }
+      ]
+    },
+    {
+      "stationId": "vn_condao",
+      "stationName": "Côn Đảo (Bà Rịa – Vũng Tàu)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 6.0,
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.2294,
+          "mae": 0.0481,
+          "bias": -0.0044
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1289,
+          "mae": 0.0344,
+          "bias": -0.0152
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.1402,
+          "mae": 0.0353,
+          "bias": -0.0163
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1569,
+          "mae": 0.1248,
+          "bias": 0.0983
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1473,
+          "mae": 0.113,
+          "bias": 0.0851
+        }
+      },
+      "skillAiVsEqualPct": -5.06,
+      "skillAiVsEmosPct": 6.12,
+      "skillAifsVsIfsPct": 43.81,
+      "coverage80Pct": 92.4,
+      "pinballLoss": 0.0337,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 37.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 12.5
+        },
+        {
+          "name": "all8_mean",
+          "sharePct": 12.5
+        },
+        {
+          "name": "phys_mean",
+          "sharePct": 12.5
+        }
+      ]
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "zone": "Cao nguyên Langbiang",
+      "elevM": 1511.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.0281,
+          "mae": 0.7927,
+          "bias": 0.02
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.7889,
+          "mae": 1.5372,
+          "bias": 1.4751
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.6629,
+          "mae": 0.5018,
+          "bias": 0.0781
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.6698,
+          "mae": 0.5118,
+          "bias": 0.0416
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.5752,
+          "mae": 0.4349,
+          "bias": -0.0739
+        }
+      },
+      "skillAiVsEqualPct": 13.23,
+      "skillAiVsEmosPct": 14.12,
+      "skillAifsVsIfsPct": -74.0,
+      "coverage80Pct": 75.1,
+      "pinballLoss": 0.1511,
+      "topFeatures": [
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 11.2
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 9.6
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 8.3
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 6.9
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 6.9
+        }
+      ]
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "zone": "Cao nguyên Langbiang",
+      "elevM": 1511.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 53,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 9.0791,
+          "mae": 6.5036,
+          "bias": 0.0849
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 9.1896,
+          "mae": 7.413,
+          "bias": -0.1641
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 6.1585,
+          "mae": 4.5222,
+          "bias": 0.0429
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 6.4322,
+          "mae": 4.7012,
+          "bias": 1.5893
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 5.7509,
+          "mae": 4.3716,
+          "bias": 2.025
+        }
+      },
+      "skillAiVsEqualPct": 6.62,
+      "skillAiVsEmosPct": 10.59,
+      "skillAifsVsIfsPct": -1.22,
+      "coverage80Pct": 61.0,
+      "pinballLoss": 1.6922,
+      "topFeatures": [
+        {
+          "name": "x_temp",
+          "sharePct": 10.8
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 9.6
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 9.4
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 8.2
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 7.8
+        }
+      ]
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "zone": "Cao nguyên Langbiang",
+      "elevM": 1511.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.8,
+      "nTrees": 1,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.6551,
+          "mae": 4.6452,
+          "bias": 3.5814
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.5769,
+          "mae": 2.0151,
+          "bias": -1.2756
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.3407,
+          "mae": 1.8477,
+          "bias": -0.4518
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.4435,
+          "mae": 1.8582,
+          "bias": -1.021
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 2.3792,
+          "mae": 1.8253,
+          "bias": -1.3739
+        }
+      },
+      "skillAiVsEqualPct": -1.64,
+      "skillAiVsEmosPct": 2.63,
+      "skillAifsVsIfsPct": 54.43,
+      "coverage80Pct": 69.5,
+      "pinballLoss": 0.5847,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 27.3
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 9.1
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 9.1
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 9.1
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 9.1
+        }
+      ]
+    },
+    {
+      "stationId": "vn_dalat",
+      "stationName": "Đà Lạt (Lâm Đồng · Cao nguyên)",
+      "zone": "Cao nguyên Langbiang",
+      "elevM": 1511.0,
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.1467,
+          "mae": 0.0523,
+          "bias": -0.0022
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.0952,
+          "mae": 0.0401,
+          "bias": -0.0014
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.0989,
+          "mae": 0.0375,
+          "bias": -0.0161
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.193,
+          "mae": 0.17,
+          "bias": 0.1516
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.0882,
+          "mae": 0.0513,
+          "bias": 0.0192
+        }
+      },
+      "skillAiVsEqualPct": 10.82,
+      "skillAiVsEmosPct": 54.3,
+      "skillAifsVsIfsPct": 35.11,
+      "coverage80Pct": 97.4,
+      "pinballLoss": 0.0331,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 17.6
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 11.1
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 10.3
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 6.5
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 6.3
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hagiang",
+      "stationName": "Hà Giang (Đông Bắc Bộ)",
+      "zone": "Vùng núi cực Bắc",
+      "elevM": 120.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.8,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.936,
+          "mae": 1.6176,
+          "bias": 1.066
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.1515,
+          "mae": 0.9501,
+          "bias": 0.6248
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.8364,
+          "mae": 1.5915,
+          "bias": 1.2047
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.2719,
+          "mae": 1.0192,
+          "bias": 0.3743
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.8272,
+          "mae": 0.6387,
+          "bias": 0.0054
+        }
+      },
+      "skillAiVsEqualPct": 54.96,
+      "skillAiVsEmosPct": 34.96,
+      "skillAifsVsIfsPct": 40.52,
+      "coverage80Pct": 83.6,
+      "pinballLoss": 0.2074,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 11.7
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 9.9
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 9.7
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 7.8
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 7.4
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hagiang",
+      "stationName": "Hà Giang (Đông Bắc Bộ)",
+      "zone": "Vùng núi cực Bắc",
+      "elevM": 120.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 45,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 8.3002,
+          "mae": 6.8406,
+          "bias": -5.2094
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 5.5128,
+          "mae": 4.4318,
+          "bias": -1.8359
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 5.4721,
+          "mae": 4.2645,
+          "bias": 0.6414
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 5.1172,
+          "mae": 3.9414,
+          "bias": 0.3257
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 5.016,
+          "mae": 3.8536,
+          "bias": -0.457
+        }
+      },
+      "skillAiVsEqualPct": 8.34,
+      "skillAiVsEmosPct": 1.98,
+      "skillAifsVsIfsPct": 33.58,
+      "coverage80Pct": 78.9,
+      "pinballLoss": 1.2629,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 12.3
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 7.7
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 7.5
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 7.0
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 6.2
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hagiang",
+      "stationName": "Hà Giang (Đông Bắc Bộ)",
+      "zone": "Vùng núi cực Bắc",
+      "elevM": 120.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.9196,
+          "mae": 1.5416,
+          "bias": -0.916
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.7707,
+          "mae": 1.5043,
+          "bias": -1.4494
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.2225,
+          "mae": 0.9544,
+          "bias": -0.3943
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.1785,
+          "mae": 0.9233,
+          "bias": -0.1401
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.9441,
+          "mae": 0.7523,
+          "bias": -0.1021
+        }
+      },
+      "skillAiVsEqualPct": 22.77,
+      "skillAiVsEmosPct": 19.89,
+      "skillAifsVsIfsPct": 7.76,
+      "coverage80Pct": 86.0,
+      "pinballLoss": 0.2435,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 9.9
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 8.9
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 7.8
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 7.2
+        },
+        {
+          "name": "m_icon_global",
+          "sharePct": 6.8
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hoangsa",
+      "stationName": "Quần đảo Hoàng Sa (Đà Nẵng)",
+      "zone": "Hải đảo Bắc Biển Đông",
+      "elevM": 3.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.349,
+          "mae": 0.2586,
+          "bias": 0.0935
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.2775,
+          "mae": 0.2127,
+          "bias": 0.1373
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.3115,
+          "mae": 0.2399,
+          "bias": 0.0834
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.2822,
+          "mae": 0.2286,
+          "bias": -0.1083
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.2329,
+          "mae": 0.1842,
+          "bias": -0.0692
+        }
+      },
+      "skillAiVsEqualPct": 25.23,
+      "skillAiVsEmosPct": 17.47,
+      "skillAifsVsIfsPct": 20.49,
+      "coverage80Pct": 94.3,
+      "pinballLoss": 0.0694,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 10.5
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 7.1
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.6
+        },
+        {
+          "name": "m_icon_global",
+          "sharePct": 5.7
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hoangsa",
+      "stationName": "Quần đảo Hoàng Sa (Đà Nẵng)",
+      "zone": "Hải đảo Bắc Biển Đông",
+      "elevM": 3.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.499,
+          "mae": 2.6557,
+          "bias": 0.4734
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.6436,
+          "mae": 2.0479,
+          "bias": -0.4135
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.1706,
+          "mae": 2.4608,
+          "bias": 0.5533
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.0079,
+          "mae": 2.2771,
+          "bias": 1.036
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 2.5741,
+          "mae": 1.9638,
+          "bias": 0.3902
+        }
+      },
+      "skillAiVsEqualPct": 18.81,
+      "skillAiVsEmosPct": 14.42,
+      "skillAifsVsIfsPct": 24.45,
+      "coverage80Pct": 86.7,
+      "pinballLoss": 0.6997,
+      "topFeatures": [
+        {
+          "name": "sin_h",
+          "sharePct": 18.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 18.2
+        },
+        {
+          "name": "m_ecmwf_ifs025",
+          "sharePct": 18.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 9.1
+        },
+        {
+          "name": "phys_median",
+          "sharePct": 9.1
+        }
+      ]
+    },
+    {
+      "stationId": "vn_hoangsa",
+      "stationName": "Quần đảo Hoàng Sa (Đà Nẵng)",
+      "zone": "Hải đảo Bắc Biển Đông",
+      "elevM": 3.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 12,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.7862,
+          "mae": 2.1919,
+          "bias": 0.8147
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.9387,
+          "mae": 1.5323,
+          "bias": -0.3252
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.3467,
+          "mae": 1.8486,
+          "bias": -0.4212
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.2422,
+          "mae": 1.7514,
+          "bias": 0.1157
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.8963,
+          "mae": 1.485,
+          "bias": -0.3578
+        }
+      },
+      "skillAiVsEqualPct": 19.19,
+      "skillAiVsEmosPct": 15.43,
+      "skillAifsVsIfsPct": 30.42,
+      "coverage80Pct": 88.5,
+      "pinballLoss": 0.4786,
+      "topFeatures": [
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 13.8
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 12.2
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 11.4
+        },
+        {
+          "name": "m_gfs_global",
+          "sharePct": 8.1
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 7.3
+        }
+      ]
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "zone": "Núi cao Tây Bắc",
+      "elevM": 1514.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 51,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.9675,
+          "mae": 1.6398,
+          "bias": -1.5308
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.9448,
+          "mae": 0.7572,
+          "bias": 0.3695
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.6276,
+          "mae": 1.4358,
+          "bias": -1.4135
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.8661,
+          "mae": 0.7018,
+          "bias": 0.4578
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.889,
+          "mae": 0.7175,
+          "bias": 0.5086
+        }
+      },
+      "skillAiVsEqualPct": 45.38,
+      "skillAiVsEmosPct": -2.64,
+      "skillAifsVsIfsPct": 51.98,
+      "coverage80Pct": 63.6,
+      "pinballLoss": 0.2266,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 10.3
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 10.1
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 7.8
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 7.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 7.2
+        }
+      ]
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "zone": "Núi cao Tây Bắc",
+      "elevM": 1514.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 6.9789,
+          "mae": 5.4474,
+          "bias": 1.5839
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 6.0739,
+          "mae": 4.7891,
+          "bias": -0.4578
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 5.4049,
+          "mae": 4.0942,
+          "bias": 2.3818
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 4.5007,
+          "mae": 3.4405,
+          "bias": 0.1
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 4.382,
+          "mae": 3.3476,
+          "bias": -0.4396
+        }
+      },
+      "skillAiVsEqualPct": 18.93,
+      "skillAiVsEmosPct": 2.64,
+      "skillAifsVsIfsPct": 12.97,
+      "coverage80Pct": 78.5,
+      "pinballLoss": 1.0598,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 37.5
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 25.0
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 12.5
+        },
+        {
+          "name": "m_ecmwf_ifs025",
+          "sharePct": 12.5
+        }
+      ]
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "zone": "Núi cao Tây Bắc",
+      "elevM": 1514.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.5971,
+          "mae": 2.1395,
+          "bias": 0.0652
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.1689,
+          "mae": 1.8905,
+          "bias": -1.8558
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 1.3677,
+          "mae": 1.0957,
+          "bias": 0.2687
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.1429,
+          "mae": 0.9395,
+          "bias": 0.0343
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.9824,
+          "mae": 0.8093,
+          "bias": -0.0608
+        }
+      },
+      "skillAiVsEqualPct": 28.17,
+      "skillAiVsEmosPct": 14.04,
+      "skillAifsVsIfsPct": 16.49,
+      "coverage80Pct": 69.9,
+      "pinballLoss": 0.2525,
+      "topFeatures": [
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.5
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 8.1
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 7.0
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 7.0
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 6.6
+        }
+      ]
+    },
+    {
+      "stationId": "vn_sapa",
+      "stationName": "Sa Pa (Lào Cai · Tây Bắc)",
+      "zone": "Núi cao Tây Bắc",
+      "elevM": 1514.0,
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 51,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.1689,
+          "mae": 0.054,
+          "bias": 0.0209
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1321,
+          "mae": 0.0759,
+          "bias": 0.061
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.137,
+          "mae": 0.0658,
+          "bias": 0.0467
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1339,
+          "mae": 0.1179,
+          "bias": 0.1077
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1057,
+          "mae": 0.0804,
+          "bias": 0.0687
+        }
+      },
+      "skillAiVsEqualPct": 22.85,
+      "skillAiVsEmosPct": 21.06,
+      "skillAifsVsIfsPct": 21.79,
+      "coverage80Pct": 87.2,
+      "pinballLoss": 0.0222,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 12.6
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.8
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 9.0
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 8.6
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 8.0
+        }
+      ]
+    },
+    {
+      "stationId": "vn_truongsa",
+      "stationName": "Quần đảo Trường Sa (Khánh Hòa)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 4.0,
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 23,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.482,
+          "mae": 0.3864,
+          "bias": 0.2429
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.4358,
+          "mae": 0.3491,
+          "bias": 0.2913
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.4217,
+          "mae": 0.3364,
+          "bias": 0.2673
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.3124,
+          "mae": 0.2466,
+          "bias": 0.0075
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.4279,
+          "mae": 0.3496,
+          "bias": 0.2871
+        }
+      },
+      "skillAiVsEqualPct": -1.47,
+      "skillAiVsEmosPct": -36.97,
+      "skillAifsVsIfsPct": 9.59,
+      "coverage80Pct": 83.1,
+      "pinballLoss": 0.1035,
+      "topFeatures": [
+        {
+          "name": "x_prcp",
+          "sharePct": 10.7
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 9.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 7.5
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 7.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 7.1
+        }
+      ]
+    },
+    {
+      "stationId": "vn_truongsa",
+      "stationName": "Quần đảo Trường Sa (Khánh Hòa)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 4.0,
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.5197,
+          "mae": 2.7729,
+          "bias": -1.8188
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.8711,
+          "mae": 2.3255,
+          "bias": -1.6516
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.6259,
+          "mae": 2.0972,
+          "bias": 0.2068
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.5451,
+          "mae": 2.0396,
+          "bias": 0.5793
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 2.2936,
+          "mae": 1.8651,
+          "bias": -0.5762
+        }
+      },
+      "skillAiVsEqualPct": 12.65,
+      "skillAiVsEmosPct": 9.88,
+      "skillAifsVsIfsPct": 18.43,
+      "coverage80Pct": 91.4,
+      "pinballLoss": 0.5917,
+      "topFeatures": [
+        {
+          "name": "x_temp",
+          "sharePct": 11.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 10.3
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 8.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 6.3
+        }
+      ]
+    },
+    {
+      "stationId": "vn_truongsa",
+      "stationName": "Quần đảo Trường Sa (Khánh Hòa)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 4.0,
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 15,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.9852,
+          "mae": 3.0182,
+          "bias": -0.5291
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.8956,
+          "mae": 2.1449,
+          "bias": 0.2153
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.0663,
+          "mae": 2.3065,
+          "bias": -0.966
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.0087,
+          "mae": 2.2917,
+          "bias": -0.3685
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 2.6535,
+          "mae": 1.9915,
+          "bias": 0.4064
+        }
+      },
+      "skillAiVsEqualPct": 13.46,
+      "skillAiVsEmosPct": 11.81,
+      "skillAifsVsIfsPct": 27.34,
+      "coverage80Pct": 86.5,
+      "pinballLoss": 0.6495,
+      "topFeatures": [
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 11.5
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 10.2
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 8.3
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 7.6
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 7.0
+        }
+      ]
+    },
+    {
+      "stationId": "vn_truongsa",
+      "stationName": "Quần đảo Trường Sa (Khánh Hòa)",
+      "zone": "Hải đảo Nam Biển Đông",
+      "elevM": 4.0,
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 52,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.766,
+          "mae": 0.3365,
+          "bias": 0.0118
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.569,
+          "mae": 0.2589,
+          "bias": 0.0062
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.6186,
+          "mae": 0.2776,
+          "bias": -0.0011
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.6072,
+          "mae": 0.2398,
+          "bias": -0.1106
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.5932,
+          "mae": 0.2282,
+          "bias": -0.1239
+        }
+      },
+      "skillAiVsEqualPct": 4.11,
+      "skillAiVsEmosPct": 2.31,
+      "skillAifsVsIfsPct": 25.72,
+      "coverage80Pct": 79.4,
+      "pinballLoss": 0.0826,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 14.7
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 12.0
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 8.3
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 7.5
+        }
+      ]
+    }
+  ]
+}

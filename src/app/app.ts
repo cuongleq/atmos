@@ -418,6 +418,7 @@ async function loadForecast() {
   $('place').textContent = place.name;
   $('coordinates').textContent = fmt(place.lat, 4) + '° B · ' + fmt(place.lon, 4) + '° Đ';
   for (const k of ['temp', 'humidity', 'wind', 'feels', 'rain24', 'rainRange', 'probHeavy', 'gustRisk']) $(k).textContent = '—';
+  if ($('probHeavySub')) $('probHeavySub').textContent = 'Mưa lớn ≥ 10 mm/giờ: —';
   $('condition').textContent = 'Đang tải';
   $('chart').textContent = 'Đang lấy dự báo…';
   $('days').textContent = 'Đang tải…';
@@ -2063,17 +2064,46 @@ function renderForecast() {
   $('rainRange').textContent = n ? `${fmt(lo)} → ${fmt(hi)} mm · dải 10–90%` : 'Không đủ 24 giờ';
   $('daysTz').textContent = 'Múi giờ: ' + b.timezone;
 
-  let peakP = 0, peakGust = 0;
+  let peakP01 = 0, peakP2 = 0, peakP10 = 0;
+  let hasP01 = false, hasP2 = false, hasP10 = false;
+  let peakGust = 0, hasGust = false;
   for (let i = 0; i < 24; i++) {
     const pr = rain[i];
-    if (pr?.probs?.['10'] !== undefined) peakP = Math.max(peakP, pr.probs['10']);
+    const probs = pr?.probs;
+    if (probs) {
+      const p01 = probs['0.1'] ?? probs[0.1];
+      const p2 = probs['2'] ?? probs[2];
+      const p10 = probs['10'] ?? probs[10];
+      if (E.finite(p01)) { peakP01 = Math.max(peakP01, p01); hasP01 = true; }
+      if (E.finite(p2)) { peakP2 = Math.max(peakP2, p2); hasP2 = true; }
+      if (E.finite(p10)) { peakP10 = Math.max(peakP10, p10); hasP10 = true; }
+    }
     const g = gust[i];
-    if (g) peakGust = Math.max(peakGust, g.p90);
+    if (g && E.finite(g.p90)) { peakGust = Math.max(peakGust, g.p90); hasGust = true; }
   }
-  $('probHeavy').textContent = peakP > 0 ? pct(peakP, 0) : '—';
-  $('gustRisk').textContent = peakGust > 0 ? fmt(peakGust) + ' km/h (90%)' : '—';
+  const hIdxMap = new Map((b.hourly?.time || []).map((t, idx) => [t, idx]));
+  let omProbMax = 0, hasOmProb = false;
+  for (let i = 0; i < Math.min(24, times.length); i++) {
+    const hiIdx = hIdxMap.get(times[i]);
+    const pv = hiIdx != null ? b.hourly?.precipitation_probability?.[hiIdx] : null;
+    if (E.finite(pv)) { omProbMax = Math.max(omProbMax, pv / 100); hasOmProb = true; }
+  }
+  if (!hasOmProb && E.finite(b.daily?.precipitation_probability_max?.[0])) {
+    omProbMax = b.daily.precipitation_probability_max[0] / 100;
+    hasOmProb = true;
+  }
+  const rainProb24 = (hasP01 || hasOmProb)
+    ? Math.max(hasP01 ? peakP01 : 0, hasOmProb ? omProbMax : 0)
+    : null;
+  $('probHeavy').textContent = E.finite(rainProb24) ? pct(rainProb24, 0) : (hasP10 ? pct(peakP10, 0) : '—');
+  if ($('probHeavySub')) {
+    $('probHeavySub').textContent = (hasP10 || hasP2)
+      ? `Mưa lớn ≥ 10 mm/giờ: ${hasP10 ? pct(peakP10, 0) : '0 %'}${hasP2 ? ' · ≥ 2 mm/giờ: ' + pct(peakP2, 0) : ''}`
+      : (hasOmProb ? 'Theo xác suất mưa theo giờ Open-Meteo' : 'Chuẩn hoá trên tập huấn luyện');
+  }
+  $('gustRisk').textContent = hasGust ? fmt(peakGust) + ' km/h (90%)' : '—';
 
-  const heavy = (rain.slice(0, 24).some(r => r?.probs?.['10'] > 0.5)) || sum >= 25 || peakGust >= 60;
+  const heavy = (hasP10 && peakP10 > 0.5) || sum >= 25 || peakGust >= 60;
   // Dung hợp mô hình số + cảnh báo chính thức: EMOS cho số, NCHMF cho thẩm quyền.
   const official = nchmfBannerFor(place.id);
   const officialRed = official.some(w => w.level === 'red');

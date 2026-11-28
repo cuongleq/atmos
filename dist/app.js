@@ -445,6 +445,7 @@ var AtmosApp = (() => {
     $("place").textContent = place.name;
     $("coordinates").textContent = fmt(place.lat, 4) + "\xB0 B \xB7 " + fmt(place.lon, 4) + "\xB0 \u0110";
     for (const k of ["temp", "humidity", "wind", "feels", "rain24", "rainRange", "probHeavy", "gustRisk"]) $(k).textContent = "\u2014";
+    if ($("probHeavySub")) $("probHeavySub").textContent = "M\u01B0a l\u1EDBn \u2265 10 mm/gi\u1EDD: \u2014";
     $("condition").textContent = "\u0110ang t\u1EA3i";
     $("chart").textContent = "\u0110ang l\u1EA5y d\u1EF1 b\xE1o\u2026";
     $("days").textContent = "\u0110ang t\u1EA3i\u2026";
@@ -1837,16 +1838,56 @@ var AtmosApp = (() => {
     $("rain24").textContent = n ? fmt(sum, 1) : "\u2014";
     $("rainRange").textContent = n ? `${fmt(lo)} \u2192 ${fmt(hi)} mm \xB7 d\u1EA3i 10\u201390%` : "Kh\xF4ng \u0111\u1EE7 24 gi\u1EDD";
     $("daysTz").textContent = "M\xFAi gi\u1EDD: " + b.timezone;
-    let peakP = 0, peakGust = 0;
+    let peakP01 = 0, peakP2 = 0, peakP10 = 0;
+    let hasP01 = false, hasP2 = false, hasP10 = false;
+    let peakGust = 0, hasGust = false;
     for (let i = 0; i < 24; i++) {
       const pr = rain[i];
-      if (pr?.probs?.["10"] !== void 0) peakP = Math.max(peakP, pr.probs["10"]);
+      const probs = pr?.probs;
+      if (probs) {
+        const p01 = probs["0.1"] ?? probs[0.1];
+        const p2 = probs["2"] ?? probs[2];
+        const p10 = probs["10"] ?? probs[10];
+        if (E.finite(p01)) {
+          peakP01 = Math.max(peakP01, p01);
+          hasP01 = true;
+        }
+        if (E.finite(p2)) {
+          peakP2 = Math.max(peakP2, p2);
+          hasP2 = true;
+        }
+        if (E.finite(p10)) {
+          peakP10 = Math.max(peakP10, p10);
+          hasP10 = true;
+        }
+      }
       const g = gust[i];
-      if (g) peakGust = Math.max(peakGust, g.p90);
+      if (g && E.finite(g.p90)) {
+        peakGust = Math.max(peakGust, g.p90);
+        hasGust = true;
+      }
     }
-    $("probHeavy").textContent = peakP > 0 ? pct(peakP, 0) : "\u2014";
-    $("gustRisk").textContent = peakGust > 0 ? fmt(peakGust) + " km/h (90%)" : "\u2014";
-    const heavy = rain.slice(0, 24).some((r) => r?.probs?.["10"] > 0.5) || sum >= 25 || peakGust >= 60;
+    const hIdxMap = new Map((b.hourly?.time || []).map((t, idx) => [t, idx]));
+    let omProbMax = 0, hasOmProb = false;
+    for (let i = 0; i < Math.min(24, times.length); i++) {
+      const hiIdx = hIdxMap.get(times[i]);
+      const pv = hiIdx != null ? b.hourly?.precipitation_probability?.[hiIdx] : null;
+      if (E.finite(pv)) {
+        omProbMax = Math.max(omProbMax, pv / 100);
+        hasOmProb = true;
+      }
+    }
+    if (!hasOmProb && E.finite(b.daily?.precipitation_probability_max?.[0])) {
+      omProbMax = b.daily.precipitation_probability_max[0] / 100;
+      hasOmProb = true;
+    }
+    const rainProb24 = hasP01 || hasOmProb ? Math.max(hasP01 ? peakP01 : 0, hasOmProb ? omProbMax : 0) : null;
+    $("probHeavy").textContent = E.finite(rainProb24) ? pct(rainProb24, 0) : hasP10 ? pct(peakP10, 0) : "\u2014";
+    if ($("probHeavySub")) {
+      $("probHeavySub").textContent = hasP10 || hasP2 ? `M\u01B0a l\u1EDBn \u2265 10 mm/gi\u1EDD: ${hasP10 ? pct(peakP10, 0) : "0 %"}${hasP2 ? " \xB7 \u2265 2 mm/gi\u1EDD: " + pct(peakP2, 0) : ""}` : hasOmProb ? "Theo x\xE1c su\u1EA5t m\u01B0a theo gi\u1EDD Open-Meteo" : "Chu\u1EA9n ho\xE1 tr\xEAn t\u1EADp hu\u1EA5n luy\u1EC7n";
+    }
+    $("gustRisk").textContent = hasGust ? fmt(peakGust) + " km/h (90%)" : "\u2014";
+    const heavy = hasP10 && peakP10 > 0.5 || sum >= 25 || peakGust >= 60;
     const official = nchmfBannerFor(place.id);
     const officialRed = official.some((w) => w.level === "red");
     const riskText = official.length ? `NCHMF c\u0169ng \u0111ang c\u1EA3nh b\xE1o v\xF9ng n\xE0y: ${official[0].title.slice(0, 150)}. ` : "";

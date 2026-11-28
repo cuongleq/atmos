@@ -58,7 +58,7 @@ export function calibrate(opts: {
     };
     if (vspec.thresholds) {
       rec.probs = {};
-      for (const th of vspec.thresholds) rec.probs[th] = mem.filter(v => v <= th).length / mem.length;
+      for (const th of vspec.thresholds) rec.probs[th] = mem.filter(v => v >= th).length / mem.length;
     }
     out[i] = rec;
   }

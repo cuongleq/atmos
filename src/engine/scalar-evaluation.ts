@@ -141,7 +141,7 @@ export function evaluateScalar(opts: {
   const thresholds = vspec.thresholds || [];
   const events: Record<string, any> = {};
   for (const th of thresholds) {
-    const probs = memberSets.map(m => (m ? m.filter(v => v <= th).length / m.length : null));
+    const probs = memberSets.map(m => (m ? m.filter(v => v >= th).length / m.length : null));
     const clim = trainIdx.length ? trainIdx.filter(i => obs[i] >= th).length / trainIdx.length : null;
     events[th] = {
       median: eventScores(medians, testObs, th),

@@ -1,0 +1,1706 @@
+{
+  "stub": false,
+  "generatedAt": "2026-11-28T12:48:18Z",
+  "groundTruthSource": "Quan trắc trạm khí tượng WMO theo giờ (Meteostat Bulk v2)",
+  "forecastSource": "Open-Meteo Previous-Runs (+24h lead · 7 mô hình vật lý + ECMWF AIFS 0.25°)",
+  "aiModel": "LightGBM Gradient Boosting + Quantile (p10/p50/p90) + ECMWF AIFS feature",
+  "split": {
+    "train_end": "2025-12-25",
+    "purge_days": 7,
+    "test_start": "2026-01-02",
+    "test_end": "2026-02-25"
+  },
+  "headline": {
+    "stations": 6,
+    "evaluated": 24,
+    "totalTestHours": 27222,
+    "aiBetterThanEqualWeight": 15,
+    "aiBetterThanEmos": 10,
+    "aifsBetterThanIfs": 17,
+    "meanSkillAiVsEqualPct": 10.81,
+    "meanSkillAiVsEmosPct": -7.47,
+    "meanCoverage80Pct": 70.9
+  },
+  "results": [
+    {
+      "stationId": "cantho",
+      "stationName": "Cần Thơ",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 1.1643,
+          "mae": 1.006,
+          "bias": -0.6541
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 1.0408,
+          "mae": 0.873,
+          "bias": -0.0551
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 1.2198,
+          "mae": 1.0094,
+          "bias": -0.3277
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 0.7911,
+          "mae": 0.6137,
+          "bias": 0.0693
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 0.8569,
+          "mae": 0.6736,
+          "bias": 0.1382
+        }
+      },
+      "skillAiVsEqualPct": 29.75,
+      "skillAiVsEmosPct": -8.32,
+      "skillAifsVsIfsPct": 10.61,
+      "coverage80Pct": 58.4,
+      "pinballLoss": 0.224,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 8.7
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 6.0
+        },
+        {
+          "name": "cos_doy",
+          "sharePct": 5.8
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 5.7
+        }
+      ]
+    },
+    {
+      "stationId": "cantho",
+      "stationName": "Cần Thơ",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 6.0867,
+          "mae": 4.8628,
+          "bias": 1.1488
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 5.8832,
+          "mae": 4.7372,
+          "bias": 0.3971
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 6.6517,
+          "mae": 5.2483,
+          "bias": -2.7244
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 5.7163,
+          "mae": 4.4694,
+          "bias": 1.464
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 5.9288,
+          "mae": 4.5669,
+          "bias": 1.1986
+        }
+      },
+      "skillAiVsEqualPct": 10.87,
+      "skillAiVsEmosPct": -3.72,
+      "skillAifsVsIfsPct": 3.34,
+      "coverage80Pct": 55.7,
+      "pinballLoss": 1.7018,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 8.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 6.7
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.6
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 5.6
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 5.5
+        }
+      ]
+    },
+    {
+      "stationId": "cantho",
+      "stationName": "Cần Thơ",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 7.7061,
+          "mae": 6.2168,
+          "bias": -5.9057
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 7.6184,
+          "mae": 6.2664,
+          "bias": -5.9906
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 7.8406,
+          "mae": 6.4706,
+          "bias": -6.2364
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 4.0998,
+          "mae": 3.3276,
+          "bias": -0.8772
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 3.8089,
+          "mae": 3.0367,
+          "bias": -1.5448
+        }
+      },
+      "skillAiVsEqualPct": 51.42,
+      "skillAiVsEmosPct": 7.1,
+      "skillAifsVsIfsPct": 1.14,
+      "coverage80Pct": 61.0,
+      "pinballLoss": 1.0753,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 6.3
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 4.9
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 4.9
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 4.6
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 4.4
+        }
+      ]
+    },
+    {
+      "stationId": "cantho",
+      "stationName": "Cần Thơ",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.1986,
+          "mae": 0.0336,
+          "bias": -0.0041
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.1172,
+          "mae": 0.0317,
+          "bias": -0.005
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.1216,
+          "mae": 0.0295,
+          "bias": -0.0115
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.121,
+          "mae": 0.0442,
+          "bias": 0.0125
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.1142,
+          "mae": 0.0514,
+          "bias": 0.0222
+        }
+      },
+      "skillAiVsEqualPct": 6.09,
+      "skillAiVsEmosPct": 5.62,
+      "skillAifsVsIfsPct": 40.99,
+      "coverage80Pct": 95.6,
+      "pinballLoss": 0.0096,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 7.1
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 6.7
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 5.9
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 5.8
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.8
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 14,
+        "brier": 0.0144,
+        "bss": -0.055,
+        "csi": 0.0,
+        "tunedProbThreshold": 0.3
+      }
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 1.627,
+          "mae": 1.3923,
+          "bias": -1.0749
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 1.3879,
+          "mae": 1.126,
+          "bias": -0.629
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 1.6647,
+          "mae": 1.4381,
+          "bias": -1.2964
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 1.1203,
+          "mae": 0.8821,
+          "bias": -0.231
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 1.4028,
+          "mae": 1.0915,
+          "bias": -0.3239
+        }
+      },
+      "skillAiVsEqualPct": 15.73,
+      "skillAiVsEmosPct": -25.22,
+      "skillAifsVsIfsPct": 14.7,
+      "coverage80Pct": 63.5,
+      "pinballLoss": 0.3635,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 7.5
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.6
+        },
+        {
+          "name": "temp_gem_seamless",
+          "sharePct": 6.0
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 5.3
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 4.8
+        }
+      ]
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 7.9169,
+          "mae": 6.391,
+          "bias": 2.8208
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 7.9976,
+          "mae": 6.5945,
+          "bias": 2.3895
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 8.2168,
+          "mae": 6.8211,
+          "bias": 5.5281
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 6.5342,
+          "mae": 5.2323,
+          "bias": 2.0667
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 6.7089,
+          "mae": 5.3694,
+          "bias": 2.689
+        }
+      },
+      "skillAiVsEqualPct": 18.35,
+      "skillAiVsEmosPct": -2.67,
+      "skillAifsVsIfsPct": -1.02,
+      "coverage80Pct": 72.0,
+      "pinballLoss": 1.6258,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 6.0
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.6
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 5.5
+        },
+        {
+          "name": "rhum_gem_seamless",
+          "sharePct": 5.1
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 4.9
+        }
+      ]
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 4.4524,
+          "mae": 3.4866,
+          "bias": 1.5881
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 4.1493,
+          "mae": 3.3916,
+          "bias": 1.5428
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 3.6555,
+          "mae": 2.9813,
+          "bias": 0.6675
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 3.8365,
+          "mae": 2.9369,
+          "bias": -0.9902
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 4.0849,
+          "mae": 3.3872,
+          "bias": 1.2534
+        }
+      },
+      "skillAiVsEqualPct": -11.75,
+      "skillAiVsEmosPct": -6.47,
+      "skillAifsVsIfsPct": 6.81,
+      "coverage80Pct": 78.1,
+      "pinballLoss": 0.9499,
+      "topFeatures": [
+        {
+          "name": "x_temp",
+          "sharePct": 10.9
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 7.7
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 5.8
+        },
+        {
+          "name": "phys_mean",
+          "sharePct": 5.7
+        },
+        {
+          "name": "wspd_ecmwf_ifs025",
+          "sharePct": 5.5
+        }
+      ]
+    },
+    {
+      "stationId": "danang",
+      "stationName": "Đà Nẵng",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.2116,
+          "mae": 0.0869,
+          "bias": 0.0158
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.2214,
+          "mae": 0.0938,
+          "bias": 0.0218
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.2075,
+          "mae": 0.0921,
+          "bias": 0.0198
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.1975,
+          "mae": 0.0837,
+          "bias": 0.0036
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.2095,
+          "mae": 0.0958,
+          "bias": 0.005
+        }
+      },
+      "skillAiVsEqualPct": -0.96,
+      "skillAiVsEmosPct": -6.08,
+      "skillAifsVsIfsPct": -4.63,
+      "coverage80Pct": 85.1,
+      "pinballLoss": 0.0266,
+      "topFeatures": [
+        {
+          "name": "aifs_val",
+          "sharePct": 8.4
+        },
+        {
+          "name": "prcp_ecmwf_ifs025",
+          "sharePct": 8.1
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 6.3
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 5.1
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 5.0
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 56,
+        "brier": 0.0423,
+        "bss": 0.194,
+        "csi": 0.217,
+        "tunedProbThreshold": 0.35
+      }
+    },
+    {
+      "stationId": "hanoi",
+      "stationName": "Hà Nội (Nội Bài)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 2.4477,
+          "mae": 1.8443,
+          "bias": -0.9998
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 2.3407,
+          "mae": 1.6089,
+          "bias": -0.9524
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 2.1387,
+          "mae": 1.576,
+          "bias": -0.7706
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 2.3362,
+          "mae": 1.9641,
+          "bias": 1.3903
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 2.3368,
+          "mae": 1.8639,
+          "bias": 0.3978
+        }
+      },
+      "skillAiVsEqualPct": -9.26,
+      "skillAiVsEmosPct": -0.03,
+      "skillAifsVsIfsPct": 4.37,
+      "coverage80Pct": 36.1,
+      "pinballLoss": 0.7439,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 7.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.3
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 5.7
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 4.7
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 4.7
+        }
+      ]
+    },
+    {
+      "stationId": "hanoi",
+      "stationName": "Hà Nội (Nội Bài)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 11.7747,
+          "mae": 9.1344,
+          "bias": 1.9058
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 11.7892,
+          "mae": 8.4457,
+          "bias": 4.5368
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 11.1585,
+          "mae": 8.5553,
+          "bias": 0.4021
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 11.7287,
+          "mae": 9.7568,
+          "bias": -7.3851
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 10.965,
+          "mae": 8.1207,
+          "bias": 1.8055
+        }
+      },
+      "skillAiVsEqualPct": 1.73,
+      "skillAiVsEmosPct": 6.51,
+      "skillAifsVsIfsPct": -0.12,
+      "coverage80Pct": 54.1,
+      "pinballLoss": 2.8433,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 8.2
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.3
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 5.1
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 4.9
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 4.8
+        }
+      ]
+    },
+    {
+      "stationId": "hanoi",
+      "stationName": "Hà Nội (Nội Bài)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 5.9609,
+          "mae": 4.8095,
+          "bias": 0.127
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 5.4369,
+          "mae": 4.4288,
+          "bias": -0.3815
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 5.5549,
+          "mae": 4.402,
+          "bias": 0.7658
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 6.224,
+          "mae": 4.9131,
+          "bias": 2.7815
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 5.5772,
+          "mae": 4.4965,
+          "bias": 2.0297
+        }
+      },
+      "skillAiVsEqualPct": -0.4,
+      "skillAiVsEmosPct": 10.39,
+      "skillAifsVsIfsPct": 8.79,
+      "coverage80Pct": 56.8,
+      "pinballLoss": 1.3817,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 8.0
+        },
+        {
+          "name": "x_rh_temp",
+          "sharePct": 6.4
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 5.0
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 4.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 4.4
+        }
+      ]
+    },
+    {
+      "stationId": "hanoi",
+      "stationName": "Hà Nội (Nội Bài)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.1485,
+          "mae": 0.0422,
+          "bias": -0.0022
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.1581,
+          "mae": 0.0683,
+          "bias": 0.0146
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.1555,
+          "mae": 0.047,
+          "bias": -0.0179
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.1556,
+          "mae": 0.0387,
+          "bias": -0.0312
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.14,
+          "mae": 0.0569,
+          "bias": 0.0037
+        }
+      },
+      "skillAiVsEqualPct": 9.97,
+      "skillAiVsEmosPct": 10.03,
+      "skillAifsVsIfsPct": -6.46,
+      "coverage80Pct": 95.4,
+      "pinballLoss": 0.0148,
+      "topFeatures": [
+        {
+          "name": "prcp_ecmwf_ifs025",
+          "sharePct": 8.0
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 7.6
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 6.4
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 5.7
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 5.0
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 40,
+        "brier": 0.0291,
+        "bss": 0.234,
+        "csi": 0.239,
+        "tunedProbThreshold": 0.55
+      }
+    },
+    {
+      "stationId": "hcm",
+      "stationName": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 1.3132,
+          "mae": 1.0905,
+          "bias": -0.4181
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 1.1977,
+          "mae": 0.9703,
+          "bias": -0.4674
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 1.3497,
+          "mae": 1.1226,
+          "bias": -0.0807
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 1.2481,
+          "mae": 0.9874,
+          "bias": 0.5812
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 1.2916,
+          "mae": 1.0259,
+          "bias": 0.5592
+        }
+      },
+      "skillAiVsEqualPct": 4.3,
+      "skillAiVsEmosPct": -3.49,
+      "skillAifsVsIfsPct": 8.8,
+      "coverage80Pct": 64.5,
+      "pinballLoss": 0.3605,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 9.3
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.6
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.3
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 5.3
+        },
+        {
+          "name": "cos_doy",
+          "sharePct": 5.1
+        }
+      ]
+    },
+    {
+      "stationId": "hcm",
+      "stationName": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 8.8061,
+          "mae": 7.0258,
+          "bias": -1.3128
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 8.0244,
+          "mae": 6.3159,
+          "bias": 2.0425
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 9.5932,
+          "mae": 7.6846,
+          "bias": -5.7781
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 7.3442,
+          "mae": 5.7471,
+          "bias": -1.4943
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 8.4829,
+          "mae": 6.7348,
+          "bias": -1.637
+        }
+      },
+      "skillAiVsEqualPct": 11.57,
+      "skillAiVsEmosPct": -15.5,
+      "skillAifsVsIfsPct": 8.88,
+      "coverage80Pct": 89.9,
+      "pinballLoss": 2.7039,
+      "topFeatures": [
+        {
+          "name": "all8_mean",
+          "sharePct": 7.8
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 6.4
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 5.7
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 5.5
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 5.4
+        }
+      ]
+    },
+    {
+      "stationId": "hcm",
+      "stationName": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2784,
+      "nTest": 1317,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1317,
+          "rmse": 5.5916,
+          "mae": 4.4556,
+          "bias": -2.608
+        },
+        "ecmwf_aifs": {
+          "n": 1317,
+          "rmse": 5.5878,
+          "mae": 4.426,
+          "bias": -2.0312
+        },
+        "equal_weight": {
+          "n": 1317,
+          "rmse": 5.2177,
+          "mae": 3.9857,
+          "bias": -1.8715
+        },
+        "emos_ridge": {
+          "n": 1317,
+          "rmse": 4.9398,
+          "mae": 3.8337,
+          "bias": 2.5745
+        },
+        "ai_lgbm": {
+          "n": 1317,
+          "rmse": 4.3885,
+          "mae": 3.4705,
+          "bias": 1.4018
+        }
+      },
+      "skillAiVsEqualPct": 15.89,
+      "skillAiVsEmosPct": 11.16,
+      "skillAifsVsIfsPct": 0.07,
+      "coverage80Pct": 71.4,
+      "pinballLoss": 1.0465,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 6.0
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 5.7
+        },
+        {
+          "name": "cos_doy",
+          "sharePct": 5.4
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 5.4
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 4.7
+        }
+      ]
+    },
+    {
+      "stationId": "hcm",
+      "stationName": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.5532,
+          "mae": 0.0685,
+          "bias": 0.0005
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.5143,
+          "mae": 0.0484,
+          "bias": -0.0301
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.5177,
+          "mae": 0.0473,
+          "bias": -0.0308
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.5273,
+          "mae": 0.1462,
+          "bias": 0.0757
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.5221,
+          "mae": 0.0639,
+          "bias": -0.0171
+        }
+      },
+      "skillAiVsEqualPct": -0.85,
+      "skillAiVsEmosPct": 0.99,
+      "skillAifsVsIfsPct": 7.03,
+      "coverage80Pct": 97.5,
+      "pinballLoss": 0.0202,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 8.3
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 7.7
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 5.2
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 5.1
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 4.9
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 13,
+        "brier": 0.0111,
+        "bss": 0.13,
+        "csi": 0.263,
+        "tunedProbThreshold": 0.2
+      }
+    },
+    {
+      "stationId": "nhatrang",
+      "stationName": "Nha Trang",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 1.7552,
+          "mae": 1.4562,
+          "bias": -0.9662
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 1.2806,
+          "mae": 1.0958,
+          "bias": -0.8
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 0.9322,
+          "mae": 0.7877,
+          "bias": -0.5488
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 0.6423,
+          "mae": 0.4869,
+          "bias": 0.2642
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 1.2527,
+          "mae": 0.9058,
+          "bias": 0.7269
+        }
+      },
+      "skillAiVsEqualPct": -34.38,
+      "skillAiVsEmosPct": -95.03,
+      "skillAifsVsIfsPct": 27.04,
+      "coverage80Pct": 52.3,
+      "pinballLoss": 0.3413,
+      "topFeatures": [
+        {
+          "name": "all8_mean",
+          "sharePct": 7.4
+        },
+        {
+          "name": "cos_doy",
+          "sharePct": 7.1
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 6.1
+        },
+        {
+          "name": "temp_ecmwf_ifs025",
+          "sharePct": 6.1
+        },
+        {
+          "name": "x_rh_temp",
+          "sharePct": 5.6
+        }
+      ]
+    },
+    {
+      "stationId": "nhatrang",
+      "stationName": "Nha Trang",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 10.2946,
+          "mae": 8.799,
+          "bias": 7.2531
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 7.8051,
+          "mae": 6.599,
+          "bias": 3.1981
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 7.5328,
+          "mae": 6.4769,
+          "bias": 5.2818
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 5.5481,
+          "mae": 4.4398,
+          "bias": -0.107
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 4.4608,
+          "mae": 3.5615,
+          "bias": 0.1149
+        }
+      },
+      "skillAiVsEqualPct": 40.78,
+      "skillAiVsEmosPct": 19.6,
+      "skillAifsVsIfsPct": 24.18,
+      "coverage80Pct": 61.1,
+      "pinballLoss": 1.2395,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 8.6
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 6.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.2
+        },
+        {
+          "name": "x_rh_temp",
+          "sharePct": 5.1
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 4.6
+        }
+      ]
+    },
+    {
+      "stationId": "nhatrang",
+      "stationName": "Nha Trang",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 29.4894,
+          "mae": 28.0547,
+          "bias": -28.0547
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 29.0792,
+          "mae": 27.716,
+          "bias": -27.716
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 23.1899,
+          "mae": 21.9752,
+          "bias": -21.9721
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 4.9189,
+          "mae": 3.5908,
+          "bias": 1.5412
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 5.062,
+          "mae": 3.7629,
+          "bias": -0.7856
+        }
+      },
+      "skillAiVsEqualPct": 78.17,
+      "skillAiVsEmosPct": -2.91,
+      "skillAifsVsIfsPct": 1.39,
+      "coverage80Pct": 68.4,
+      "pinballLoss": 1.335,
+      "topFeatures": [
+        {
+          "name": "sin_doy",
+          "sharePct": 6.9
+        },
+        {
+          "name": "wspd_jma_seamless",
+          "sharePct": 6.4
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 6.0
+        },
+        {
+          "name": "cos_doy",
+          "sharePct": 5.5
+        },
+        {
+          "name": "wspd_ukmo_seamless",
+          "sharePct": 5.4
+        }
+      ]
+    },
+    {
+      "stationId": "nhatrang",
+      "stationName": "Nha Trang",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.435,
+          "mae": 0.0663,
+          "bias": -0.0106
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.4955,
+          "mae": 0.0864,
+          "bias": -0.0281
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.4816,
+          "mae": 0.0793,
+          "bias": -0.0324
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.4985,
+          "mae": 0.0711,
+          "bias": -0.057
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.4859,
+          "mae": 0.0871,
+          "bias": -0.028
+        }
+      },
+      "skillAiVsEqualPct": -0.89,
+      "skillAiVsEmosPct": 2.53,
+      "skillAifsVsIfsPct": -13.91,
+      "coverage80Pct": 94.5,
+      "pinballLoss": 0.0266,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 8.1
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.2
+        },
+        {
+          "name": "prcp_ecmwf_ifs025",
+          "sharePct": 5.9
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 5.6
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 5.4
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 35,
+        "brier": 0.0256,
+        "bss": 0.234,
+        "csi": 0.388,
+        "tunedProbThreshold": 0.2
+      }
+    },
+    {
+      "stationId": "quynhon",
+      "stationName": "Quy Nhơn",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 1.308,
+          "mae": 1.0489,
+          "bias": 0.435
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 1.9504,
+          "mae": 1.623,
+          "bias": 1.4104
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 1.1395,
+          "mae": 0.9092,
+          "bias": 0.612
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 0.9365,
+          "mae": 0.7555,
+          "bias": 0.6982
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 1.3484,
+          "mae": 0.978,
+          "bias": 0.6018
+        }
+      },
+      "skillAiVsEqualPct": -18.33,
+      "skillAiVsEmosPct": -43.98,
+      "skillAifsVsIfsPct": -49.11,
+      "coverage80Pct": 50.1,
+      "pinballLoss": 0.3804,
+      "topFeatures": [
+        {
+          "name": "temp_ecmwf_ifs025",
+          "sharePct": 9.2
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 8.4
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.4
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 5.6
+        },
+        {
+          "name": "temp_icon_global",
+          "sharePct": 4.8
+        }
+      ]
+    },
+    {
+      "stationId": "quynhon",
+      "stationName": "Quy Nhơn",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 6.5253,
+          "mae": 5.3469,
+          "bias": 0.3556
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 6.6881,
+          "mae": 5.6406,
+          "bias": -1.2464
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 5.9105,
+          "mae": 4.8807,
+          "bias": -1.437
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 4.9296,
+          "mae": 4.0163,
+          "bias": -2.9067
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 4.3444,
+          "mae": 3.487,
+          "bias": -1.0895
+        }
+      },
+      "skillAiVsEqualPct": 26.5,
+      "skillAiVsEmosPct": 11.87,
+      "skillAifsVsIfsPct": -2.49,
+      "coverage80Pct": 69.6,
+      "pinballLoss": 1.0881,
+      "topFeatures": [
+        {
+          "name": "sin_h",
+          "sharePct": 8.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 6.7
+        },
+        {
+          "name": "rhum_ecmwf_ifs025",
+          "sharePct": 5.8
+        },
+        {
+          "name": "phys_roll6h_delta",
+          "sharePct": 5.6
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 5.5
+        }
+      ]
+    },
+    {
+      "stationId": "quynhon",
+      "stationName": "Quy Nhơn",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 2770,
+      "nTest": 1035,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1035,
+          "rmse": 6.7797,
+          "mae": 6.2977,
+          "bias": -6.1218
+        },
+        "ecmwf_aifs": {
+          "n": 1035,
+          "rmse": 6.197,
+          "mae": 5.5951,
+          "bias": -5.299
+        },
+        "equal_weight": {
+          "n": 1035,
+          "rmse": 6.8132,
+          "mae": 6.2821,
+          "bias": -6.0623
+        },
+        "emos_ridge": {
+          "n": 1035,
+          "rmse": 2.7517,
+          "mae": 1.9345,
+          "bias": 1.0105
+        },
+        "ai_lgbm": {
+          "n": 1035,
+          "rmse": 2.8442,
+          "mae": 2.0251,
+          "bias": 0.168
+        }
+      },
+      "skillAiVsEqualPct": 58.25,
+      "skillAiVsEmosPct": -3.36,
+      "skillAifsVsIfsPct": 8.59,
+      "coverage80Pct": 75.6,
+      "pinballLoss": 0.7651,
+      "topFeatures": [
+        {
+          "name": "all8_mean",
+          "sharePct": 8.3
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 7.4
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 5.7
+        },
+        {
+          "name": "wspd_ecmwf_ifs025",
+          "sharePct": 5.6
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.6
+        }
+      ]
+    },
+    {
+      "stationId": "quynhon",
+      "stationName": "Quy Nhơn",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 2767,
+      "nTest": 1009,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1009,
+          "rmse": 0.203,
+          "mae": 0.1095,
+          "bias": 0.0832
+        },
+        "ecmwf_aifs": {
+          "n": 1009,
+          "rmse": 0.1235,
+          "mae": 0.0637,
+          "bias": 0.0064
+        },
+        "equal_weight": {
+          "n": 1009,
+          "rmse": 0.1314,
+          "mae": 0.0711,
+          "bias": 0.0165
+        },
+        "emos_ridge": {
+          "n": 1009,
+          "rmse": 0.1268,
+          "mae": 0.0543,
+          "bias": -0.0209
+        },
+        "ai_lgbm": {
+          "n": 1009,
+          "rmse": 0.1879,
+          "mae": 0.1649,
+          "bias": 0.1312
+        }
+      },
+      "skillAiVsEqualPct": -43.0,
+      "skillAiVsEmosPct": -48.19,
+      "skillAifsVsIfsPct": 39.16,
+      "coverage80Pct": 94.6,
+      "pinballLoss": 0.0229,
+      "topFeatures": [
+        {
+          "name": "aifs_val",
+          "sharePct": 9.3
+        },
+        {
+          "name": "sin_doy",
+          "sharePct": 8.0
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 6.7
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 5.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.5
+        }
+      ],
+      "rainEvents": {
+        "thresholdMmH": 0.5,
+        "wetTestHours": 35,
+        "brier": 0.0321,
+        "bss": 0.041,
+        "csi": 0.027,
+        "tunedProbThreshold": 0.4
+      }
+    }
+  ]
+}

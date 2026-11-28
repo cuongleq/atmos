@@ -110,6 +110,8 @@ var AtmosApp = (() => {
   var NCHMF = parseEmbeddedJson("nchmf-data", { collectedAt: null, categories: [] });
   var MODELS = report.models;
   var COLORS = ["#3479be", "#ce6b2f", "#648b39", "#8e5ba6", "#0f8f8f", "#a8324a", "#5c6b7a"];
+  var AI_MODEL = { id: "ecmwf_aifs025_single", name: "ECMWF AIFS 0,25\xB0 (AI)", color: "#9333ea" };
+  var AI_BENCH = parseEmbeddedJson("ai-benchmark-data", { stub: true, results: [] });
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
   function restoreSavedPlace() {
@@ -368,15 +370,23 @@ var AtmosApp = (() => {
         ...base,
         models: m.id,
         hourly: LIVE_VARS.join(",")
-      }))
+      })),
+      api("https://api.open-meteo.com/v1/forecast", {
+        ...base,
+        models: AI_MODEL.id,
+        hourly: LIVE_VARS.join(",")
+      })
     ]);
     if (results[0].status !== "fulfilled") throw results[0].reason;
     const baseVal = results[0].value;
-    const models = results.slice(1).map((r) => r.status === "fulfilled" ? r.value : null);
+    const models = results.slice(1, 1 + MODELS.length).map((r) => r.status === "fulfilled" ? r.value : null);
+    const aiRes = results[1 + MODELS.length];
+    const aiModel = aiRes && aiRes.status === "fulfilled" ? aiRes.value : null;
     const byId = {};
     models.forEach((m, i) => {
       if (m) byId[MODELS[i].id] = m;
     });
+    if (aiModel) byId[AI_MODEL.id] = aiModel;
     if (Object.keys(byId).length < 2) {
       try {
         const combined = await api("https://api.open-meteo.com/v1/forecast", {
@@ -418,6 +428,7 @@ var AtmosApp = (() => {
     return {
       base: baseVal,
       models,
+      ai: aiModel,
       byId,
       downloadedAt: (/* @__PURE__ */ new Date()).toISOString(),
       place: { ...aPlace }
@@ -467,10 +478,12 @@ var AtmosApp = (() => {
       renderForecast();
       renderHourly24();
       renderPracticalAndAdvice();
+      renderAiComparison();
       const failed = live.models.filter((m) => !m).length;
+      const aiTag = live.ai ? ` + AI ${AI_MODEL.name}` : "";
       notice(
         "liveStatus",
-        failed ? `${MODELS.length - failed}/${MODELS.length} h\u1EC7 th\u1ED1ng c\xF3 d\u1EEF li\u1EC7u. H\u1EC7 th\u1ED1ng thi\u1EBFu \u0111\u01B0\u1EE3c b\u1ECF qua, gi\xE1 tr\u1ECB thi\u1EBFu kh\xF4ng \u0111\u01B0\u1EE3c coi l\xE0 0.` : `\u0110\xE3 t\u1EA3i ${MODELS.length} h\u1EC7 th\u1ED1ng v\xE0 hi\u1EC7u ch\u1EC9nh b\u1EB1ng h\u1EC7 s\u1ED1 \u0111\xE3 ki\u1EC3m th\u1EED. M\xFAi gi\u1EDD ${live.base.timezone}.`,
+        failed ? `${MODELS.length - failed}/${MODELS.length} h\u1EC7 th\u1ED1ng v\u1EADt l\xFD${aiTag} c\xF3 d\u1EEF li\u1EC7u. H\u1EC7 th\u1ED1ng thi\u1EBFu \u0111\u01B0\u1EE3c b\u1ECF qua, gi\xE1 tr\u1ECB thi\u1EBFu kh\xF4ng \u0111\u01B0\u1EE3c coi l\xE0 0.` : `\u0110\xE3 t\u1EA3i ${MODELS.length} h\u1EC7 th\u1ED1ng v\u1EADt l\xFD${aiTag} v\xE0 hi\u1EC7u ch\u1EC9nh b\u1EB1ng h\u1EC7 s\u1ED1 \u0111\xE3 ki\u1EC3m th\u1EED. M\xFAi gi\u1EDD ${live.base.timezone}.`,
         failed ? "warning" : ""
       );
       renderChart();
@@ -2261,6 +2274,43 @@ var AtmosApp = (() => {
     });
     return cells;
   }
+  function renderAiComparison() {
+    const box = $("aiCompareBox");
+    if (!box || !live) return;
+    if (!live.ai) {
+      box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu AI \xB7 ${esc(AI_MODEL.name)}</span><span class="ai-badge mild">T\u1EA1m thi\u1EBFu d\u1EEF li\u1EC7u</span></div><p class="small" style="margin:0">ECMWF AIFS 0,25\xB0 (AI) t\u1EA1m ch\u01B0a tr\u1EA3 d\u1EEF li\u1EC7u cho \u0111i\u1EC3m/th\u1EDDi \u0111i\u1EC3m n\xE0y \u2014 bi\u1EC3u \u0111\u1ED3 v\u1EABn d\xF9ng 7 h\u1EC7 th\u1ED1ng v\u1EADt l\xFD v\xE0 d\u1EA3i hi\u1EC7u ch\u1EC9nh ATMOS.</p>`;
+      return;
+    }
+    const times = activeTimes(live.base).slice(0, 24);
+    if (!times.length) {
+      box.innerHTML = "";
+      return;
+    }
+    const aiT = seriesFor(live.ai, "temperature_2m", times).filter(E.finite);
+    const aiR = seriesFor(live.ai, "precipitation", times).filter(E.finite);
+    const aiW = seriesFor(live.ai, "wind_speed_10m", times).filter(E.finite);
+    const calT = calFor("temperature_2m").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
+    const calR = calFor("precipitation").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
+    const calW = calFor("wind_speed_10m").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
+    const aiTMean = E.meanS(aiT), calTMean = E.meanS(calT);
+    const aiRSum = aiR.length ? aiR.reduce((s, v) => s + v, 0) : null;
+    const calRSum = calR.length ? calR.reduce((s, v) => s + v, 0) : null;
+    const aiWMax = aiW.length ? Math.max(...aiW) : null;
+    const calWMax = calW.length ? Math.max(...calW) : null;
+    const dT = E.finite(aiTMean) && E.finite(calTMean) ? aiTMean - calTMean : null;
+    const dR = E.finite(aiRSum) && E.finite(calRSum) ? aiRSum - calRSum : null;
+    const dW = E.finite(aiWMax) && E.finite(calWMax) ? aiWMax - calWMax : null;
+    let badgeCls = "agree", badgeTxt = "\u0110\u1ED3ng thu\u1EADn cao";
+    if (dT != null && Math.abs(dT) >= 2.2 || dR != null && Math.abs(dR) >= 8) {
+      badgeCls = "diverge";
+      badgeTxt = "Ph\xE2n k\u1EF3 AI \u2013 V\u1EADt l\xFD";
+    } else if (dT != null && Math.abs(dT) >= 1.2 || dR != null && Math.abs(dR) >= 3) {
+      badgeCls = "mild";
+      badgeTxt = "Ch\xEAnh l\u1EC7ch nh\u1EB9";
+    }
+    const signed = (v, u, d = 1) => !E.finite(v) ? "\u2014" : `${v >= 0 ? "+" : ""}${fmt(v, d)} ${u}`;
+    box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu tr\u1EF1c ti\u1EBFp 24h \xB7 ${esc(AI_MODEL.name)} vs T\u1ED5 h\u1EE3p hi\u1EC7u ch\u1EC9nh</span><span class="ai-badge ${badgeCls}">${badgeTxt}</span></div><div class="ai-grid"><div class="ai-cell"><small>Nhi\u1EC7t TB 24h (AI)</small><strong>${E.finite(aiTMean) ? fmt(aiTMean, 1) + " \xB0C" : "\u2014"}</strong><span>ATMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + " \xB0C" : "\u2014"} \xB7 \u0394 ${signed(dT, "\xB0C", 1)}</span></div><div class="ai-cell"><small>T\u1ED5ng m\u01B0a 24h (AI)</small><strong>${E.finite(aiRSum) ? fmt(aiRSum, 1) + " mm" : "\u2014"}</strong><span>ATMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + " mm" : "\u2014"} \xB7 \u0394 ${signed(dR, "mm", 1)}</span></div><div class="ai-cell"><small>Gi\xF3 c\u1EF1c \u0111\u1EA1i 24h (AI)</small><strong>${E.finite(aiWMax) ? fmt(aiWMax, 0) + " km/h" : "\u2014"}</strong><span>ATMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) + " km/h" : "\u2014"} \xB7 \u0394 ${signed(dW, "km/h", 0)}</span></div></div>`;
+  }
   function renderChart() {
     if (!live) return;
     const variable = $("chartVariable").value;
@@ -2280,11 +2330,16 @@ var AtmosApp = (() => {
       return;
     }
     const rows = MODELS.map((m) => seriesFor(live.byId[m.id], variable, view));
-    $("legend").innerHTML = MODELS.map((m, i) => `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some((v) => !E.finite(v)) ? " \xB7 thi\u1EBFu" : ""}</span>`).join("") + `<span><i style="background:#172736"></i>D\u1EF1 b\xE1o \u0111\xE3 hi\u1EC7u ch\u1EC9nh</span>` + (showBands ? `<span><i class="band"></i>D\u1EA3i 10\u201390%</span>` : "");
+    const aiRow = live.ai ? seriesFor(live.ai, variable, view) : null;
+    const hasAi = !!(aiRow && aiRow.some(E.finite));
+    $("legend").innerHTML = MODELS.map((m, i) => `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some((v) => !E.finite(v)) ? " \xB7 thi\u1EBFu" : ""}</span>`).join("") + (hasAi ? `<span class="legend-ai"><i style="background:${AI_MODEL.color}"></i>\u{1F916} ${esc(AI_MODEL.name)}</span>` : "") + `<span><i style="background:#172736"></i>D\u1EF1 b\xE1o \u0111\xE3 hi\u1EC7u ch\u1EC9nh</span>` + (showBands ? `<span><i class="band"></i>D\u1EA3i 10\u201390%</span>` : "");
     const values = [];
     for (const r of rows) for (const v of r) if (E.finite(v)) values.push(v);
+    if (hasAi) {
+      for (const v of aiRow) if (E.finite(v)) values.push(v);
+    }
     for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
-    drawChart(view, rows, cal, values, spec, showBands, variable);
+    drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null);
     const here = calibrationFor(variable, report.leads[0]);
     $("spreadNote").textContent = cal.some(Boolean) ? "D\u1EA3i 10\u201390% l\xE0 ph\xE2n ph\u1ED1i hi\u1EC7u ch\u1EC9nh: \u0111\u1ED9 r\u1ED9ng \u0111\u01B0\u1EE3c m\xF4 h\xECnh h\xF3a t\u1EEB m\u1EE9c b\u1EA5t \u0111\u1ED3ng gi\u1EEFa c\xE1c h\u1EC7 th\u1ED1ng, kh\xF4ng ph\u1EA3i kho\u1EA3ng tin c\u1EADy th\u1ED1ng k\xEA c\u1EE7a m\u1ED9t m\xF4 h\xECnh \u0111\u01A1n. " + (here?.pooled ? "D\xF9ng b\u1EA3n g\u1ED9p do \u0111\u1ECBa \u0111i\u1EC3m ch\u01B0a c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng. " : "") + "Di chu\u1ED9t \u0111\u1EC3 xem t\u1EEBng gi\u1EDD." : "Kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh cho bi\u1EBFn n\xE0y t\u1EA1i \u0111\u1ECBa \u0111i\u1EC3m \u0111\xE3 ch\u1ECDn.";
   }
@@ -2315,7 +2370,7 @@ var AtmosApp = (() => {
     $("chart").innerHTML = `<div class="code-timeline">${cells}</div>` + legend;
     $("spreadNote").textContent = "H\u01B0\u1EDBng gi\xF3 l\xE0 \u0111\u1EA1i l\u01B0\u1EE3ng v\xF2ng: 359\xB0 v\xE0 1\xB0 l\xE0 hai h\u01B0\u1EDBng g\u1EA7n nhau, n\xEAn kh\xF4ng v\u1EBD \u0111\u01B0\u1EDDng th\u1EB3ng qua 0\xB0. Bi\u1EC3u \u0111\u1ED3 hi\u1EC3n th\u1ECB h\u01B0\u1EDBng v\xE0 t\u1ED1c \u0111\u1ED9 theo gi\u1EDD.";
   }
-  function drawChart(times, rows, cal, values, spec, showBands, variable) {
+  function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null) {
     if (!values.length) {
       $("chart").textContent = "Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u cho bi\u1EBFn n\xE0y.";
       return;
@@ -2362,6 +2417,20 @@ var AtmosApp = (() => {
       });
       svg += `<path d="${d2}" fill="none" stroke="${COLORS[j]}" stroke-width="1.6" opacity="0.75"/>`;
     });
+    if (aiRow) {
+      let dAi = "", openAi = false;
+      aiRow.forEach((v, i) => {
+        if (!E.finite(v)) {
+          openAi = false;
+          return;
+        }
+        dAi += (openAi ? "L" : "M") + x(i).toFixed(2) + " " + y(v).toFixed(2) + " ";
+        openAi = true;
+      });
+      if (dAi) {
+        svg += `<path d="${dAi}" fill="none" stroke="${AI_MODEL.color}" stroke-width="2.4" stroke-dasharray="6 3" opacity="0.95"/>`;
+      }
+    }
     let d = "", open = false;
     for (let i = 0; i < times.length; i++) {
       if (!cal[i]) {
@@ -2379,7 +2448,8 @@ var AtmosApp = (() => {
     const dg = spec.digits;
     times.forEach((t, i) => {
       const c = cal[i];
-      const title = t.replace("T", " ") + "\n" + MODELS.map((m, j) => m.name + ": " + fmt(rows[j][i], dg)).join("\n") + (c ? `
+      const title = t.replace("T", " ") + "\n" + MODELS.map((m, j) => m.name + ": " + fmt(rows[j][i], dg)).join("\n") + (aiRow && E.finite(aiRow[i]) ? `
+\u{1F916} ${AI_MODEL.name}: ${fmt(aiRow[i], dg)}` : "") + (c ? `
 Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u2013 ${fmt(c.p90, dg)})` : "");
       svg += `<rect x="${x(i) - 3}" y="${pad.t}" width="6" height="${H - pad.t - pad.b}" fill="transparent"><title>${esc(title)}</title></rect>`;
     });
@@ -2899,6 +2969,35 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       `<p class="small">${esc(report.method)}</p><p class="small">${esc(report.ensembleMethod)}</p>`
     );
   }
+  function renderAiBenchmark() {
+    const wrap = $("aiBenchTableWrap"), sum = $("aiBenchSummary"), note = $("aiBenchNote"), tag = $("aiBenchTag");
+    if (!wrap || !sum) return;
+    if (!AI_BENCH || AI_BENCH.stub || !Array.isArray(AI_BENCH.results) || !AI_BENCH.results.length) {
+      sum.innerHTML = "";
+      wrap.innerHTML = '<p class="muted" style="padding:14px">Ch\u01B0a c\xF3 k\u1EBFt qu\u1EA3 ki\u1EC3m th\u1EED AI LightGBM tr\xEAn tr\u1EA1m WMO. Ch\u1EA1y <code>python ai/collect_ground_history.py</code> v\xE0 <code>python ai/train_ai_postproc.py</code> r\u1ED3i d\u1EF1ng l\u1EA1i trang.</p>';
+      if (note) note.textContent = "";
+      return;
+    }
+    const h = AI_BENCH.headline || {};
+    const sp = AI_BENCH.split || {};
+    if (tag) tag.textContent = `${h.stations || 0} TR\u1EA0M WMO \xB7 ${fmt(h.totalTestHours || 0, 0)} GI\u1EDC TEST`;
+    const signedPct = (v) => E.finite(v) ? `${v >= 0 ? "+" : ""}${fmt(v, 1)}%` : "\u2014";
+    sum.innerHTML = `<div class="ai-bench-kpis"><div class="metric"><span class="small">Tr\u1EA1m th\u1EF1c \u0111o WMO</span><strong>${h.stations || 0} tr\u1EA1m</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} gi\u1EDD ki\u1EC3m th\u1EED ngo\xE0i m\u1EABu</span></div><div class="metric"><span class="small">AI LightGBM vs TB 7 V\u1EADt l\xFD</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">C\u1EA3i thi\u1EC7n RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div><div class="metric"><span class="small">AI LightGBM vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">V\u01B0\u1EE3t tuy\u1EBFn t\xEDnh: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div><div class="metric"><span class="small">\u0110\u1ED9 ph\u1EE7 d\u1EA3i 10\u201390% th\u1EF1c t\u1EBF</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS th\u1EAFng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div></div>`;
+    const fmtR = (m, key, dg = 2) => {
+      const val = m?.[key]?.rmse;
+      return E.finite(val) ? fmt(val, dg) : "\u2014";
+    };
+    wrap.innerHTML = `<table><thead><tr><th>Tr\u1EA1m WMO</th><th>Bi\u1EBFn</th><th>Gi\u1EDD test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 V\u1EADt l\xFD</th><th>EMOS Ridge</th><th>AI LightGBM</th><th>AI vs TB7</th><th>Ph\u1EE7 80%</th></tr></thead><tbody>` + AI_BENCH.results.map((r) => {
+      const m = r.methods || {};
+      const sk = r.skillAiVsEqualPct;
+      const cls = E.finite(sk) && sk > 0 ? "pos" : "neg";
+      const rainTip = r.rainEvents ? ` \xB7 CSI ${fmt(r.rainEvents.csi, 2)}, BSS ${fmt(r.rainEvents.bss, 2)}` : "";
+      return `<tr><td><strong>${esc(r.stationName || r.stationId)}</strong></td><td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || "")})${rainTip}</span></td><td>${fmt(r.nTest, 0)}</td><td>${fmtR(m, "ecmwf_ifs")}</td><td>${fmtR(m, "ecmwf_aifs")}</td><td>${fmtR(m, "equal_weight")}</td><td>${fmtR(m, "emos_ridge")}</td><td><strong>${fmtR(m, "ai_lgbm")}</strong></td><td class="${cls}">${signedPct(sk)}</td><td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + "%" : "\u2014"}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+    if (note) {
+      note.textContent = `Ngu\u1ED3n \u0111\u1ED1i chi\u1EBFu: ${AI_BENCH.groundTruthSource || "Meteostat WMO"} \xB7 D\u1EF1 b\xE1o \u0111\u1EA7u v\xE0o: ${AI_BENCH.forecastSource || "Open-Meteo Previous-Runs"}. T\xE1ch th\u1EDDi gian nghi\xEAm ng\u1EB7t: hu\u1EA5n luy\u1EC7n \u2264 ${sp.train_end || "\u2014"}, b\u1ECF tr\u1ED1ng c\xE1ch ly ${sp.purge_days ?? 7} ng\xE0y, ch\u1EA5m \u0111\u1ED9c l\u1EADp t\u1EEB ${sp.test_start || "\u2014"} \u2192 ${sp.test_end || "\u2014"}.`;
+    }
+  }
   function download(name, text, type) {
     const u = URL.createObjectURL(new Blob([text], { type }));
     const a = document.createElement("a");
@@ -2911,15 +3010,17 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (!live) return;
     const times = activeTimes(live.base);
     const offsets = forecastOffsetSeries(times);
-    const raw = {};
+    const raw = {}, rawAi = {};
     for (const v of LIVE_VARS) {
       raw[v] = MODELS.map((m) => seriesFor(live.byId[m.id], v, times));
+      rawAi[v] = live.ai ? seriesFor(live.ai, v, times) : null;
     }
     const header = ["time_local", "timezone", "hours_ahead"];
     for (const v of LIVE_VARS) {
       const d = report.variables[v].digits;
       header.push(`${v}_median`, `${v}_p10`, `${v}_p90`);
       MODELS.forEach((m) => header.push(`${v}_${m.id}`));
+      header.push(`${v}_${AI_MODEL.id}`);
     }
     const lines = [header.join(",")];
     times.forEach((t, i) => {
@@ -2930,6 +3031,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         const put = (x) => E.finite(x) ? x.toFixed(d) : "";
         row.push(put(c?.median), put(c?.p10), put(c?.p90));
         for (const arr of raw[v]) row.push(put(arr[i]));
+        row.push(put(rawAi[v]?.[i]));
       }
       lines.push(row.join(","));
     });
@@ -4919,7 +5021,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
               $("chartVariable").innerHTML = LIVE_VARS.map((v) => `<option value="${v}">${esc(report.variables[v].label)} \xB7 ${esc(report.variables[v].unit)}</option>`).join("");
             }
             if ($("headModels")) {
-              $("headModels").textContent = `${MODELS.length} H\u1EC6 TH\u1ED0NG \xB7 ${LIVE_VARS.length} BI\u1EBEN`;
+              $("headModels").textContent = `${MODELS.length} V\u1EACT L\xDD + AI AIFS \xB7 ${LIVE_VARS.length} BI\u1EBEN`;
             }
             if ($("introNote") && report.headline) {
               $("introNote").innerHTML = `M\u1ED7i gi\xE1 tr\u1ECB k\xE8m d\u1EA3i 10\u201390% v\xE0 x\xE1c su\u1EA5t v\u01B0\u1EE3t ng\u01B0\u1EE1ng.<br>T\u1EADp ki\u1EC3m tra: <strong>${fmt(report.headline.betterThanEqualWeight)}/${report.headline.evaluated}</strong> ph\xE9p ch\u1EA5m t\u1ED1t h\u01A1n trung b\xECnh \u0111\u1EC1u.`;
@@ -4940,6 +5042,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     renderNchmf();
     renderIntlNews();
     renderProtocol();
+    renderAiBenchmark();
     renderTest();
     loadForecast();
     setTimeout(fetchLatestNchmf, 1200);

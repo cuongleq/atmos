@@ -83,6 +83,8 @@ if (!report || !report.variables || !report.locations) {
 let NCHMF = parseEmbeddedJson('nchmf-data', { collectedAt: null, categories: [] });
 const MODELS = report.models;
 const COLORS = ['#3479be', '#ce6b2f', '#648b39', '#8e5ba6', '#0f8f8f', '#a8324a', '#5c6b7a'];
+const AI_MODEL = { id: 'ecmwf_aifs025_single', name: 'ECMWF AIFS 0,25° (AI)', color: '#9333ea' };
+let AI_BENCH = parseEmbeddedJson('ai-benchmark-data', { stub: true, results: [] });
 const CODE_FALLBACK_FIELDS = ['cloud_cover', 'precipitation', 'wind_speed_10m', 'apparent_temperature', 'relative_humidity_2m'];
 const VAR_LIST = Object.keys(report.variables);
 
@@ -346,12 +348,18 @@ async function fetchPlaceData(aPlace) {
     ...MODELS.map(m => api('https://api.open-meteo.com/v1/forecast', {
       ...base, models: m.id, hourly: LIVE_VARS.join(','),
     })),
+    api('https://api.open-meteo.com/v1/forecast', {
+      ...base, models: AI_MODEL.id, hourly: LIVE_VARS.join(','),
+    }),
   ]);
   if (results[0].status !== 'fulfilled') throw results[0].reason;
   const baseVal = results[0].value;
-  const models = results.slice(1).map(r => (r.status === 'fulfilled' ? r.value : null));
+  const models = results.slice(1, 1 + MODELS.length).map(r => (r.status === 'fulfilled' ? r.value : null));
+  const aiRes = results[1 + MODELS.length];
+  const aiModel = aiRes && aiRes.status === 'fulfilled' ? aiRes.value : null;
   const byId = {};
   models.forEach((m, i) => { if (m) byId[MODELS[i].id] = m; });
+  if (aiModel) byId[AI_MODEL.id] = aiModel;
 
   // Fallback: if fewer than 2 individual model requests succeeded, try combined multi-model fetch
   if (Object.keys(byId).length < 2) {
@@ -393,7 +401,7 @@ async function fetchPlaceData(aPlace) {
   }
 
   return {
-    base: baseVal, models, byId,
+    base: baseVal, models, ai: aiModel, byId,
     downloadedAt: new Date().toISOString(),
     place: { ...aPlace },
   };
@@ -444,11 +452,13 @@ async function loadForecast() {
     renderForecast();
     renderHourly24();
     renderPracticalAndAdvice();
+    renderAiComparison();
 
     const failed = live.models.filter(m => !m).length;
+    const aiTag = live.ai ? ` + AI ${AI_MODEL.name}` : '';
     notice('liveStatus', failed
-      ? `${MODELS.length - failed}/${MODELS.length} hệ thống có dữ liệu. Hệ thống thiếu được bỏ qua, giá trị thiếu không được coi là 0.`
-      : `Đã tải ${MODELS.length} hệ thống và hiệu chỉnh bằng hệ số đã kiểm thử. Múi giờ ${live.base.timezone}.`,
+      ? `${MODELS.length - failed}/${MODELS.length} hệ thống vật lý${aiTag} có dữ liệu. Hệ thống thiếu được bỏ qua, giá trị thiếu không được coi là 0.`
+      : `Đã tải ${MODELS.length} hệ thống vật lý${aiTag} và hiệu chỉnh bằng hệ số đã kiểm thử. Múi giờ ${live.base.timezone}.`,
       failed ? 'warning' : '');
 
     renderChart();
@@ -2616,6 +2626,52 @@ function diurnalStrip(cal, view, spec) {
   return cells;
 }
 
+function renderAiComparison() {
+  const box = $('aiCompareBox');
+  if (!box || !live) return;
+  if (!live.ai) {
+    box.innerHTML = `<div class="ai-head"><span class="ai-title">🤖 Đối chiếu AI · ${esc(AI_MODEL.name)}</span><span class="ai-badge mild">Tạm thiếu dữ liệu</span></div>` +
+      `<p class="small" style="margin:0">ECMWF AIFS 0,25° (AI) tạm chưa trả dữ liệu cho điểm/thời điểm này — biểu đồ vẫn dùng 7 hệ thống vật lý và dải hiệu chỉnh ATMOS.</p>`;
+    return;
+  }
+  const times = activeTimes(live.base).slice(0, 24);
+  if (!times.length) { box.innerHTML = ''; return; }
+  const aiT = seriesFor(live.ai, 'temperature_2m', times).filter(E.finite);
+  const aiR = seriesFor(live.ai, 'precipitation', times).filter(E.finite);
+  const aiW = seriesFor(live.ai, 'wind_speed_10m', times).filter(E.finite);
+  const calT = calFor('temperature_2m').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
+  const calR = calFor('precipitation').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
+  const calW = calFor('wind_speed_10m').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
+
+  const aiTMean = E.meanS(aiT), calTMean = E.meanS(calT);
+  const aiRSum = aiR.length ? aiR.reduce((s, v) => s + v, 0) : null;
+  const calRSum = calR.length ? calR.reduce((s, v) => s + v, 0) : null;
+  const aiWMax = aiW.length ? Math.max(...aiW) : null;
+  const calWMax = calW.length ? Math.max(...calW) : null;
+
+  const dT = (E.finite(aiTMean) && E.finite(calTMean)) ? aiTMean - calTMean : null;
+  const dR = (E.finite(aiRSum) && E.finite(calRSum)) ? aiRSum - calRSum : null;
+  const dW = (E.finite(aiWMax) && E.finite(calWMax)) ? aiWMax - calWMax : null;
+
+  let badgeCls = 'agree', badgeTxt = 'Đồng thuận cao';
+  if ((dT != null && Math.abs(dT) >= 2.2) || (dR != null && Math.abs(dR) >= 8)) {
+    badgeCls = 'diverge'; badgeTxt = 'Phân kỳ AI – Vật lý';
+  } else if ((dT != null && Math.abs(dT) >= 1.2) || (dR != null && Math.abs(dR) >= 3)) {
+    badgeCls = 'mild'; badgeTxt = 'Chênh lệch nhẹ';
+  }
+  const signed = (v, u, d = 1) => !E.finite(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, d)} ${u}`;
+  box.innerHTML =
+    `<div class="ai-head">` +
+      `<span class="ai-title">🤖 Đối chiếu trực tiếp 24h · ${esc(AI_MODEL.name)} vs Tổ hợp hiệu chỉnh</span>` +
+      `<span class="ai-badge ${badgeCls}">${badgeTxt}</span>` +
+    `</div>` +
+    `<div class="ai-grid">` +
+      `<div class="ai-cell"><small>Nhiệt TB 24h (AI)</small><strong>${E.finite(aiTMean) ? fmt(aiTMean, 1) + ' °C' : '—'}</strong><span>ATMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + ' °C' : '—'} · Δ ${signed(dT, '°C', 1)}</span></div>` +
+      `<div class="ai-cell"><small>Tổng mưa 24h (AI)</small><strong>${E.finite(aiRSum) ? fmt(aiRSum, 1) + ' mm' : '—'}</strong><span>ATMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + ' mm' : '—'} · Δ ${signed(dR, 'mm', 1)}</span></div>` +
+      `<div class="ai-cell"><small>Gió cực đại 24h (AI)</small><strong>${E.finite(aiWMax) ? fmt(aiWMax, 0) + ' km/h' : '—'}</strong><span>ATMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) + ' km/h' : '—'} · Δ ${signed(dW, 'km/h', 0)}</span></div>` +
+    `</div>`;
+}
+
 function renderChart() {
   if (!live) return;
   const variable = $('chartVariable').value;
@@ -2631,16 +2687,20 @@ function renderChart() {
   if (spec.kind === 'direction') { renderDirectionChart(view, cal); return; }
 
   const rows = MODELS.map(m => seriesFor(live.byId[m.id], variable, view));
+  const aiRow = live.ai ? seriesFor(live.ai, variable, view) : null;
+  const hasAi = !!(aiRow && aiRow.some(E.finite));
 
   $('legend').innerHTML = MODELS.map((m, i) =>
     `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some(v => !E.finite(v)) ? ' · thiếu' : ''}</span>`).join('')
+    + (hasAi ? `<span class="legend-ai"><i style="background:${AI_MODEL.color}"></i>🤖 ${esc(AI_MODEL.name)}</span>` : '')
     + `<span><i style="background:#172736"></i>Dự báo đã hiệu chỉnh</span>`
     + (showBands ? `<span><i class="band"></i>Dải 10–90%</span>` : '');
 
   const values = [];
   for (const r of rows) for (const v of r) if (E.finite(v)) values.push(v);
+  if (hasAi) for (const v of aiRow) if (E.finite(v)) values.push(v);
   for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
-  drawChart(view, rows, cal, values, spec, showBands, variable);
+  drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null);
 
   const here = calibrationFor(variable, report.leads[0]);
   $('spreadNote').textContent = cal.some(Boolean)
@@ -2690,7 +2750,7 @@ function renderDirectionChart(view, cal) {
   $('spreadNote').textContent = 'Hướng gió là đại lượng vòng: 359° và 1° là hai hướng gần nhau, nên không vẽ đường thẳng qua 0°. Biểu đồ hiển thị hướng và tốc độ theo giờ.';
 }
 
-function drawChart(times, rows, cal, values, spec, showBands, variable) {
+function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null) {
   if (!values.length) { $('chart').textContent = 'Không có dữ liệu cho biến này.'; return; }
   const W = 1040, H = 300, pad = { l: 56, r: 16, t: 18, b: 44 };
   let lo = Math.min(...values), hi = Math.max(...values);
@@ -2736,6 +2796,18 @@ function drawChart(times, rows, cal, values, spec, showBands, variable) {
     svg += `<path d="${d}" fill="none" stroke="${COLORS[j]}" stroke-width="1.6" opacity="0.75"/>`;
   });
 
+  if (aiRow) {
+    let dAi = '', openAi = false;
+    aiRow.forEach((v, i) => {
+      if (!E.finite(v)) { openAi = false; return; }
+      dAi += (openAi ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(v).toFixed(2) + ' ';
+      openAi = true;
+    });
+    if (dAi) {
+      svg += `<path d="${dAi}" fill="none" stroke="${AI_MODEL.color}" stroke-width="2.4" stroke-dasharray="6 3" opacity="0.95"/>`;
+    }
+  }
+
   let d = '', open = false;
   for (let i = 0; i < times.length; i++) {
     if (!cal[i]) { open = false; continue; }
@@ -2755,6 +2827,7 @@ function drawChart(times, rows, cal, values, spec, showBands, variable) {
     const c = cal[i];
     const title = t.replace('T', ' ') + '\n'
       + MODELS.map((m, j) => m.name + ': ' + fmt(rows[j][i], dg)).join('\n')
+      + (aiRow && E.finite(aiRow[i]) ? `\n🤖 ${AI_MODEL.name}: ${fmt(aiRow[i], dg)}` : '')
       + (c ? `\nHiệu chỉnh: ${fmt(c.median, dg)} (10–90%: ${fmt(c.p10, dg)} – ${fmt(c.p90, dg)})` : '');
     svg += `<rect x="${x(i) - 3}" y="${pad.t}" width="6" height="${H - pad.t - pad.b}" fill="transparent"><title>${esc(title)}</title></rect>`;
   });
@@ -3410,6 +3483,58 @@ function renderProtocol() {
     `<p class="small">${esc(report.method)}</p><p class="small">${esc(report.ensembleMethod)}</p>`);
 }
 
+function renderAiBenchmark() {
+  const wrap = $('aiBenchTableWrap'), sum = $('aiBenchSummary'), note = $('aiBenchNote'), tag = $('aiBenchTag');
+  if (!wrap || !sum) return;
+  if (!AI_BENCH || AI_BENCH.stub || !Array.isArray(AI_BENCH.results) || !AI_BENCH.results.length) {
+    sum.innerHTML = '';
+    wrap.innerHTML = '<p class="muted" style="padding:14px">Chưa có kết quả kiểm thử AI LightGBM trên trạm WMO. Chạy <code>python ai/collect_ground_history.py</code> và <code>python ai/train_ai_postproc.py</code> rồi dựng lại trang.</p>';
+    if (note) note.textContent = '';
+    return;
+  }
+  const h = AI_BENCH.headline || {};
+  const sp = AI_BENCH.split || {};
+  if (tag) tag.textContent = `${h.stations || 0} TRẠM WMO · ${fmt(h.totalTestHours || 0, 0)} GIỜ TEST`;
+  const signedPct = v => E.finite(v) ? `${v >= 0 ? '+' : ''}${fmt(v, 1)}%` : '—';
+  sum.innerHTML =
+    `<div class="ai-bench-kpis">` +
+      `<div class="metric"><span class="small">Trạm thực đo WMO</span><strong>${h.stations || 0} trạm</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} giờ kiểm thử ngoài mẫu</span></div>` +
+      `<div class="metric"><span class="small">AI LightGBM vs TB 7 Vật lý</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">Cải thiện RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div>` +
+      `<div class="metric"><span class="small">AI LightGBM vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">Vượt tuyến tính: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div>` +
+      `<div class="metric"><span class="small">Độ phủ dải 10–90% thực tế</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS thắng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div>` +
+    `</div>`;
+
+  const fmtR = (m, key, dg = 2) => {
+    const val = m?.[key]?.rmse;
+    return E.finite(val) ? fmt(val, dg) : '—';
+  };
+  wrap.innerHTML =
+    `<table><thead><tr><th>Trạm WMO</th><th>Biến</th><th>Giờ test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 Vật lý</th><th>EMOS Ridge</th><th>AI LightGBM</th><th>AI vs TB7</th><th>Phủ 80%</th></tr></thead><tbody>` +
+    AI_BENCH.results.map(r => {
+      const m = r.methods || {};
+      const sk = r.skillAiVsEqualPct;
+      const cls = E.finite(sk) && sk > 0 ? 'pos' : 'neg';
+      const rainTip = r.rainEvents ? ` · CSI ${fmt(r.rainEvents.csi, 2)}, BSS ${fmt(r.rainEvents.bss, 2)}` : '';
+      return `<tr>` +
+        `<td><strong>${esc(r.stationName || r.stationId)}</strong></td>` +
+        `<td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || '')})${rainTip}</span></td>` +
+        `<td>${fmt(r.nTest, 0)}</td>` +
+        `<td>${fmtR(m, 'ecmwf_ifs')}</td>` +
+        `<td>${fmtR(m, 'ecmwf_aifs')}</td>` +
+        `<td>${fmtR(m, 'equal_weight')}</td>` +
+        `<td>${fmtR(m, 'emos_ridge')}</td>` +
+        `<td><strong>${fmtR(m, 'ai_lgbm')}</strong></td>` +
+        `<td class="${cls}">${signedPct(sk)}</td>` +
+        `<td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + '%' : '—'}</td>` +
+      `</tr>`;
+    }).join('') + `</tbody></table>`;
+
+  if (note) {
+    note.textContent = `Nguồn đối chiếu: ${AI_BENCH.groundTruthSource || 'Meteostat WMO'} · Dự báo đầu vào: ${AI_BENCH.forecastSource || 'Open-Meteo Previous-Runs'}. ` +
+      `Tách thời gian nghiêm ngặt: huấn luyện ≤ ${sp.train_end || '—'}, bỏ trống cách ly ${sp.purge_days ?? 7} ngày, chấm độc lập từ ${sp.test_start || '—'} → ${sp.test_end || '—'}.`;
+  }
+}
+
 /* ---------- exports, search, wiring ---------- */
 
 function download(name, text, type) {
@@ -3424,15 +3549,17 @@ function exportForecast() {
   if (!live) return;
   const times = activeTimes(live.base);
   const offsets = forecastOffsetSeries(times);
-  const raw = {};
+  const raw = {}, rawAi = {};
   for (const v of LIVE_VARS) {
     raw[v] = MODELS.map(m => seriesFor(live.byId[m.id], v, times));
+    rawAi[v] = live.ai ? seriesFor(live.ai, v, times) : null;
   }
   const header = ['time_local', 'timezone', 'hours_ahead'];
   for (const v of LIVE_VARS) {
     const d = report.variables[v].digits;
     header.push(`${v}_median`, `${v}_p10`, `${v}_p90`);
     MODELS.forEach(m => header.push(`${v}_${m.id}`));
+    header.push(`${v}_${AI_MODEL.id}`);
   }
   const lines = [header.join(',')];
   times.forEach((t, i) => {
@@ -3443,6 +3570,7 @@ function exportForecast() {
       const put = x => (E.finite(x) ? x.toFixed(d) : '');
       row.push(put(c?.median), put(c?.p10), put(c?.p90));
       for (const arr of raw[v]) row.push(put(arr[i]));
+      row.push(put(rawAi[v]?.[i]));
     }
     lines.push(row.join(','));
   });
@@ -5475,7 +5603,7 @@ export async function initApp() {
               `<option value="${v}">${esc(report.variables[v].label)} · ${esc(report.variables[v].unit)}</option>`).join('');
           }
           if ($('headModels')) {
-            $('headModels').textContent = `${MODELS.length} HỆ THỐNG · ${LIVE_VARS.length} BIẾN`;
+            $('headModels').textContent = `${MODELS.length} VẬT LÝ + AI AIFS · ${LIVE_VARS.length} BIẾN`;
           }
           if ($('introNote') && report.headline) {
             $('introNote').innerHTML = `Mỗi giá trị kèm dải 10–90% và xác suất vượt ngưỡng.<br>Tập kiểm tra: <strong>${fmt(report.headline.betterThanEqualWeight)}/${report.headline.evaluated}</strong> phép chấm tốt hơn trung bình đều.`;
@@ -5497,6 +5625,7 @@ export async function initApp() {
   renderNchmf();
   renderIntlNews();
   renderProtocol();
+  renderAiBenchmark();
   renderTest();
   loadForecast();
 

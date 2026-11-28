@@ -234,6 +234,15 @@ async function assembleHtml() {
   }
   lightning = JSON.stringify(lightning).replace(/</g, '\\u003c');
   html = html.replace('/*LIGHTNING_JSON*/', () => lightning).replace('/*LIGHTNING*/', () => lightning);
+
+  // AI benchmark data (optional)
+  const aiBenchPath = join(DIST, 'ai-benchmark.json');
+  let aiBench = { stub: true, results: [] };
+  if (existsSync(aiBenchPath)) {
+    aiBench = JSON.parse(readFileSync(aiBenchPath, 'utf8'));
+  }
+  const aiBenchStr = JSON.stringify(aiBench).replace(/</g, '\\u003c');
+  html = html.replace('/*AI_BENCHMARK_JSON*/', () => aiBenchStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

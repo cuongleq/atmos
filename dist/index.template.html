@@ -30,6 +30,23 @@
 <div class="section-head"><div><p class="eyebrow">CHỈ SỐ THIẾT THỰC &amp; KHUYẾN NGHỊ</p><h2>Điều kiện chi tiết hôm nay</h2></div><span class="small" id="practicalMeta">—</span></div>
 <div id="practicalGrid" class="practical-grid"><p class="muted">Đang tải chỉ số…</p></div>
 <div id="dailyAdvice" class="advice-grid"></div>
+<div class="activity-planner-head">
+  <div>
+    <p class="eyebrow">CHẤM ĐIỂM ĐA NGUỒN · KHUNG GIỜ VÀNG 24H</p>
+    <h3>Hoạt động phù hợp với thời tiết hôm nay</h3>
+  </div>
+  <span class="small" id="activitySummaryMeta">—</span>
+</div>
+<div id="activityFilterBar" class="chips activity-filter-bar" role="tablist" aria-label="Nhóm hoạt động">
+  <button type="button" class="chip selected" data-act-cat="all">Tất cả (18)</button>
+  <button type="button" class="chip" data-act-cat="sport">🏃 Thể thao</button>
+  <button type="button" class="chip" data-act-cat="health">🩺 Sức khỏe</button>
+  <button type="button" class="chip" data-act-cat="travel">🏕️ Du lịch &amp; Ảnh</button>
+  <button type="button" class="chip" data-act-cat="agri">🌾 Nông nghiệp</button>
+  <button type="button" class="chip" data-act-cat="marine">⚓ Biển &amp; Câu cá</button>
+  <button type="button" class="chip" data-act-cat="home">🏠 Việc nhà &amp; Xây dựng</button>
+</div>
+<div id="activityPlannerGrid" class="activity-grid"><p class="muted">Đang tính điểm hoạt động…</p></div>
 </article>
 
 <article class="panel chart-panel"><div class="section-head"><div><p class="eyebrow">DẢI XÁC SUẤT HIỆU CHỈNH</p><h2>Biến theo giờ</h2></div><div class="chart-controls"><select id="chartVariable" aria-label="Biến dự báo"></select><select id="horizon" aria-label="Thời hạn"><option value="48">48 giờ</option><option value="96">96 giờ</option><option value="168">7 ngày</option></select><label class="inline"><input type="checkbox" id="showBands" checked> Dải 10–90%</label><label class="inline ai-toggle"><input type="checkbox" id="showAiHybrid" checked> 🤖 AI Hybrid</label></div></div><div id="aiCompareBox" class="ai-compare-box"></div><div id="legend" class="legend"></div><div id="chart" class="chart" role="img" aria-label="Dự báo xác suất">Chưa có dữ liệu.</div><p id="spreadNote" class="small">—</p></article>
@@ -316,8 +333,22 @@
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>⚡ Trợ lý AI (Mô hình chính · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
-    <div id="atmosAiModelMeta" class="tiny">20 ý định · 13.306 tham số · 754 mẫu (90.5% CV) · 36 chuyên đề tri thức.</div>
+    <div><strong>⚡ Trợ lý AI (LLM Kết hợp · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div id="atmosAiModelMeta" class="tiny">22 ý định · 17.346 tham số · 848 mẫu (91.0% CV) · 44 chuyên đề tri thức.</div>
+    <div class="ai-settings-row">
+      <select id="atmosAiLlmMode" aria-label="Chế độ Mô hình Ngôn ngữ Lớn (LLM)">
+        <option value="hybrid" selected>🧠 Tự động: Proxy Đám mây → WebGPU LLM → Đa nguồn tức thời</option>
+        <option value="webgpu">💻 Ưu tiên WebGPU LLM trong trình duyệt (Qwen2.5 · 0-key)</option>
+        <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Hội thoại Đa nguồn RAG)</option>
+      </select>
+    </div>
+    <div class="ai-settings-row ai-llm-bar">
+      <button type="button" id="atmosAiLoadWebGpu" class="secondary">⚡ Nạp mô hình WebGPU LLM (Qwen2.5)</button>
+      <span id="atmosAiLlmStatus" class="tiny">Tự động nhận diện WebGPU / Proxy</span>
+    </div>
+    <div class="ai-settings-row">
+      <input id="atmosAiProxyUrl" type="url" placeholder="URL Cloud Worker Proxy (tùy chọn, vd: https://.../chat)" autocomplete="off">
+    </div>
     <div class="ai-settings-row">
       <select id="atmosAiFusionMode" aria-label="Chiến lược tổng hợp đa nguồn">
         <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Đa nguồn + Đánh giá rủi ro)</option>
@@ -344,11 +375,11 @@
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất">🎯 Tổng hợp đa nguồn &amp; chọn phương án tốt nhất</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay nên làm hoạt động nào tốt nhất và cần tránh gì?">🧭 Hôm nay nên làm gì / tránh gì?</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Chiều nay có mưa không và mặc gì?">☀️ Chiều nay mưa &amp; mặc gì?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Giờ nào chạy bộ hoặc đá bóng ngoài trời đẹp nhất?">🏃 Giờ nào chạy bộ / thể thao đẹp nhất?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay đổ bê tông, sơn tường hay phơi đồ được không?">🧱 Đổ bê tông / sơn nhà / phơi đồ được không?</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?">🌾 Nông nghiệp &amp; phun thuốc BVTV</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay đi câu cá, đi biển và ngắm sao tối nay thế nào?">🎣 Câu cá / đi biển &amp; ngắm sao tối nay</button>
     <button type="button" class="ai-chip-btn" data-ai-q="So sánh thời tiết Đà Lạt và Hà Nội hôm nay">⚖️ So sánh Đà Lạt &amp; Hà Nội</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và khác gì El Niño?">📚 La Niña khác gì El Niño?</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">

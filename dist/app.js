@@ -117,7 +117,7 @@ var AtmosApp = (() => {
   var NATIONAL_BENCH = parseEmbeddedJson("national-benchmark-data", { stub: true, nationalChronological: [], leaveLocationOut: [], anchorResults: [] });
   var AI_MODELS = parseEmbeddedJson("ai-models-data", { stub: true, featureNames: [], stations: {}, pooled: {} });
   var VN_RIVERS = parseEmbeddedJson("vn-rivers-data", { rivers: [] });
-  var ATMOS_NLP = parseEmbeddedJson("atmos-nlp-data", { stub: true, trainedSamples: 0, numIntents: 20, kbCount: 36, parameterCount: 0, cvAccPct: 0, shorthandRules: [], vocab: [], idf: [], classes: [], kbVocab: [], kbIdf: [], kb: [] });
+  var ATMOS_NLP = parseEmbeddedJson("atmos-nlp-data", { stub: true, trainedSamples: 0, numIntents: 22, kbCount: 44, parameterCount: 0, cvAccPct: 0, shorthandRules: [], vocab: [], idf: [], classes: [], kbVocab: [], kbIdf: [], kb: [] });
   var latestAqi = null;
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
@@ -1932,6 +1932,7 @@ var AtmosApp = (() => {
         const lab = d.toLocaleDateString("vi-VN", { weekday: "short" }) + " " + String(d.getHours()).padStart(2, "0") + "h";
         return `<div class="strip-cell" style="background:${b.color}22;border-top:3px solid ${b.color}" title="${lab}: AQI ${Math.round(v)} \xB7 ${b.label}"><span>${String(d.getHours()).padStart(2, "0")}h</span><strong>${Math.round(v)}</strong></div>`;
       }).join("");
+      renderPracticalAndAdvice();
     } catch (e) {
       if (token !== aqiToken) return;
       $("aqiNow").innerHTML = `<p class="muted">Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u kh\xF4ng kh\xED: ${esc(e.message)}</p>`;
@@ -2279,6 +2280,7 @@ var AtmosApp = (() => {
     const travelAdv = travelWarn ? `Ch\xFA \xFD giao th\xF4ng: ${maxProb24 >= 50 || rain24 >= 5 ? "kh\u1EA3 n\u0103ng m\u01B0a " + Math.round(maxProb24) + "% (~" + fmt(rain24, 1) + " mm/24h), mang \xE1o m\u01B0a v\xE0 tr\xE1nh \u0111i\u1EC3m ng\u1EADp" : "gi\xF3 gi\u1EADt t\u1EDBi " + fmt(maxGust24, 0) + " km/h"}${visKm != null && visKm < 5 ? ", t\u1EA7m nh\xECn gi\u1EA3m c\xF2n " + fmt(visKm, 1) + " km" : ""}.` : `\u0110\u01B0\u1EDDng s\xE1 kh\xF4 r\xE1o, gi\xF3 nh\u1EB9 (${fmt(maxGust24, 0)} km/h), t\u1EA7m nh\xECn t\u1ED1t (${visKm != null ? fmt(visKm, 1) + " km" : "\u2014"}) \u2014 thu\u1EADn l\u1EE3i di chuy\u1EC3n.`;
     const outdoorAdv = rain24 < 3 && maxProb24 < 40 && maxGust24 < 35 ? `Th\u1EDDi ti\u1EBFt 24h t\u1EDBi kh\xE1 \u1ED5n \u0111\u1ECBnh (${dewInfo.label.toLowerCase()}): ph\xF9 h\u1EE3p th\u1EC3 thao ngo\xE0i tr\u1EDDi, ph\u01A1i ph\xF3ng ho\u1EB7c l\u1ECBch tr\xECnh ngo\xE0i tr\u1EDDi.` : `C\xF3 kh\u1EA3 n\u0103ng m\u01B0a d\xF4ng ho\u1EB7c gi\xF3 m\u1EA1nh trong 24h t\u1EDBi \u2014 ki\u1EC3m tra d\u1EA3i t\u1EEBng gi\u1EDD \u1EDF tr\xEAn tr\u01B0\u1EDBc khi s\u1EAFp x\u1EBFp ho\u1EA1t \u0111\u1ED9ng ngo\xE0i tr\u1EDDi.`;
     adv.innerHTML = `<div class="advice-card"><span class="advice-ico">\u{1F455}</span><div><strong>Trang ph\u1EE5c</strong><span>${clothAdv}</span></div></div><div class="advice-card${E.finite(uvMax) && uvMax >= 8 ? " warn" : ""}"><span class="advice-ico">\u{1F576}\uFE0F</span><div><strong>Ch\u1ED1ng n\u1EAFng &amp; UV</strong><span>${sunAdv}</span></div></div><div class="advice-card${travelWarn ? " warn" : ""}"><span class="advice-ico">\u{1F6F5}</span><div><strong>Di chuy\u1EC3n &amp; Giao th\xF4ng</strong><span>${travelAdv}</span></div></div><div class="advice-card"><span class="advice-ico">\u{1F33F}</span><div><strong>Sinh ho\u1EA1t ngo\xE0i tr\u1EDDi</strong><span>${outdoorAdv}</span></div></div>`;
+    renderActivityPlanner();
   }
   function renderParams() {
     const times = activeTimes(live.base);
@@ -5619,9 +5621,35 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var AI_PROFILE_STORAGE = "atmos-ai-profile";
   var AI_STYLE_STORAGE = "atmos-ai-style";
   var AI_FUSION_STORAGE = "atmos-ai-fusion-mode";
+  var AI_LLM_MODE_STORAGE = "atmos-ai-llm-mode";
+  var AI_PROXY_URL_STORAGE = "atmos-ai-proxy-url";
   var aiAssistantInitialized = false;
   var aiGreetedPlaceKey = null;
-  var aiConvState = { lastPlaceName: null, lastPlaceObj: null, lastIntent: null, lastTimeSlot: null, lastTopic: null, history: [] };
+  var aiConvState = {
+    turnCount: 0,
+    lastPlaceName: null,
+    lastPlaceObj: null,
+    lastIntent: null,
+    lastTimeSlot: null,
+    lastTopic: null,
+    lastActivity: null,
+    history: []
+  };
+  function getAiLlmMode() {
+    try {
+      const v = localStorage.getItem(AI_LLM_MODE_STORAGE);
+      if (v === "hybrid" || v === "webgpu" || v === "local") return v;
+    } catch (_e) {
+    }
+    return "hybrid";
+  }
+  function getAiProxyUrl() {
+    try {
+      return String(localStorage.getItem(AI_PROXY_URL_STORAGE) || "").trim();
+    } catch (_e) {
+      return "";
+    }
+  }
   function getAiFusionMode() {
     try {
       const v = localStorage.getItem(AI_FUSION_STORAGE);
@@ -6017,6 +6045,176 @@ ${extract}`,
   function aiFormatReply(text) {
     return esc(String(text || "")).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
   }
+  var activeActivityCategory = "all";
+  function computeWeatherActivities(p, cur, n24, sun, dryWindows48h, agriSprayWindows, _rivers, aqi, times24, hourly, idxMap, calT, calR, calW, weekRanking) {
+    const bestHourRange = (scoreFn, minLen = 2) => {
+      let bestAvg = -1, bestStart = -1, bestEnd = -1;
+      for (let i = 0; i < times24.length; i++) {
+        const k = idxMap.get(times24[i]);
+        const hr = Number(times24[i].slice(11, 13));
+        const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? hourly.precipitation?.[k] ?? 0 : 0;
+        const prob = Math.max(
+          k != null && E.finite(hourly.precipitation_probability?.[k]) ? hourly.precipitation_probability[k] / 100 : 0,
+          E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0
+        );
+        const wind2 = E.finite(calW[i]?.median) ? calW[i].median : k != null ? hourly.wind_speed_10m?.[k] ?? 0 : 0;
+        const temp = E.finite(calT[i]?.median) ? calT[i].median : k != null ? hourly.temperature_2m?.[k] ?? 26 : 26;
+        const rh2 = k != null && E.finite(hourly.relative_humidity_2m?.[k]) ? hourly.relative_humidity_2m[k] : cur.humidityPct ?? 75;
+        const uv = k != null && E.finite(hourly.uv_index?.[k]) ? hourly.uv_index[k] : 0;
+        const cloud = k != null && E.finite(hourly.cloud_cover?.[k]) ? hourly.cloud_cover[k] : cur.cloudPct ?? 50;
+        const s = scoreFn({ hr, mm, prob, wind: wind2, temp, rh: rh2, uv, cloud, idx: i });
+        if (s < 0) continue;
+        let sum = s, end = i;
+        while (end + 1 < times24.length && end - i + 1 < minLen) {
+          const nk = idxMap.get(times24[end + 1]);
+          const nhr = Number(times24[end + 1].slice(11, 13));
+          const nmm = E.finite(calR[end + 1]?.median) ? calR[end + 1].median : nk != null ? hourly.precipitation?.[nk] ?? 0 : 0;
+          const nprob = Math.max(
+            nk != null && E.finite(hourly.precipitation_probability?.[nk]) ? hourly.precipitation_probability[nk] / 100 : 0,
+            E.finite(calR[end + 1]?.probs?.["0.1"]) ? calR[end + 1].probs["0.1"] : 0
+          );
+          const nwind = E.finite(calW[end + 1]?.median) ? calW[end + 1].median : nk != null ? hourly.wind_speed_10m?.[nk] ?? 0 : 0;
+          const ntemp = E.finite(calT[end + 1]?.median) ? calT[end + 1].median : nk != null ? hourly.temperature_2m?.[nk] ?? 26 : 26;
+          const nrh = nk != null && E.finite(hourly.relative_humidity_2m?.[nk]) ? hourly.relative_humidity_2m[nk] : cur.humidityPct ?? 75;
+          const nuv = nk != null && E.finite(hourly.uv_index?.[nk]) ? hourly.uv_index[nk] : 0;
+          const ncloud = nk != null && E.finite(hourly.cloud_cover?.[nk]) ? hourly.cloud_cover[nk] : cur.cloudPct ?? 50;
+          const ns = scoreFn({ hr: nhr, mm: nmm, prob: nprob, wind: nwind, temp: ntemp, rh: nrh, uv: nuv, cloud: ncloud, idx: end + 1 });
+          if (ns < 0) break;
+          sum += ns;
+          end++;
+        }
+        if (end - i + 1 >= minLen) {
+          const avg = sum / (end - i + 1);
+          if (avg > bestAvg) {
+            bestAvg = avg;
+            bestStart = i;
+            bestEnd = end;
+          }
+        }
+      }
+      if (bestStart >= 0) {
+        return `${times24[bestStart].slice(11, 16)}\u2013${times24[bestEnd].slice(11, 16)}`;
+      }
+      return null;
+    };
+    const clamp = (v) => Math.max(5, Math.min(100, Math.round(v)));
+    const bandOf = (score) => score >= 78 ? { cls: "good", label: "R\u1EA5t t\u1ED1t" } : score >= 60 ? { cls: "mod", label: "Kh\xE1 \u1ED5n" } : score >= 42 ? { cls: "warn", label: "L\u01B0u \xFD" } : { cls: "bad", label: "N\xEAn tr\xE1nh" };
+    const aqiVal = E.finite(aqi?.aqi) ? aqi.aqi : 40;
+    const aqiPen = aqiVal > 150 ? 45 : aqiVal > 100 ? 25 : aqiVal > 70 ? 8 : 0;
+    const tNow = cur.tempC ?? 27;
+    const tMax = n24.tMaxC ?? tNow;
+    const tMin = n24.tMinC ?? tNow;
+    const feels = cur.feelsC ?? tNow;
+    const rh = cur.humidityPct ?? 75;
+    const wind = cur.windKmh ?? 10;
+    const gust90 = n24.gust90Kmh ?? 20;
+    const rain24 = n24.rainSumMm ?? 0;
+    const rain72 = n24.rain72hMm ?? 0;
+    const prob24 = n24.rainProbPct ?? 0;
+    const uvMax = n24.uvMax ?? cur.uv ?? 5;
+    const press = cur.pressureHpa ?? 1012;
+    const dewSpread = sun?.dewSpreadC ?? 4;
+    const cloudNow = cur.cloudPct ?? 50;
+    const dryWin0 = dryWindows48h?.[0] ? `${dryWindows48h[0].day} ${dryWindows48h[0].start}\u2013${dryWindows48h[0].end}` : "Ch\u1EDD kho\u1EA3ng t\u1EA1nh >2h";
+    const spray0 = agriSprayWindows?.[0] ? `${agriSprayWindows[0].day} ${agriSprayWindows[0].time}` : "Ch\u01B0a \u0111\u1EA1t chu\u1EA9n gi\xF3/m\u01B0a";
+    const runWin = bestHourRange((x) => x.hr >= 5 && x.hr <= 21 && x.mm < 0.3 && x.prob < 0.45 ? 100 - Math.abs(x.temp - 22) * 2.5 - x.prob * 40 - Math.max(0, x.uv - 6) * 5 : -1, 2);
+    const runScore = clamp(94 - aqiPen - prob24 * 0.38 - Math.min(28, rain24 * 1.4) - Math.max(0, (tMax - 32) * 3) - Math.max(0, (rh - 85) * 0.5));
+    const cycleWin = bestHourRange((x) => x.hr >= 5 && x.hr <= 19 && x.mm < 0.2 && x.wind <= 24 ? 100 - x.wind * 1.4 - x.prob * 45 - Math.max(0, x.temp - 32) * 3 : -1, 2);
+    const cycleScore = clamp(92 - aqiPen - prob24 * 0.4 - Math.min(25, Math.max(0, gust90 - 25) * 0.9) - Math.min(25, rain24 * 1.5));
+    const ballWin = bestHourRange((x) => x.hr >= 6 && x.hr <= 21 && x.mm < 0.4 && x.prob < 0.45 && x.uv <= 8 ? 98 - x.prob * 40 - Math.max(0, x.temp - 32) * 3 : -1, 2);
+    const ballScore = clamp(93 - aqiPen * 0.8 - prob24 * 0.45 - Math.min(35, rain24 * 1.8) - Math.max(0, (gust90 - 40) * 0.7));
+    const pressDev = Math.abs(press - 1013);
+    const elderlyScore = clamp(95 - (press < 1005 ? 18 : pressDev * 0.8) - Math.max(0, (rh - 82) * 1.1) - Math.max(0, (16 - tMin) * 4) - Math.max(0, (tMax - 35) * 4) - aqiPen * 0.5);
+    const asthmaScore = clamp(98 - (aqiVal > 150 ? 60 : aqiVal > 100 ? 38 : aqiVal > 60 ? 15 : 0) - Math.max(0, (rh - 85) * 1.2) - Math.max(0, (42 - rh) * 0.9));
+    const heatScore = clamp(96 - Math.max(0, (feels - 31) * 4.2) - Math.max(0, (tMax - 32) * 4) - Math.max(0, (uvMax - 7) * 4));
+    const bestDay = weekRanking?.bestDay;
+    const campScore = clamp(95 - prob24 * 0.45 - Math.min(45, rain24 * 2.2) - Math.max(0, (gust90 - 32) * 0.8) - Math.max(0, (12 - tMin) * 2.5));
+    const photoWin = sun?.goldenEvening || sun?.goldenMorning ? `${sun.goldenMorning || "\u2014"} \xB7 ${sun.goldenEvening || "\u2014"}` : "B\xECnh minh / Ho\xE0ng h\xF4n";
+    const photoScore = clamp(92 - prob24 * 0.35 - Math.min(25, rain24 * 1.5) - (cloudNow > 88 ? 16 : cloudNow < 10 ? 5 : 0));
+    const starWin = bestHourRange((x) => (x.hr >= 19 || x.hr <= 4) && x.mm < 0.1 && x.prob < 0.25 && x.cloud <= 45 ? 100 - x.cloud * 1.2 - x.prob * 50 : -1, 2);
+    const starScore = clamp(starWin ? 92 - cloudNow * 0.45 - prob24 * 0.3 : 48 - prob24 * 0.3 - cloudNow * 0.2);
+    const sprayScore = agriSprayWindows?.length ? clamp(92 - Math.min(20, agriSprayWindows[0].wind)) : clamp(46 - prob24 * 0.3 - Math.max(0, wind - 15) * 2);
+    const cropDryScore = dryWindows48h?.length ? clamp(90 - prob24 * 0.35 - Math.max(0, (rh - 80) * 0.6)) : clamp(42 - rain24 * 1.5);
+    const irrigScore = rain72 >= 25 ? clamp(92) : rain72 >= 8 ? clamp(76) : clamp(64);
+    const irrigDesc = rain72 >= 25 ? `M\u01B0a 72h t\u1EDBi nhi\u1EC1u (~${fmt(rain72, 1)} mm): \u01B0u ti\xEAn ti\xEAu tho\xE1t n\u01B0\u1EDBc, t\u1EA1m ng\u01B0ng t\u01B0\u1EDBi.` : rain72 >= 8 ? `C\xF3 m\u01B0a b\u1ED5 sung (~${fmt(rain72, 1)} mm/72h): ch\u1EC9 t\u01B0\u1EDBi nh\u1EB9 gi\u1EEF \u1EA9m g\u1ED1c.` : `\xCDt m\u01B0a 72h t\u1EDBi (~${fmt(rain72, 1)} mm): ch\u1EE7 \u0111\u1ED9ng t\u01B0\u1EDBi s\xE1ng s\u1EDBm/chi\u1EC1u m\xE1t.`;
+    const fishWin = bestHourRange((x) => x.mm < 0.4 && x.wind <= 18 && x.prob < 0.45 ? 95 - x.wind * 1.5 - x.prob * 35 : -1, 2);
+    const fishScore = clamp(90 - (press < 1005 ? 24 : 0) - Math.max(0, (wind - 16) * 2) - Math.min(25, rain24 * 1.2));
+    const boatScore = clamp(95 - Math.max(0, (gust90 - 28) * 1.6) - Math.max(0, (wind - 22) * 2) - Math.min(25, rain24 * 1.1));
+    const swimWin = bestHourRange((x) => x.hr >= 8 && x.hr <= 17 && x.mm < 0.2 && x.wind <= 22 && x.temp >= 25 ? 96 - x.prob * 40 - Math.max(0, x.uv - 8) * 4 : -1, 2);
+    const swimScore = clamp(92 - prob24 * 0.4 - Math.max(0, (24 - tMax) * 4) - Math.max(0, (gust90 - 35) * 1.1));
+    const laundryScore = dryWindows48h?.length ? clamp(92 - prob24 * 0.35 - Math.max(0, (rh - 82) * 0.8)) : clamp(40 - rain24 * 1.6);
+    const concreteWin = bestHourRange((x) => x.hr >= 6 && x.hr <= 18 && x.mm < 0.1 && x.prob < 0.3 ? 98 - x.prob * 45 - Math.max(0, x.temp - 33) * 3 : -1, 4);
+    const concreteScore = concreteWin ? clamp(90 - prob24 * 0.35 - Math.max(0, (tMax - 34) * 3)) : clamp(38 - rain24 * 1.5);
+    const paintWin = bestHourRange((x) => x.hr >= 7 && x.hr <= 17 && x.mm < 0.1 && x.rh <= 82 && x.prob < 0.3 ? 96 - Math.max(0, x.rh - 65) * 0.8 - x.prob * 40 : -1, 4);
+    const paintScore = clamp((paintWin ? 88 : 44) - (dewSpread < 2.5 ? 24 : 0) - Math.max(0, (rh - 80) * 1.1));
+    const items = [
+      { id: "run", cat: "sport", catLabel: "Th\u1EC3 thao", icon: "\u{1F3C3}", title: "Ch\u1EA1y b\u1ED9 & \u0110i b\u1ED9", score: runScore, window: runWin || "S\xE1ng s\u1EDBm (05:30\u201307:30)", desc: `Nhi\u1EC7t ${fmt(tMin, 0)}\u2013${fmt(tMax, 0)}\xB0C, US AQI ${E.finite(aqi?.aqi) ? fmt(aqi.aqi, 0) : "\u2014"}. ${aqiPen > 0 ? "Gi\u1EA3m c\u01B0\u1EDDng \u0111\u1ED9 do AQI cao." : "\u01AFu ti\xEAn khung m\xE1t tr\xE1nh n\u1EAFng g\u1EAFt."}`, askQuery: "Gi\u1EDD n\xE0o ch\u1EA1y b\u1ED9 ho\u1EB7c \u0111i b\u1ED9 ngo\xE0i tr\u1EDDi h\xF4m nay \u0111\u1EB9p nh\u1EA5t?" },
+      { id: "cycle", cat: "sport", catLabel: "Th\u1EC3 thao", icon: "\u{1F6B4}", title: "\u0110\u1EA1p xe \u0111\u01B0\u1EDDng d\xE0i", score: cycleScore, window: cycleWin || "S\xE1ng s\u1EDBm / Chi\u1EC1u mu\u1ED9n", desc: `Gi\xF3 hi\u1EC7n ${fmt(wind, 0)} km/h, gi\u1EADt 24h t\u1EDBi ${fmt(gust90, 0)} km/h. ${gust90 >= 40 ? "L\u01B0u \xFD gi\xF3 t\u1EA1t ngang." : "Kh\xE1 thu\u1EADn l\u1EE3i l\u0103n b\xE1nh."}`, askQuery: "\u0110\u1EA1p xe \u0111\u01B0\u1EDDng d\xE0i h\xF4m nay v\xE0o khung gi\u1EDD n\xE0o an to\xE0n nh\u1EA5t?" },
+      { id: "football", cat: "sport", catLabel: "Th\u1EC3 thao", icon: "\u26BD", title: "\u0110\xE1 b\xF3ng & S\xE2n b\xE3i", score: ballScore, window: ballWin || "16:30\u201319:30 n\u1EBFu t\u1EA1nh m\u01B0a", desc: `X\xE1c su\u1EA5t m\u01B0a ${prob24}% (~${fmt(rain24, 1)} mm). ${prob24 >= 55 ? "\u0110\u1EC1 ph\xF2ng s\xE2n tr\u01A1n & d\xF4ng s\xE9t (quy t\u1EAFc 30/30)." : "M\u1EB7t s\xE2n kh\xF4 r\xE1o kh\xE1 \u1ED5n."}`, askQuery: "Chi\u1EC1u nay \u0111\xE1 b\xF3ng hay ch\u01A1i tennis s\xE2n ngo\xE0i tr\u1EDDi c\xF3 b\u1ECB m\u01B0a kh\xF4ng?" },
+      { id: "elderly", cat: "health", catLabel: "S\u1EE9c kh\u1ECFe", icon: "\u{1FA7A}", title: "Ng\u01B0\u1EDDi gi\xE0 \xB7 Tim m\u1EA1ch \xB7 Kh\u1EDBp", score: elderlyScore, window: "Tr\xE1nh gi\xF3 l\xF9a s\xE1ng s\u1EDBm / tr\u01B0a n\u1EAFng", desc: `\xC1p su\u1EA5t ${E.finite(press) ? fmt(press, 0) + " hPa" : "\u2014"}, \u1EA9m ${fmt(rh, 0)}%, th\u1EA5p nh\u1EA5t ${fmt(tMin, 0)}\xB0C. ${elderlyScore < 65 ? "Ch\xFA \xFD gi\u1EEF \u1EA5m kh\u1EDBp v\xE0 theo d\xF5i huy\u1EBFt \xE1p." : "Th\u1EDDi ti\u1EBFt t\u01B0\u01A1ng \u0111\u1ED1i \u1ED5n \u0111\u1ECBnh."}`, askQuery: "Ng\u01B0\u1EDDi gi\xE0 v\xE0 ng\u01B0\u1EDDi c\xF3 b\u1EC7nh tim m\u1EA1ch x\u01B0\u01A1ng kh\u1EDBp h\xF4m nay c\u1EA7n l\u01B0u \xFD g\xEC?" },
+      { id: "asthma", cat: "health", catLabel: "S\u1EE9c kh\u1ECFe", icon: "\u{1FAC1}", title: "H\xF4 h\u1EA5p \xB7 Hen suy\u1EC5n \xB7 D\u1ECB \u1EE9ng", score: asthmaScore, window: `Theo d\xF5i AQI (${E.finite(aqi?.aqi) ? fmt(aqi.aqi, 0) : "\u2014"})`, desc: `${aqi ? `US AQI ${fmt(aqi.aqi, 0)} (${aqi.label}), PM2.5 ${fmt(aqi.pm2_5, 1)} \xB5g/m\xB3.` : "CAMS \u0111ang c\u1EADp nh\u1EADt."} \u1EA8m ${fmt(rh, 0)}%.`, askQuery: "Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED AQI, b\u1EE5i m\u1ECBn PM2.5 v\xE0 nguy c\u01A1 hen suy\u1EC5n h\xF4m nay th\u1EBF n\xE0o?" },
+      { id: "heat", cat: "health", catLabel: "S\u1EE9c kh\u1ECFe", icon: "\u{1F975}", title: "Ph\xF2ng Say n\u1EAFng & S\u1ED1c nhi\u1EC7t", score: heatScore, window: `UV \u0111\u1EC9nh ${E.finite(uvMax) ? fmt(uvMax, 1) : "\u2014"} (10:00\u201315:00)`, desc: `C\u1EA3m gi\xE1c th\u1EF1c ${fmt(feels, 1)}\xB0C, cao nh\u1EA5t ${fmt(tMax, 0)}\xB0C. ${tMax >= 33 || uvMax >= 8 ? "B\xF9 \u0111i\u1EC7n gi\u1EA3i, che ch\u1EAFn UV." : "Nguy c\u01A1 s\u1ED1c nhi\u1EC7t th\u1EA5p."}`, askQuery: "H\xF4m nay tia UV v\xE0 nguy c\u01A1 say n\u1EAFng s\u1ED1c nhi\u1EC7t tr\u01B0a nay ra sao?" },
+      { id: "camp", cat: "travel", catLabel: "Du l\u1ECBch", icon: "\u{1F3D5}\uFE0F", title: "C\u1EAFm tr\u1EA1i & D\xE3 ngo\u1EA1i", score: campScore, window: bestDay ? `Ng\xE0y \u0111\u1EB9p nh\u1EA5t tu\u1EA7n: ${bestDay.date.slice(5, 10)} (${bestDay.comfortScore}\u0111)` : dryWin0, desc: `M\u01B0a 24h ~${fmt(rain24, 1)} mm (${prob24}%), \u0111\xEAm ~${fmt(tMin, 0)}\xB0C. ${campScore < 60 ? "N\xEAn ch\u1ECDn ng\xE0y \xEDt m\u01B0a h\u01A1n ho\u1EB7c l\u1EC1u ch\u1ED1ng th\u1EA5m." : "Ph\xF9 h\u1EE3p c\u1EAFm tr\u1EA1i."}`, askQuery: "Trong 7 ng\xE0y t\u1EDBi ng\xE0y n\xE0o \u0111\u1EB9p nh\u1EA5t \u0111\u1EC3 \u0111i c\u1EAFm tr\u1EA1i ho\u1EB7c du l\u1ECBch?" },
+      { id: "photo", cat: "travel", catLabel: "Du l\u1ECBch", icon: "\u{1F4F8}", title: "Ch\u1EE5p \u1EA3nh Gi\u1EDD v\xE0ng", score: photoScore, window: photoWin, desc: `M\xE2y hi\u1EC7n ${fmt(cloudNow, 0)}%. ${cloudNow >= 25 && cloudNow <= 70 ? "\u0110\u1ED9 ph\u1EE7 m\xE2y \u0111\u1EB9p cho \xE1nh s\xE1ng b\xECnh minh/ho\xE0ng h\xF4n." : "Canh \xE1nh s\xE1ng \u0111\u1EA7u/cu\u1ED1i ng\xE0y."}`, askQuery: "H\xF4m nay m\u1EA5y gi\u1EDD b\xECnh minh ho\xE0ng h\xF4n v\xE0 gi\u1EDD v\xE0ng ch\u1EE5p \u1EA3nh \u0111\u1EB9p nh\u1EA5t?" },
+      { id: "stargaze", cat: "travel", catLabel: "Du l\u1ECBch", icon: "\u{1F52D}", title: "Ng\u1EAFm sao & Thi\xEAn v\u0103n \u0111\xEAm", score: starScore, window: starWin || "\u0110\xEAm nhi\u1EC1u m\xE2y / kh\xF3 quan s\xE1t", desc: `M\xE2y ${fmt(cloudNow, 0)}%, T \u2212 Td = ${fmt(dewSpread, 1)}\xB0C. ${starWin ? "C\xF3 kho\u1EA3ng tr\u1EDDi quang ban \u0111\xEAm." : "M\xE2y ho\u1EB7c \u1EA9m cao l\xE0m gi\u1EA3m t\u1EA7m nh\xECn."}`, askQuery: "T\u1ED1i nay b\u1EA7u tr\u1EDDi c\xF3 \xEDt m\xE2y \u0111\u1EC3 ng\u1EAFm sao hay ch\u1EE5p thi\xEAn v\u0103n kh\xF4ng?" },
+      { id: "spray", cat: "agri", catLabel: "N\xF4ng nghi\u1EC7p", icon: "\u{1F331}", title: "Phun thu\u1ED1c BVTV & B\xF3n l\xE1", score: sprayScore, window: spray0, desc: `Chu\u1EA9n gi\xF3 \u226415 km/h, <32\xB0C & t\u1EA1nh \u22653h. ${agriSprayWindows?.length ? `C\xF3 ${agriSprayWindows.length} khung gi\u1EDD \u0111\u1EA1t chu\u1EA9n.` : "Gi\xF3/m\u01B0a ch\u01B0a \u0111\u1EA1t chu\u1EA9n t\u1ED1i \u01B0u."}`, askQuery: "H\xF4m nay c\xF3 thu\u1EADn l\u1EE3i phun thu\u1ED1c BVTV v\xE0 b\xF3n ph\xE2n kh\xF4ng?" },
+      { id: "crop_dry", cat: "agri", catLabel: "N\xF4ng nghi\u1EC7p", icon: "\u2615", title: "Ph\u01A1i s\u1EA5y C\xE0 ph\xEA \xB7 L\xFAa \xB7 Ti\xEAu", score: cropDryScore, window: dryWin0, desc: `M\u01B0a 24h ${fmt(rain24, 1)} mm, \u1EA9m ${fmt(rh, 0)}%. ${dryWindows48h?.length ? "Tranh th\u1EE7 \u0111\u1EA3o \u0111\u1EC1u trong khung n\u1EAFng r\xE1o." : "Chu\u1EA9n b\u1ECB b\u1EA1t che ho\u1EB7c s\u1EA5y ch\u1EE7 \u0111\u1ED9ng."}`, askQuery: "N\xF4ng d\xE2n h\xF4m nay ph\u01A1i c\xE0 ph\xEA, l\xFAa v\xE0 thu ho\u1EA1ch n\xF4ng s\u1EA3n khung gi\u1EDD n\xE0o t\u1ED1t?" },
+      { id: "irrigation", cat: "agri", catLabel: "N\xF4ng nghi\u1EC7p", icon: "\u{1F4A7}", title: "T\u01B0\u1EDBi ti\xEAu & \u0110\u1ED9 \u1EA9m \u0111\u1EA5t", score: irrigScore, window: `M\u01B0a 72h t\u1EDBi: ~${fmt(rain72, 1)} mm`, desc: irrigDesc, askQuery: "L\u01B0\u1EE3ng m\u01B0a 72h t\u1EDBi c\xF3 c\u1EA7n t\u01B0\u1EDBi c\xE2y kh\xF4ng v\xE0 nguy c\u01A1 n\u1EA5m b\u1EC7nh th\u1EBF n\xE0o?" },
+      { id: "fishing", cat: "marine", catLabel: "Bi\u1EC3n & C\xE2u", icon: "\u{1F3A3}", title: "C\xE2u c\xE1 & Th\u1EA3 l\u01B0\u1EDBi", score: fishScore, window: fishWin || "Tr\xE1nh khung gi\xF3 gi\u1EADt / m\u01B0a d\xF4ng", desc: `\xC1p su\u1EA5t ${E.finite(press) ? fmt(press, 0) + " hPa" : "\u2014"}, gi\xF3 ${fmt(wind, 0)} km/h. ${fishScore >= 72 ? "\xC1p su\u1EA5t \u1ED5n \u0111\u1ECBnh, c\xE1 d\u1EC5 \u0103n m\u1ED3i." : "Bi\u1EBFn \u0111\u1ED9ng gi\xF3/\xE1p su\u1EA5t l\xE0m c\xE1 \xEDt \u0103n."}`, askQuery: "H\xF4m nay \u0111i c\xE2u c\xE1, \xE1p su\u1EA5t v\xE0 th\u1EDDi ti\u1EBFt c\xF3 thu\u1EADn l\u1EE3i kh\xF4ng?" },
+      { id: "boating", cat: "marine", catLabel: "Bi\u1EC3n & C\xE2u", icon: "\u26F4\uFE0F", title: "\u0110i t\xE0u thuy\u1EC1n & Bi\u1EC3n \u0111\u1EA3o", score: boatScore, window: `Gi\xF3 gi\u1EADt 24h: ~${fmt(gust90, 0)} km/h`, desc: `Gi\xF3 n\u1EC1n ${fmt(wind, 0)} km/h (${cur.windDir}). ${boatScore < 55 ? "H\u1EA1n ch\u1EBF t\xE0u nh\u1ECF ra kh\u01A1i, ki\u1EC3m tra b\u1EA3n tin s\xF3ng bi\u1EC3n." : "T\u01B0\u01A1ng \u0111\u1ED1i \xEAm thu\u1EADn cho v\u1EADn t\u1EA3i g\u1EA7n b\u1EDD."}`, askQuery: "S\xF3ng bi\u1EC3n khu v\u1EF1c n\xE0y ho\u1EB7c v\xF9ng bi\u1EC3n l\xE2n c\u1EADn h\xF4m nay ra kh\u01A1i an to\xE0n kh\xF4ng?" },
+      { id: "swim", cat: "marine", catLabel: "Bi\u1EC3n & C\xE2u", icon: "\u{1F3D6}\uFE0F", title: "T\u1EAFm bi\u1EC3n & Th\u1EC3 thao n\u01B0\u1EDBc", score: swimScore, window: swimWin || "08:00\u201310:30 ho\u1EB7c 15:30\u201317:30", desc: `Nhi\u1EC7t ${fmt(tNow, 1)}\xB0C, UV \u0111\u1EC9nh ${E.finite(uvMax) ? fmt(uvMax, 1) : "\u2014"}. Ki\u1EC3m tra th\xEAm chi\u1EC1u cao s\xF3ng tr\u01B0\u1EDBc khi xu\u1ED1ng n\u01B0\u1EDBc.`, askQuery: "H\xF4m nay \u0111i bi\u1EC3n t\u1EAFm bi\u1EC3n v\xE0 ch\u01A1i th\u1EC3 thao n\u01B0\u1EDBc c\xF3 \u0111\u1EB9p kh\xF4ng?" },
+      { id: "laundry", cat: "home", catLabel: "Nh\xE0 & X\xE2y d\u1EF1ng", icon: "\u{1F9FA}", title: "Gi\u1EB7t gi\u0169 & Ph\u01A1i ch\u0103n ga", score: laundryScore, window: dryWin0, desc: `\u1EA8m ${fmt(rh, 0)}%, x\xE1c su\u1EA5t m\u01B0a ${prob24}%. ${dryWindows48h?.length ? "Ph\u01A1i s\u1EDBm trong khung kh\xF4 r\xE1o \u0111\u1EC3 nhanh kh\xF4." : "N\xEAn ph\u01A1i n\u01A1i c\xF3 m\xE1i che ho\u1EB7c s\u1EA5y."}`, askQuery: "H\xF4m nay gi\u1EB7t ch\u0103n ga ph\u01A1i qu\u1EA7n \xE1o l\xFAc n\xE0o kh\xF4 nhanh v\xE0 kh\xF4ng d\xEDnh m\u01B0a?" },
+      { id: "concrete", cat: "home", catLabel: "Nh\xE0 & X\xE2y d\u1EF1ng", icon: "\u{1F9F1}", title: "\u0110\u1ED5 b\xEA t\xF4ng & X\xE2y t\xF4", score: concreteScore, window: concreteWin || "Thi\u1EBFu c\u1EEDa s\u1ED5 t\u1EA1nh \u22654h li\xEAn t\u1EE5c", desc: `${concreteWin ? "\u0110\u1EA1t c\u1EEDa s\u1ED5 t\u1EA1nh \u22654h gi\xFAp ninh k\u1EBFt m\u1EB7t b\xEA t\xF4ng." : "Nguy c\u01A1 m\u01B0a r\u1EEDa v\u1EEFa \u2014 c\u1EA7n chu\u1EA9n b\u1ECB b\u1EA1t che ho\u1EB7c d\u1EDDi l\u1ECBch."}`, askQuery: "H\xF4m nay \u0111\u1ED5 b\xEA t\xF4ng v\xE0 thi c\xF4ng x\xE2y d\u1EF1ng ngo\xE0i tr\u1EDDi c\xF3 b\u1ECB m\u01B0a kh\xF4ng?" },
+      { id: "paint", cat: "home", catLabel: "Nh\xE0 & X\xE2y d\u1EF1ng", icon: "\u{1F3A8}", title: "S\u01A1n t\u01B0\u1EDDng & Ch\u1ED1ng th\u1EA5m", score: paintScore, window: paintWin || "Ch\u1EDD \u1EA9m <82% & kh\xF4 \u22654h", desc: `\u1EA8m ${fmt(rh, 0)}%, T \u2212 Td = ${fmt(dewSpread, 1)}\xB0C (chu\u1EA9n \u22653\xB0C). ${dewSpread < 3 ? "\u1EA8m ng\u01B0ng t\u1EE5 cao d\u1EC5 r\u1ED9p m\xE0ng s\u01A1n." : "\u0110\u1ED9 b\xE1m s\u01A1n ngo\xE0i tr\u1EDDi kh\xE1 \u1ED5n."}`, askQuery: "\u0110\u1ED9 \u1EA9m v\xE0 \u0111i\u1EC3m s\u01B0\u01A1ng h\xF4m nay s\u01A1n t\u01B0\u1EDDng ngo\u1EA1i th\u1EA5t v\xE0 ch\u1ED1ng th\u1EA5m \u0111\u01B0\u1EE3c kh\xF4ng?" }
+    ];
+    return items.map((it) => {
+      const b = bandOf(it.score);
+      return { ...it, cls: b.cls, badge: b.label };
+    });
+  }
+  function renderActivityPlanner() {
+    const grid = $("activityPlannerGrid");
+    const meta = $("activitySummaryMeta");
+    const bar = $("activityFilterBar");
+    if (!grid) return;
+    if (bar && !bar.dataset.wired) {
+      bar.dataset.wired = "1";
+      bar.querySelectorAll("button[data-act-cat]").forEach((btn) => {
+        btn.onclick = () => {
+          activeActivityCategory = btn.dataset.actCat || "all";
+          bar.querySelectorAll("button[data-act-cat]").forEach((b) => b.classList.toggle("selected", b === btn));
+          renderActivityPlanner();
+        };
+      });
+    }
+    const ctx = buildLiveTelemetryContext();
+    const list = ctx?.activities || [];
+    if (!list.length) {
+      grid.innerHTML = '<p class="muted">\u0110ang t\u1ED5ng h\u1EE3p d\u1EEF li\u1EC7u ho\u1EA1t \u0111\u1ED9ng\u2026</p>';
+      return;
+    }
+    const goodCount = list.filter((x) => x.score >= 78).length;
+    const warnCount = list.filter((x) => x.score < 42).length;
+    if (meta) {
+      meta.textContent = `${goodCount}/18 R\u1EA5t t\u1ED1t \xB7 ${warnCount} N\xEAn tr\xE1nh (${ctx.fusion?.chosenShort || "\u0110a ngu\u1ED3n"})`;
+    }
+    const shown = activeActivityCategory === "all" ? list : list.filter((x) => x.cat === activeActivityCategory);
+    grid.innerHTML = shown.map(
+      (act) => `<article class="act-card ${act.cls}"><div class="act-top"><span class="act-title">${act.icon} ${esc(act.title)}</span><span class="act-score-pill ${act.cls}">${act.score}/100 \xB7 ${esc(act.badge)}</span></div><div class="act-window">\u23F0 ${esc(act.window)}</div><p class="act-desc">${esc(act.desc)}</p><div class="act-foot"><span class="act-cat-tag">${esc(act.catLabel)}</span><button type="button" class="act-ask-btn" data-act-ask="${esc(act.askQuery)}">\u{1F4AC} H\u1ECFi s\xE2u</button></div></article>`
+    ).join("");
+    grid.querySelectorAll("button[data-act-ask]").forEach((btn) => {
+      btn.onclick = () => {
+        const q = btn.dataset.actAsk;
+        if (!q) return;
+        const drawer = $("atmosAiDrawer");
+        const fab = $("atmosAiFab");
+        if (drawer && drawer.hidden && fab) {
+          fab.click();
+        }
+        void handleAiUserQuery(q);
+      };
+    });
+  }
   function computeMultiSourceFusion(times24, calT, calR, calW, hybTMean, hybRSum, hybWMax, aifsTMean, aifsRSum, calTMean, r24Med, r24Hi, g24Max, nchmfAlerts, riverPeak, aiSource) {
     const perModel = [];
     for (const m of MODELS) {
@@ -6283,54 +6481,79 @@ ${extract}`,
       riverPeak,
       aiSource
     );
+    const ctxPlace = {
+      name: place.name,
+      lat: Number(place.lat.toFixed(4)),
+      lon: Number(place.lon.toFixed(4)),
+      elevM: E.finite(b.elevation) ? Math.round(b.elevation) : null,
+      timezone: b.timezone || "Asia/Ho_Chi_Minh"
+    };
+    const ctxCur = {
+      tempC: c.temperature_2m,
+      feelsC: c.apparent_temperature,
+      humidityPct: c.relative_humidity_2m,
+      windKmh: c.wind_speed_10m,
+      windDir: bearing(c.wind_direction_10m),
+      gustKmh: c.wind_gusts_10m,
+      uv: c.uv_index,
+      dewPointC: c.dew_point_2m,
+      pressureHpa: E.finite(c.pressure_msl) ? c.pressure_msl : E.finite(c.surface_pressure) ? c.surface_pressure : null,
+      cloudPct: E.finite(c.cloud_cover) ? c.cloud_cover : null,
+      condition: condition(c.weather_code)
+    };
+    const ctxSun = {
+      sunrise: sr0,
+      sunset: ss0,
+      tomorrowSunrise: hhmm(d.sunrise?.[1]),
+      tomorrowSunset: hhmm(d.sunset?.[1]),
+      daylightMin,
+      goldenMorning: sr0 ? `${sr0}\u2013${addMinToHhmm(sr0, 45)}` : null,
+      goldenEvening: ss0 ? `${addMinToHhmm(ss0, -45)}\u2013${ss0}` : null,
+      dewSpreadC
+    };
+    const ctxNext24 = {
+      tMinC: t24Vals.length ? Math.min(...t24Vals) : null,
+      tMaxC: t24Vals.length ? Math.max(...t24Vals) : null,
+      rainSumMm: Number(r24Med.toFixed(1)),
+      rain72hMm: Number(r72Med.toFixed(1)),
+      rainLoMm: Number(r24Lo.toFixed(1)),
+      rainHiMm: Number(r24Hi.toFixed(1)),
+      rainProbPct: Math.round(probRain24 * 100),
+      peakRain,
+      rainySlots: rainySlots.slice(0, 8),
+      gust90Kmh: Number(g24Max.toFixed(0)),
+      uvMax: d.uv_index_max?.[0] ?? null
+    };
+    const ctxDry = dryWindows.filter((w) => w.hours >= 2).slice(0, 4);
+    const ctxSpray = agriSprayWindows.slice(0, 6);
+    const ctxWeek = { bestDay, rainiestDay, hottestDay, coolestDay };
+    const activities = computeWeatherActivities(
+      ctxPlace,
+      ctxCur,
+      ctxNext24,
+      ctxSun,
+      ctxDry,
+      ctxSpray,
+      riverPeak,
+      latestAqi,
+      times24,
+      h,
+      idxMap,
+      calT,
+      calR,
+      calW,
+      ctxWeek
+    );
     return {
-      place: {
-        name: place.name,
-        lat: Number(place.lat.toFixed(4)),
-        lon: Number(place.lon.toFixed(4)),
-        elevM: E.finite(b.elevation) ? Math.round(b.elevation) : null,
-        timezone: b.timezone || "Asia/Ho_Chi_Minh"
-      },
-      current: {
-        tempC: c.temperature_2m,
-        feelsC: c.apparent_temperature,
-        humidityPct: c.relative_humidity_2m,
-        windKmh: c.wind_speed_10m,
-        windDir: bearing(c.wind_direction_10m),
-        gustKmh: c.wind_gusts_10m,
-        uv: c.uv_index,
-        dewPointC: c.dew_point_2m,
-        pressureHpa: E.finite(c.pressure_msl) ? c.pressure_msl : E.finite(c.surface_pressure) ? c.surface_pressure : null,
-        cloudPct: E.finite(c.cloud_cover) ? c.cloud_cover : null,
-        condition: condition(c.weather_code)
-      },
-      sun: {
-        sunrise: sr0,
-        sunset: ss0,
-        tomorrowSunrise: hhmm(d.sunrise?.[1]),
-        tomorrowSunset: hhmm(d.sunset?.[1]),
-        daylightMin,
-        goldenMorning: sr0 ? `${sr0}\u2013${addMinToHhmm(sr0, 45)}` : null,
-        goldenEvening: ss0 ? `${addMinToHhmm(ss0, -45)}\u2013${ss0}` : null,
-        dewSpreadC
-      },
-      next24h: {
-        tMinC: t24Vals.length ? Math.min(...t24Vals) : null,
-        tMaxC: t24Vals.length ? Math.max(...t24Vals) : null,
-        rainSumMm: Number(r24Med.toFixed(1)),
-        rain72hMm: Number(r72Med.toFixed(1)),
-        rainLoMm: Number(r24Lo.toFixed(1)),
-        rainHiMm: Number(r24Hi.toFixed(1)),
-        rainProbPct: Math.round(probRain24 * 100),
-        peakRain,
-        rainySlots: rainySlots.slice(0, 8),
-        gust90Kmh: Number(g24Max.toFixed(0)),
-        uvMax: d.uv_index_max?.[0] ?? null
-      },
-      dryWindows48h: dryWindows.filter((w) => w.hours >= 2).slice(0, 4),
-      agriSprayWindows: agriSprayWindows.slice(0, 6),
-      weekRanking: { bestDay, rainiestDay, hottestDay, coolestDay },
+      place: ctxPlace,
+      current: ctxCur,
+      sun: ctxSun,
+      next24h: ctxNext24,
+      dryWindows48h: ctxDry,
+      agriSprayWindows: ctxSpray,
+      weekRanking: ctxWeek,
       fusion,
+      activities,
       models24h: {
         aiSource,
         aiHybridTempC: hybTMean,
@@ -6661,6 +6884,16 @@ ${p.item.answer}`).join("\n\n");
         { label: "\u{1F3AF} T\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n chi ti\u1EBFt", query: "T\u1ED5ng h\u1EE3p t\u1EA5t c\u1EA3 c\xE1c ngu\u1ED3n d\u1EF1 b\xE1o h\xF4m nay v\xE0 ch\u1ECDn ph\u01B0\u01A1ng \xE1n t\u1ED1t nh\u1EA5t" },
         { label: "\u{1F455} H\xF4m nay m\u1EB7c g\xEC?", query: "H\xF4m nay n\xEAn m\u1EB7c g\xEC v\xE0 c\xF3 c\u1EA7n mang \xE1o m\u01B0a kh\xF4ng?" },
         { label: "\u{1F4C5} Ng\xE0y \u0111\u1EB9p nh\u1EA5t trong tu\u1EA7n", query: "Trong 7 ng\xE0y t\u1EDBi ng\xE0y n\xE0o \u0111\u1EB9p nh\u1EA5t \u0111\u1EC3 \u0111i ch\u01A1i ho\u1EB7c t\u1ED5 ch\u1EE9c ngo\xE0i tr\u1EDDi?" }
+      ],
+      sport_outdoor: [
+        { label: "\u{1FAC1} Kh\xF4ng kh\xED AQI & UV", query: "Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED AQI v\xE0 tia UV h\xF4m nay" },
+        { label: "\u{1F327}\uFE0F Khung gi\u1EDD d\u1EC5 m\u01B0a", query: "M\u1EA5y gi\u1EDD c\xF3 m\u01B0a v\xE0 x\xE1c su\u1EA5t m\u01B0a?" },
+        { label: "\u{1F455} M\u1EB7c g\xEC t\u1EADp th\u1EC3 d\u1EE5c?", query: "H\xF4m nay n\xEAn m\u1EB7c g\xEC cho ph\xF9 h\u1EE3p th\u1EDDi ti\u1EBFt?" }
+      ],
+      home_construction: [
+        { label: "\u2600\uFE0F Kho\u1EA3ng t\u1EA1nh d\xE0i nh\u1EA5t 48h", query: "Kho\u1EA3ng th\u1EDDi gian n\xE0o t\u1EA1nh r\xE1o li\xEAn t\u1EE5c trong 48 gi\u1EDD t\u1EDBi?" },
+        { label: "\u{1F305} \u0110i\u1EC3m s\u01B0\u01A1ng & \u0110\u1ED9 \u1EA9m", query: "\u0110\u1ED9 \u1EA9m, \u0111i\u1EC3m s\u01B0\u01A1ng v\xE0 \xE1p su\u1EA5t kh\xED quy\u1EC3n l\xFAc n\xE0y th\u1EBF n\xE0o?" },
+        { label: "\u{1F9ED} H\xF4m nay n\xEAn l\xE0m g\xEC / tr\xE1nh g\xEC?", query: "H\xF4m nay n\xEAn l\xE0m ho\u1EA1t \u0111\u1ED9ng n\xE0o t\u1ED1t nh\u1EA5t v\xE0 c\u1EA7n tr\xE1nh g\xEC?" }
       ]
     };
     return (map[intent] || map.summary_today).slice(0, 3);
@@ -6774,9 +7007,25 @@ H\xE3y n\xEAu r\xF5 t\xEAn 2 n\u01A1i (ho\u1EB7c so s\xE1nh 1 n\u01A1i v\u1EDBi 
     if (intent === "aqi_health") {
       const aqiBlock = ctx.aqi ? `\u2022 **US AQI:** **${fmt(ctx.aqi.aqi, 0)} (${ctx.aqi.label})** \xB7 **PM2.5:** ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3 \xB7 **PM10:** ${fmt(ctx.aqi.pm10, 1)} \xB5g/m\xB3
 \u2022 **Khuy\u1EBFn ngh\u1ECB:** ${ctx.aqi.advice}` : "\u2022 Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED CAMS \u0111ang t\u1EA3i ho\u1EB7c t\u1EA1m thi\u1EBFu (xem m\u1EE5c Kh\xF4ng kh\xED \u1EDF cu\u1ED1i Tab 01).";
-      return `\u{1FAC1} **Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED & B\u1EE9c x\u1EA1 t\u1EA1i ${p.name}:**
+      const healthActs = (ctx.activities || []).filter((a) => a.cat === "health");
+      const healthTxt = healthActs.length ? "\n\u2022 **\u0110\xE1nh gi\xE1 nh\xF3m s\u1EE9c kh\u1ECFe h\xF4m nay:** " + healthActs.map((a) => `${a.title} **${a.score}/100 (${a.badge})**`).join(" \xB7 ") : "";
+      return `\u{1FAC1} **Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED, B\u1EE9c x\u1EA1 & S\u1EE9c kh\u1ECFe t\u1EA1i ${p.name}:**
 ${aqiBlock}
-\u2022 **Ch\u1EC9 s\u1ED1 UV:** Hi\u1EC7n t\u1EA1i ${E.finite(cur.uv) ? fmt(cur.uv, 1) : "\u2014"} \xB7 \u0110\u1EC9nh h\xF4m nay ${E.finite(n24.uvMax) ? fmt(n24.uvMax, 1) : "\u2014"}.`;
+\u2022 **Ch\u1EC9 s\u1ED1 UV:** Hi\u1EC7n t\u1EA1i ${E.finite(cur.uv) ? fmt(cur.uv, 1) : "\u2014"} \xB7 \u0110\u1EC9nh h\xF4m nay ${E.finite(n24.uvMax) ? fmt(n24.uvMax, 1) : "\u2014"}${healthTxt}`;
+    }
+    if (intent === "sport_outdoor") {
+      const spActs = (ctx.activities || []).filter((a) => a.cat === "sport");
+      const spLines = spActs.length ? spActs.map((a) => `\u2022 **${a.icon} ${a.title}:** **${a.score}/100 (${a.badge})** \xB7 \u23F0 ${a.window}
+  - ${a.desc}`).join("\n") : `\u2022 Nhi\u1EC7t \u0111\u1ED9 ${fmt(n24.tMinC, 0)}\u2013${fmt(n24.tMaxC, 0)}\xB0C \xB7 Gi\xF3 ${fmt(cur.windKmh, 0)} km/h \xB7 X\xE1c su\u1EA5t m\u01B0a ${n24.rainProbPct}%.`;
+      return `\u{1F3C3} **Th\u1EC3 thao & V\u1EADn \u0111\u1ED9ng Ngo\xE0i tr\u1EDDi h\xF4m nay t\u1EA1i ${p.name}**${winStats ? " (" + winStats.label + ")" : ""}:
+${spLines}`;
+    }
+    if (intent === "home_construction") {
+      const hmActs = (ctx.activities || []).filter((a) => a.cat === "home");
+      const hmLines = hmActs.length ? hmActs.map((a) => `\u2022 **${a.icon} ${a.title}:** **${a.score}/100 (${a.badge})** \xB7 \u23F0 ${a.window}
+  - ${a.desc}`).join("\n") : `\u2022 Kho\u1EA3ng t\u1EA1nh r\xE1o 48h: ${ctx.dryWindows48h.length ? ctx.dryWindows48h.map((w) => w.day + " " + w.start + "\u2013" + w.end).join(", ") : "\xCDt kho\u1EA3ng kh\xF4 k\xE9o d\xE0i"}.`;
+      return `\u{1F9F1} **Vi\u1EC7c nh\xE0, Gi\u1EB7t ph\u01A1i & X\xE2y d\u1EF1ng Ngo\xE0i tr\u1EDDi t\u1EA1i ${p.name}:**
+${hmLines}`;
     }
     if (intent === "wind_storm") {
       return `\u{1F4A8} **Gi\xF3, D\xF4ng l\u1ED1c & C\u1EA3nh b\xE1o t\u1EA1i ${p.name}:**
@@ -6847,10 +7096,10 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
 \u2022 **\u26A0\uFE0F C\u1EA7n tr\xE1nh / L\u01B0u \xFD:** ${avoidTxt}${alertLine}`;
     }
     if (intent === "greeting_help") {
-      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI c\u1EE7a ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 \xB7 " : ""}100% mi\u1EC5n ph\xED, ch\u1EA1y <1 ms \u2014 kh\xF4ng c\u1EA7n Google API key):
-\u2022 **T\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n & Ch\u1ECDn Ph\u01B0\u01A1ng \xE1n T\u1ED1i \u01B0u:** H\u1EE3p nh\u1EA5t 7 m\xF4 h\xECnh v\u1EADt l\xFD + AI AIFS + AI Hybrid 30 \u0111i\u1EC3m + EMOS + CAMS + GloFAS + NCHMF, t\u1EF1 ph\xE1t hi\u1EC7n m\xF4 h\xECnh l\u1EC7ch chu\u1EA9n (outlier) v\xE0 ch\u1EA5m \u0111i\u1EC3m quy\u1EBFt \u0111\u1ECBnh h\xE0nh \u0111\u1ED9ng.
-\u2022 **NLP ti\u1EBFng Vi\u1EC7t & Tri th\u1EE9c nh\xFAng:** ${ATMOS_NLP?.numIntents || 20} nh\xF3m \xFD \u0111\u1ECBnh (${ATMOS_NLP?.trainedSamples || 754} m\u1EABu \xB7 ${ATMOS_NLP?.cvAccPct || 90.5}% CV) + **${ATMOS_NLP?.kbCount || 36} chuy\xEAn \u0111\u1EC1 kh\xED t\u01B0\u1EE3ng\u2013th\u1EE7y v\u0103n Vi\u1EC7t Nam**.
-\u2022 **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn 0-key:** \u0110a m\xF4 h\xECnh ECMWF/GFS/ICON cho b\u1EA5t k\u1EF3 th\xE0nh ph\u1ED1 n\xE0o, so s\xE1nh 2 \u0111\u1ECBa \u0111i\u1EC3m, s\xF3ng bi\u1EC3n Open-Meteo Marine, \u0111\u1ED9ng \u0111\u1EA5t USGS v\xE0 Wikipedia.
+      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI c\u1EE7a ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 NLP + " : ""}H\u1ED7 tr\u1EE3 LLM K\u1EBFt h\u1EE3p WebGPU / Proxy \u0110\xE1m m\xE2y, 100% kh\xF4ng c\u1EA7n d\xE1n key tr\xEAn tr\xECnh duy\u1EC7t):
+\u2022 **T\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n & Ch\u1EA5m \u0111i\u1EC3m 18 Ho\u1EA1t \u0111\u1ED9ng:** H\u1EE3p nh\u1EA5t 7 m\xF4 h\xECnh v\u1EADt l\xFD + AI AIFS + AI Hybrid 30 \u0111i\u1EC3m + EMOS + CAMS + GloFAS + NCHMF, t\u1EF1 \u0111\xE1nh gi\xE1 ngu\u1ED3n l\u1EC7ch chu\u1EA9n v\xE0 ch\u1EA5m \u0111i\u1EC3m Th\u1EC3 thao, S\u1EE9c kh\u1ECFe, Du l\u1ECBch, N\xF4ng nghi\u1EC7p, Bi\u1EC3n/C\xE2u c\xE1, Nh\xE0 c\u1EEDa/X\xE2y d\u1EF1ng.
+\u2022 **Hi\u1EC3u ng\u1EEF c\u1EA3nh t\u1EF1 nhi\xEAn:** ${ATMOS_NLP?.numIntents || 22} nh\xF3m \xFD \u0111\u1ECBnh (${ATMOS_NLP?.trainedSamples || 848} m\u1EABu \xB7 ${ATMOS_NLP?.cvAccPct || 91}% CV) + **${ATMOS_NLP?.kbCount || 44} chuy\xEAn \u0111\u1EC1 tri th\u1EE9c kh\xED t\u01B0\u1EE3ng\u2013\u0111\u1EDDi s\u1ED1ng**.
+\u2022 **T\u01B0\u01A1ng t\xE1c LLM linh ho\u1EA1t:** V\xE0o **\u2699\uFE0F** \u0111\u1EC3 b\u1EADt **WebGPU LLM (Qwen2.5)** ch\u1EA1y c\u1EE5c b\u1ED9 ho\u1EB7c g\u1EAFn URL **Cloud Worker Proxy**, ho\u1EB7c d\xF9ng ch\u1EBF \u0111\u1ED9 \u0111a ngu\u1ED3n (<1 ms) tr\u1EF1c ti\u1EBFp.
 \u2022 \u0110\u1ECBa \u0111i\u1EC3m \u0111ang xem: **${p.name}** (${fmt(cur.tempC, 1)}\xB0C \xB7 ${cur.condition} \xB7 Tin c\u1EADy \u0111a ngu\u1ED3n ${ctx.fusion?.confidencePct || "\u2014"}%).`;
     }
     const winSummary = winStats ? `
@@ -6861,6 +7110,42 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
 \u2022 **Hi\u1EC7n t\u1EA1i:** **${fmt(cur.tempC, 1)}\xB0C** (c\u1EA3m gi\xE1c ${fmt(cur.feelsC, 1)}\xB0C) \xB7 ${cur.condition} \xB7 \u1EA8m **${fmt(cur.humidityPct, 0)}%** \xB7 Gi\xF3 ${fmt(cur.windKmh, 0)} km/h (${cur.windDir})` + winSummary + `
 \u2022 **24 gi\u1EDD t\u1EDBi:** Nhi\u1EC7t **${fmt(n24.tMinC, 0)}\u2013${fmt(n24.tMaxC, 0)}\xB0C** \xB7 X\xE1c su\u1EA5t m\u01B0a **${n24.rainProbPct}%** (t\u1ED5ng ~**${fmt(n24.rainSumMm, 1)} mm**, d\u1EA3i ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm)` + fusionLine + (ctx.aqi ? `
 \u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(ctx.aqi.aqi, 0)}** (${ctx.aqi.label}, PM2.5 ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3)` : "") + alertLine;
+  }
+  function composeConversationalLeadAndTail(rawQuery, bodyText, intent, ctx, isFollowUp) {
+    if (!ctx || intent === "greeting_help") return bodyText;
+    const style = getAiStyle();
+    if (style === "concise") return bodyText;
+    const norm = normalizeViForNlp(rawQuery);
+    const rainProb = ctx.next24h?.rainProbPct ?? 0;
+    const tNow = ctx.current?.tempC;
+    let lead = "";
+    if (isFollowUp && aiConvState.lastPlaceName) {
+      lead = `N\u1ED1i ti\u1EBFp th\xF4ng tin v\u1EC1 **${aiConvState.lastPlaceName}** b\u1EA1n v\u1EEBa h\u1ECFi, `;
+    } else if (isFollowUp && aiConvState.lastIntent) {
+      lead = "Ti\u1EBFp n\u1ED1i c\xE2u h\u1ECFi v\u1EEBa r\u1ED3i \u2014 ";
+    } else if (norm.includes("co nen") || norm.includes("duoc khong") || norm.includes("duoc ko")) {
+      const isRainRisk = rainProb >= 60 || (ctx.next24h?.rainSumMm ?? 0) >= 15;
+      lead = isRainRisk ? `N\u1EBFu x\xE9t ngay trong h\xF4m nay t\u1EA1i **${ctx.place.name}**, b\u1EA1n c\u1EA7n kh\xE1 l\u01B0u \xFD v\xEC x\xE1c su\u1EA5t m\u01B0a \u0111ang \u1EDF m\u1EE9c **${rainProb}%**.
+
+` : `Nh\xECn chung th\u1EDDi ti\u1EBFt t\u1EA1i **${ctx.place.name}** (${E.finite(tNow) ? fmt(tNow, 1) + "\xB0C, " : ""}${ctx.current.condition}) hi\u1EC7n kh\xE1 thu\u1EADn l\u1EE3i \u0111\u1EC3 b\u1EA1n c\xE2n nh\u1EAFc:
+
+`;
+    }
+    let tail = "";
+    if (intent === "sport_outdoor" || intent === "home_construction" || intent === "agri_crop") {
+      const actMap = {
+        sport_outdoor: (ctx.activities || []).filter((a) => a.cat === "sport"),
+        home_construction: (ctx.activities || []).filter((a) => a.cat === "home"),
+        agri_crop: (ctx.activities || []).filter((a) => a.cat === "agri")
+      };
+      const topAct = (actMap[intent] || []).sort((a, b) => b.score - a.score)[0];
+      if (topAct && topAct.score < 55 && ctx.dryWindows48h?.[0]) {
+        tail = `
+
+\u{1F4A1} *G\u1EE3i \xFD thay th\u1EBF:* N\u1EBFu h\xF4m nay ch\u01B0a th\u1EADt s\u1EF1 l\xFD t\u01B0\u1EDFng, khung gi\u1EDD kh\xF4 r\xE1o \u0111\u1EB9p nh\u1EA5t s\u1EAFp t\u1EDBi l\xE0 **${ctx.dryWindows48h[0].day} (${ctx.dryWindows48h[0].start}\u2013${ctx.dryWindows48h[0].end})**.`;
+      }
+    }
+    return (lead ? lead : "") + bodyText + tail;
   }
   function runAtmosMetLM(rawQuery) {
     const ctx = buildLiveTelemetryContext();
@@ -6874,11 +7159,29 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
       };
     }
     const pred = predictAtmosIntents(rawQuery);
-    const slot = extractTimeSlot(rawQuery);
-    const winStats = summarizeHourlyWindow(slot);
+    let slot = extractTimeSlot(rawQuery);
+    const norm = normalizeViForNlp(rawQuery);
     const profile = getAiProfile();
     const style = getAiStyle();
+    const isFollowUpWhy = /\b(tai sao|vi sao|ly do)\b/.test(norm) && aiConvState.lastIntent;
+    const isFollowUpAltHour = /\b(gio nao|khung gio nao|chuyen sang|doi sang|doi gio)\b/.test(norm) && aiConvState.lastIntent;
+    const isFollowUpTimeOnly = !slot && false;
+    void isFollowUpTimeOnly;
+    const isFollowUpContext = Boolean(
+      aiConvState.lastIntent && (pred.top1?.prob < 0.34 || isFollowUpWhy || isFollowUpAltHour || /\b(the con|vay con|con chieu|con toi|con sang mai|con ngay mai)\b/.test(norm))
+    );
     let primary = pred.top1?.prob >= 0.26 ? pred.top1.intent : "summary_today";
+    if (isFollowUpWhy) {
+      primary = aiConvState.lastIntent === "action_decision" || aiConvState.lastIntent === "model_consensus" ? "multi_source_fusion" : aiConvState.lastIntent;
+    } else if (isFollowUpAltHour) {
+      primary = aiConvState.lastIntent === "sport_outdoor" || aiConvState.lastIntent === "home_construction" || aiConvState.lastIntent === "agri_crop" ? aiConvState.lastIntent : "dry_window";
+    } else if (slot && pred.top1?.prob < 0.32 && aiConvState.lastIntent && !["greeting_help", "wiki_knowledge"].includes(aiConvState.lastIntent)) {
+      primary = aiConvState.lastIntent;
+    }
+    if (!slot && aiConvState.lastTimeSlot && isFollowUpWhy) {
+      slot = aiConvState.lastTimeSlot;
+    }
+    const winStats = summarizeHourlyWindow(slot);
     if (primary === "wiki_knowledge") {
       const kb = queryAtmosKb(rawQuery);
       if (kb) {
@@ -6895,7 +7198,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     }
     const sections = [renderAtmosIntentSection(primary, ctx, slot, winStats, style)];
     const skipCompound = /* @__PURE__ */ new Set(["greeting_help", "external_city", "city_compare", "marine_wave", "quake_disaster", "wiki_knowledge"]);
-    if (pred.top2 && pred.top2.prob >= 0.38 && pred.top2.intent !== primary && !skipCompound.has(primary) && !skipCompound.has(pred.top2.intent)) {
+    if (pred.top2 && pred.top2.prob >= 0.32 && pred.top2.intent !== primary && !skipCompound.has(primary) && !skipCompound.has(pred.top2.intent)) {
       sections.push(renderAtmosIntentSection(pred.top2.intent, ctx, slot, winStats, style));
     }
     if ((primary === "summary_today" || primary === "week_outlook") && profile !== "general") {
@@ -6905,15 +7208,127 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     aiConvState.lastIntent = primary;
     if (slot) aiConvState.lastTimeSlot = slot;
     const pct1 = Math.round((pred.top1?.prob || 0) * 100);
-    const pct2 = sections.length > 1 && pred.top2 && pred.top2.prob >= 0.38 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : "";
+    const pct2 = sections.length > 1 && pred.top2 && pred.top2.prob >= 0.32 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : "";
     const meta = `\u26A1 Tr\u1EE3 l\xFD AI \xB7 ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
+    const composed = composeConversationalLeadAndTail(rawQuery, sections.join("\n\n"), primary, ctx, isFollowUpContext);
     return {
-      text: sections.join("\n\n"),
+      text: composed,
       meta,
       pred,
       slot,
       followUps: buildFollowUpChips(primary, ctx)
     };
+  }
+  var webGpuEngine = null;
+  var webGpuLoadingPromise = null;
+  var WEBGPU_MODEL_ID = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+  function hasWebGpuSupport() {
+    return typeof navigator !== "undefined" && "gpu" in navigator;
+  }
+  function updateLlmStatusBadge(msg) {
+    const el = $("atmosAiLlmStatus");
+    if (el) el.textContent = msg;
+  }
+  async function initWebGpuLlmEngine() {
+    if (webGpuEngine) return webGpuEngine;
+    if (!hasWebGpuSupport()) {
+      updateLlmStatusBadge("Tr\xECnh duy\u1EC7t ch\u01B0a h\u1ED7 tr\u1EE3 WebGPU \u2014 d\xF9ng ch\u1EBF \u0111\u1ED9 \u0110a ngu\u1ED3n t\u1EE9c th\u1EDDi");
+      throw new Error("Tr\xECnh duy\u1EC7t kh\xF4ng h\u1ED7 tr\u1EE3 WebGPU");
+    }
+    if (webGpuLoadingPromise) return webGpuLoadingPromise;
+    webGpuLoadingPromise = (async () => {
+      updateLlmStatusBadge("\u23F3 \u0110ang t\u1EA3i module WebGPU LLM (l\u1EA7n \u0111\u1EA7u ~500MB\u20131GB, l\u01B0u cache)...");
+      const loader = new Function("u", "return import(u)");
+      const webllm = await loader("https://esm.run/@mlc-ai/web-llm");
+      const engine = await webllm.CreateMLCEngine(WEBGPU_MODEL_ID, {
+        initProgressCallback: (p) => {
+          const pct2 = E.finite(p?.progress) ? Math.round(p.progress * 100) : null;
+          updateLlmStatusBadge(p?.text ? `${pct2 != null ? pct2 + "% \xB7 " : ""}${String(p.text).slice(0, 56)}` : "\u0110ang n\u1EA1p WebGPU...");
+        }
+      });
+      webGpuEngine = engine;
+      updateLlmStatusBadge(`\u2705 WebGPU LLM s\u1EB5n s\xE0ng (${WEBGPU_MODEL_ID})`);
+      return engine;
+    })();
+    try {
+      return await webGpuLoadingPromise;
+    } catch (err) {
+      webGpuLoadingPromise = null;
+      updateLlmStatusBadge(`\u26A0\uFE0F L\u1ED7i WebGPU: ${String(err?.message || err).slice(0, 60)}`);
+      throw err;
+    }
+  }
+  function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
+    const actBrief = (ctx?.activities || []).slice().sort((a, b) => b.score - a.score).slice(0, 10).map((a) => `${a.title}: ${a.score}/100 (${a.badge}, ${a.window})`);
+    const profileMap = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" };
+    const compactSnapshot = {
+      location: ctx?.place,
+      current: ctx?.current,
+      next24h: ctx?.next24h,
+      sun: ctx?.sun,
+      fusion: ctx?.fusion,
+      aqi: ctx?.aqi ? { aqi: ctx.aqi.aqi, label: ctx.aqi.label, pm2_5: ctx.aqi.pm2_5 } : null,
+      rivers: (ctx?.rivers || []).slice(0, 4),
+      nchmfAlerts: ctx?.nchmfAlerts || [],
+      dryWindows48h: ctx?.dryWindows48h || [],
+      agriSprayWindows: ctx?.agriSprayWindows || [],
+      bestWeekDay: ctx?.weekRanking?.bestDay || null,
+      topActivities: actBrief,
+      matchedIntent: pred?.top1?.intent || "summary_today",
+      userProfile: profileMap[getAiProfile()] || "T\u1ED5ng h\u1EE3p",
+      answerStyle: getAiStyle()
+    };
+    return `B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng th\xF4ng minh c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\xF2 chuy\u1EC7n t\u1EF1 nhi\xEAn, g\u1EA7n g\u0169i, d\u1EC5 hi\u1EC3u v\xE0 s\xE2u s\u1EAFc nh\u01B0 m\u1ED9t chuy\xEAn gia kh\xED t\u01B0\u1EE3ng th\u1EF1c th\u1EE5.
+NGUY\xCAN T\u1EAEC B\u1EAET BU\u1ED8C:
+1. Ch\u1EC9 s\u1EED d\u1EE5ng c\xE1c con s\u1ED1 c\xF3 th\u1EADt trong d\u1EEF li\u1EC7u \u0111\xE3 h\u1EE3p nh\u1EA5t b\xEAn d\u01B0\u1EDBi \u2014 TUY\u1EC6T \u0110\u1ED0I kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u.
+2. T\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n r\xF5 r\xE0ng: n\xEAu ph\u01B0\u01A1ng \xE1n t\u1ED1i \u01B0u \u0111\u01B0\u1EE3c ch\u1ECDn, \u0111\u1ED9 tin c\u1EADy (%) v\xE0 c\u1EA3nh b\xE1o n\u1EBFu c\xF3 ngu\u1ED3n l\u1EC7ch chu\u1EA9n ho\u1EB7c thi\xEAn tai.
+3. B\xE1m s\xE1t b\u1ED1i c\u1EA3nh h\u1ED9i tho\u1EA1i tr\u01B0\u1EDBc v\xE0 tr\u1EA3 l\u1EDDi \u0111\xFAng tr\u1ECDng t\xE2m ho\u1EA1t \u0111\u1ED9ng ng\u01B0\u1EDDi d\xF9ng h\u1ECFi; n\u1EBFu th\u1EDDi ti\u1EBFt ch\u01B0a thu\u1EADn l\u1EE3i, ch\u1EE7 \u0111\u1ED9ng g\u1EE3i \xFD khung gi\u1EDD v\xE0ng thay th\u1EBF.
+4. D\xF9ng \u0111\u1ECBnh d\u1EA1ng Markdown ng\u1EAFn g\u1ECDn (**\u0111\u1EADm**, bullet \u2022).
+
+H\u1ED9i tho\u1EA1i g\u1EA7n nh\u1EA5t: ${JSON.stringify(aiConvState.history.slice(-4))}
+Ng\u1EEF li\u1EC7u th\u1EF1c \u0111a ngu\u1ED3n ATMOS: ${JSON.stringify(compactSnapshot)}
+Ph\xE2n t\xEDch n\u1EC1n & k\u1EBFt qu\u1EA3 tra c\u1EE9u tr\u1EF1c ti\u1EBFp cho c\xE2u h\u1ECFi "${rawQuery}":
+${String(ragResult?.text || "").slice(0, 2200)}`;
+  }
+  async function tryAskCloudProxyLlm(rawQuery, sysPrompt, proxyUrl) {
+    const res = await fetch(proxyUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: timeoutSignal(18e3),
+      body: JSON.stringify({
+        query: rawQuery,
+        systemPrompt: sysPrompt,
+        history: aiConvState.history.slice(-5)
+      })
+    });
+    const j = await res.json().catch(() => null);
+    if (!res.ok || !j?.text) {
+      throw new Error(j?.error || `Proxy HTTP ${res.status}`);
+    }
+    return { text: String(j.text).trim(), model: j.model || "Cloud LLM" };
+  }
+  async function tryAskWebGpuLlm(rawQuery, sysPrompt, onStreamText) {
+    const engine = await initWebGpuLlmEngine();
+    const messages = [
+      { role: "system", content: sysPrompt },
+      ...aiConvState.history.slice(-4).flatMap((h) => h?.user && h?.bot ? [{ role: "user", content: h.user }, { role: "assistant", content: String(h.bot).slice(0, 600) }] : []),
+      { role: "user", content: rawQuery }
+    ];
+    const chunks = await engine.chat.completions.create({
+      messages,
+      temperature: 0.35,
+      max_tokens: 720,
+      stream: true
+    });
+    let full = "";
+    for await (const chunk of chunks) {
+      const delta = chunk?.choices?.[0]?.delta?.content || "";
+      if (delta) {
+        full += delta;
+        if (onStreamText) onStreamText(full);
+      }
+    }
+    return full.trim();
   }
   function appendAiMessage(role, text, meta = "", opts = {}) {
     const box = $("atmosAiMessages");
@@ -6972,16 +7387,23 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const webOn = isAiWebSearchEnabled();
     const profileLabel = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" }[getAiProfile()] || "T\u1ED5ng h\u1EE3p";
     const fusionLabel = { auto: "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u", conservative: "Ph\xF2ng ng\u1EEBa P90", consensus: "Trung v\u1ECB EMOS" }[getAiFusionMode()] || "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u";
-    const modeLabel = webOn ? `Tr\u1EE3 l\xFD AI \xB7 ${fusionLabel} \xB7 ${profileLabel}` : `Tr\u1EE3 l\xFD AI \xB7 ${fusionLabel} (Offline)`;
+    const llmTag = getAiProxyUrl() ? "LLM Proxy" : webGpuEngine ? "WebGPU LLM" : "\u0110a ngu\u1ED3n <1ms";
+    const modeLabel = webOn ? `${llmTag} \xB7 ${fusionLabel} \xB7 ${profileLabel}` : `${llmTag} \xB7 ${fusionLabel} (Offline)`;
     if (badge) badge.textContent = `${place?.name || "Vi\u1EC7t Nam"} \xB7 ${modeLabel}`;
     const keyStat = $("atmosAiKeyStatus");
     if (keyStat) {
-      keyStat.textContent = webOn ? "\u26A1 \u0110ang b\u1EADt \xB7 \u0110a ngu\u1ED3n + 0-key" : "\u26A1 \u0110ang b\u1EADt \xB7 Ch\u1EBF \u0111\u1ED9 Offline";
+      keyStat.textContent = webOn ? `\u26A1 ${llmTag} \xB7 Tr\u1EF1c tuy\u1EBFn 0-key` : `\u26A1 ${llmTag} \xB7 Offline`;
     }
     const metaEl = $("atmosAiModelMeta");
     if (metaEl && ATMOS_NLP && !ATMOS_NLP.stub) {
       const pTxt = ATMOS_NLP.parameterCount ? `${ATMOS_NLP.parameterCount.toLocaleString("vi-VN")} tham s\u1ED1 \xB7 ` : "";
-      metaEl.textContent = `Tr\u1EE3 l\xFD AI: ${ATMOS_NLP.numIntents || 20} \xFD \u0111\u1ECBnh \xB7 ${pTxt}${ATMOS_NLP.trainedSamples || 754} m\u1EABu (${ATMOS_NLP.cvAccPct || 90.5}% CV) \xB7 ${ATMOS_NLP.kbCount || 36} chuy\xEAn \u0111\u1EC1.`;
+      metaEl.textContent = `Tr\u1EE3 l\xFD AI: ${ATMOS_NLP.numIntents || 22} \xFD \u0111\u1ECBnh \xB7 ${pTxt}${ATMOS_NLP.trainedSamples || 848} m\u1EABu (${ATMOS_NLP.cvAccPct || 91}% CV) \xB7 ${ATMOS_NLP.kbCount || 44} chuy\xEAn \u0111\u1EC1.`;
+    }
+    const llmStat = $("atmosAiLlmStatus");
+    if (llmStat && !webGpuEngine) {
+      if (getAiProxyUrl()) llmStat.textContent = "\u2601\uFE0F \u0110\xE3 c\u1EA5u h\xECnh Cloud Worker Proxy";
+      else if (hasWebGpuSupport()) llmStat.textContent = "\u{1F4BB} M\xE1y c\xF3 WebGPU (b\u1EA5m N\u1EA1p \u0111\u1EC3 b\u1EADt Qwen2.5 c\u1EE5c b\u1ED9)";
+      else llmStat.textContent = "\u26A1 Kh\xF4ng c\xF3 WebGPU \u2014 t\u1EF1 d\xF9ng \u0110a ngu\u1ED3n RAG <1 ms";
     }
     const drawer = $("atmosAiDrawer");
     if (drawer && !drawer.hidden && live?.base) {
@@ -7120,20 +7542,77 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const q = String(rawQ || "").trim();
     if (!q) return;
     appendAiMessage("user", q);
-    aiConvState.history.push(q);
-    if (aiConvState.history.length > 12) aiConvState.history.shift();
+    aiConvState.turnCount++;
     const pred = predictAtmosIntents(q);
     const norm = normalizeViForNlp(q);
     const webEnabled = isAiWebSearchEnabled();
+    const llmMode = getAiLlmMode();
+    const proxyUrl = getAiProxyUrl();
+    const canUseProxy = llmMode === "hybrid" && /^https?:\/\//i.test(proxyUrl);
+    const canUseWebGpu = (llmMode === "hybrid" || llmMode === "webgpu") && !!webGpuEngine;
     const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
-    const loadingMsg = needsWeb ? appendAiMessage("bot", "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
+    const loadingMsg = needsWeb || canUseProxy || canUseWebGpu ? appendAiMessage("bot", canUseProxy ? "\u23F3 \u0110ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n qua Cloud LLM\u2026" : canUseWebGpu ? "\u23F3 WebGPU LLM \u0111ang suy lu\u1EADn t\u1EEB d\u1EEF li\u1EC7u \u0111a ngu\u1ED3n\u2026" : "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
-      const res = await resolveAiAnswerOnlineOrLocal(q);
+      const ragRes = await resolveAiAnswerOnlineOrLocal(q);
+      const ctx = buildLiveTelemetryContext();
+      let finalText = ragRes.text;
+      let finalMeta = ragRes.meta;
+      if (canUseProxy) {
+        try {
+          const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
+          const proxyOut = await tryAskCloudProxyLlm(q, sysPrompt, proxyUrl);
+          finalText = proxyOut.text;
+          finalMeta = `\u2601\uFE0F Cloud LLM (${proxyOut.model}) \xB7 D\u1EEF li\u1EC7u \u0110a ngu\u1ED3n ATMOS`;
+        } catch (proxyErr) {
+          if (canUseWebGpu && loadingMsg) {
+            try {
+              const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
+              loadingMsg.classList.remove("loading");
+              const gpuTxt = await tryAskWebGpuLlm(q, sysPrompt, (partial) => {
+                loadingMsg.innerHTML = aiFormatReply(partial) + '<span class="ai-msg-meta">\u{1F4BB} WebGPU LLM \u0111ang g\xF5\u2026</span>';
+                const box = $("atmosAiMessages");
+                if (box) box.scrollTop = box.scrollHeight;
+              });
+              if (gpuTxt) {
+                loadingMsg.remove();
+                aiConvState.history.push({ user: q, bot: gpuTxt });
+                if (aiConvState.history.length > 10) aiConvState.history.shift();
+                appendAiMessage("bot", gpuTxt, `\u{1F4BB} WebGPU LLM (Qwen2.5) \xB7 D\u1EF1 ph\xF2ng Proxy (${proxyErr.message})`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
+                return;
+              }
+            } catch (_gpuErr) {
+            }
+          }
+          finalMeta = `${ragRes.meta} \xB7 D\u1EF1 ph\xF2ng \u0110a ngu\u1ED3n`;
+        }
+      } else if (canUseWebGpu && loadingMsg) {
+        try {
+          const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
+          loadingMsg.classList.remove("loading");
+          const gpuTxt = await tryAskWebGpuLlm(q, sysPrompt, (partial) => {
+            loadingMsg.innerHTML = aiFormatReply(partial) + '<span class="ai-msg-meta">\u{1F4BB} WebGPU LLM \u0111ang g\xF5\u2026</span>';
+            const box = $("atmosAiMessages");
+            if (box) box.scrollTop = box.scrollHeight;
+          });
+          if (gpuTxt) {
+            loadingMsg.remove();
+            aiConvState.history.push({ user: q, bot: gpuTxt });
+            if (aiConvState.history.length > 10) aiConvState.history.shift();
+            appendAiMessage("bot", gpuTxt, `\u{1F4BB} WebGPU LLM (Qwen2.5) \xB7 D\u1EEF li\u1EC7u \u0110a ngu\u1ED3n`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
+            return;
+          }
+        } catch (_gpuErr) {
+        }
+      }
       if (loadingMsg) loadingMsg.remove();
-      appendAiMessage("bot", res.text, res.meta, { sources: res.sources, actionPlace: res.actionPlace, followUps: res.followUps });
+      aiConvState.history.push({ user: q, bot: finalText });
+      if (aiConvState.history.length > 10) aiConvState.history.shift();
+      appendAiMessage("bot", finalText, finalMeta, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
     } catch (err) {
       if (loadingMsg) loadingMsg.remove();
       const metRes = runAtmosMetLM(q);
+      aiConvState.history.push({ user: q, bot: metRes.text });
+      if (aiConvState.history.length > 10) aiConvState.history.shift();
       appendAiMessage("bot", metRes.text, `${metRes.meta} (${err.message})`, { followUps: metRes.followUps });
     }
   }
@@ -7141,16 +7620,51 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     if (aiAssistantInitialized) return;
     const fab = $("atmosAiFab"), drawer = $("atmosAiDrawer"), closeBtn = $("atmosAiCloseBtn");
     const setBtn = $("atmosAiSettingsBtn"), setPane = $("atmosAiSettings"), clrBtn = $("atmosAiClearBtn");
+    const llmSel = $("atmosAiLlmMode"), webGpuBtn = $("atmosAiLoadWebGpu"), proxyIn = $("atmosAiProxyUrl");
     const fusSel = $("atmosAiFusionMode"), profSel = $("atmosAiProfile"), styleSel = $("atmosAiStyle"), webChk = $("atmosAiWebSearch");
     const form = $("atmosAiForm"), input = $("atmosAiInput");
     if (!fab || !drawer || !form || !input) return;
     aiAssistantInitialized = true;
     try {
+      if (llmSel) llmSel.value = getAiLlmMode();
+      if (proxyIn) proxyIn.value = getAiProxyUrl();
       if (fusSel) fusSel.value = getAiFusionMode();
       if (profSel) profSel.value = getAiProfile();
       if (styleSel) styleSel.value = getAiStyle();
       if (webChk) webChk.checked = isAiWebSearchEnabled();
     } catch (_e) {
+    }
+    if (llmSel) {
+      llmSel.onchange = () => {
+        try {
+          localStorage.setItem(AI_LLM_MODE_STORAGE, llmSel.value || "hybrid");
+        } catch (_e) {
+        }
+        syncAiAssistantLocation();
+      };
+    }
+    if (proxyIn) {
+      proxyIn.onchange = () => {
+        try {
+          localStorage.setItem(AI_PROXY_URL_STORAGE, (proxyIn.value || "").trim());
+        } catch (_e) {
+        }
+        syncAiAssistantLocation();
+      };
+    }
+    if (webGpuBtn) {
+      webGpuBtn.onclick = async () => {
+        webGpuBtn.disabled = true;
+        try {
+          await initWebGpuLlmEngine();
+          syncAiAssistantLocation();
+          appendAiMessage("bot", `\u{1F4BB} \u0110\xE3 n\u1EA1p xong **WebGPU LLM (${WEBGPU_MODEL_ID})** ngay trong tr\xECnh duy\u1EC7t! M\u1ECDi c\xE2u h\u1ECFi ti\u1EBFp theo s\u1EBD do LLM tr\u1EF1c ti\u1EBFp tr\u1EA3 l\u1EDDi t\u1EEB to\xE0n b\u1ED9 d\u1EEF li\u1EC7u \u0111a ngu\u1ED3n ATMOS.`);
+        } catch (err) {
+          appendAiMessage("bot", `\u26A0\uFE0F Ch\u01B0a b\u1EADt \u0111\u01B0\u1EE3c WebGPU LLM (${String(err?.message || err)}). H\u1EC7 th\u1ED1ng v\u1EABn tr\u1EA3 l\u1EDDi b\xECnh th\u01B0\u1EDDng b\u1EB1ng b\u1ED9 t\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n t\u1EE9c th\u1EDDi.`);
+        } finally {
+          webGpuBtn.disabled = false;
+        }
+      };
     }
     if (fusSel) {
       fusSel.onchange = () => {

@@ -734,6 +734,38 @@ footer strong{color:#fff}
 .ai-followup-btn:hover{background:#e6f1ff;border-color:#0f4c81}
 .ai-fusion-tag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;margin-left:4px}
 .ai-msg.loading{color:#4d647a;font-style:italic;opacity:.88}
+.ai-llm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Tab 01 Activity Planner (6 categories · 18 weather-aware activities) */
+.activity-planner-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 10px;padding-top:14px;border-top:1px dashed var(--line)}
+.activity-planner-head h3{margin:2px 0 0;font-size:17px}
+.activity-filter-bar{margin:0 0 12px}
+.activity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.act-card{border:1px solid #dde7f3;border-radius:12px;padding:12px 13px;background:#fbfdff;display:flex;flex-direction:column;gap:6px;min-width:0;transition:border-color .16s ease,box-shadow .16s ease}
+.act-card:hover{border-color:#93c5fd;box-shadow:0 4px 12px rgba(15,76,129,.07)}
+.act-card.good{border-left:3px solid #16a34a}
+.act-card.mod{border-left:3px solid #2563eb}
+.act-card.warn{border-left:3px solid #d97706;background:#fffcf5}
+.act-card.bad{border-left:3px solid #dc2626;background:#fff8f8}
+.act-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.act-title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:750;color:var(--ink);line-height:1.3}
+.act-score-pill{flex:none;font-size:11px;font-weight:750;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.act-score-pill.good{background:#dcfce7;color:#166534}
+.act-score-pill.mod{background:#dbeafe;color:#1e40af}
+.act-score-pill.warn{background:#fef3c7;color:#92400e}
+.act-score-pill.bad{background:#fee2e2;color:#991b1b}
+.act-window{font-size:11.5px;font-weight:650;color:#0f4c81;background:#eef6ff;border-radius:7px;padding:4px 8px}
+.act-desc{font-size:12.5px;color:var(--ink-2);line-height:1.45;margin:0}
+.act-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto;padding-top:4px}
+.act-cat-tag{font-size:10.5px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.act-ask-btn{border:1px solid #cce1fa;background:#fff;color:#0f4c81;border-radius:8px;padding:3px 9px;font-size:11.5px;font-weight:650;cursor:pointer}
+.act-ask-btn:hover{background:#eef6ff;border-color:#0f4c81}
+@media(max-width:900px){
+  .activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .activity-grid{grid-template-columns:minmax(0,1fr)}
+}
 
 
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-Huấn luyện mô hình NLP tiếng Việt nhẹ tự xây dựng: ATMOS-MetLM v1
-(14 nhóm ý định khí tượng - thủy văn - nông nghiệp - du lịch - tra cứu trực tuyến)
+Huấn luyện mô hình NLP tiếng Việt toàn diện tự xây dựng: ATMOS-MetLM v2
+(18 nhóm ý định khí tượng - thủy văn - nông nghiệp - du lịch - so sánh - thiên văn - KB ngữ nghĩa)
 
 Kiến trúc:
 - Chuẩn hóa tiếng Việt (NFC -> lowercase -> bỏ dấu -> mở rộng viết tắt phổ biến)
 - Đặc trưng kết hợp: Word 1-2 gram + Character word-boundary (char_wb) 3-4 gram
 - Sublinear TF-IDF (1 + ln(tf)) * idf + chuẩn hóa L2 toàn vectơ
-- Phân loại đa nhãn One-vs-Rest L2 Logistic Regression (xác suất Sigmoid độc lập, hỗ trợ truy vấn ghép đa ý định)
-- Đóng gói gọn < 100 KB ra dist/atmos-nlp-model.json để chạy 0-key, < 1 ms ngay trên trình duyệt.
+- Phân loại đa nhãn One-vs-Rest L1 Logistic Regression (xác suất Sigmoid độc lập, hỗ trợ truy vấn ghép đa ý định)
+- Kho tri thức Khí tượng - Thủy văn Việt Nam nhúng (27 mục chuyên sâu + chỉ mục Cosine TF-IDF < 0.5 ms)
+- Đóng gói gọn < 120 KB ra dist/atmos-nlp-model.json để chạy 100% miễn phí 0-key, < 1 ms ngay trên trình duyệt.
 """
 
 from __future__ import annotations
@@ -113,19 +114,19 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Nhiệt độ cao nhất và thấp nhất hôm nay",
         "Hôm nay trời có nắng đẹp không",
         "Bây giờ trời có âm u nhiều mây không",
-        "Áp suất khí quyển và độ ẩm hôm nay bao nhiêu",
+        "Thời tiết sáng nay ở địa điểm này",
         "Cho tôi bản tin thời tiết nhanh lúc này",
         "Tổng quan thời tiết khu vực đang xem hôm nay",
         "Hôm nay độ ẩm có cao không",
         "Chiều nay trời mát mẻ hay oi nóng",
-        "Thời tiết sáng nay ở địa điểm này",
         "Trời hôm nay bao nhiêu độ C",
         "Tóm tắt nhanh tình hình nắng nóng hôm nay",
         "Ngoài trời hiện đang nắng hay râm",
         "Đêm nay trời có mát lạnh không",
-        "Sáng nay có sương mù hay nắng sớm không",
         "Bản tin tổng hợp thời tiết trong ngày hôm nay",
         "Trưa nay nhiệt độ ngoài trời lên tới mấy độ",
+        "Hiện giờ thời tiết chỗ này sao rồi",
+        "Cập nhật thời tiết tức thời tại đây",
         "hom nay thoi tiet the nao",
         "tom tat thoi tiet hom nay",
         "chieu nay troi ra sao bao nhieu do",
@@ -228,46 +229,179 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "muc bao dong lu song quanh day",
     ],
     "dry_window": [
-        "Phun thuốc hoặc phơi đồ khung giờ nào đẹp?",
         "Hôm nay lúc nào trời tạnh ráo để phơi quần áo",
-        "Khung giờ nào khô ráo không mưa để đi ngoài trời",
-        "Nông dân nên phun thuốc trừ sâu vào giờ nào hợp lý",
-        "Lúc nào thích hợp để bón phân làm vườn",
+        "Phơi đồ khung giờ nào khô ráo không mưa",
+        "Khung giờ nào khô ráo không mưa để ra ngoài",
         "Khoảng thời gian nào tạnh ráo trong 48 giờ tới",
         "Chiều nay có phơi đồ ngoài sân được không",
-        "Sáng mai có khô ráo để thu hoạch nông sản không",
-        "Giờ nào ít gió và không mưa để phun thuốc BVTV",
-        "Trời có khoảng nắng liên tục để phơi cà phê lúa không",
-        "Nên giặt đồ và phơi vào khung giờ nào hôm nay",
+        "Nên giặt đồ và phơi quần áo vào giờ nào hôm nay",
         "Lúc nào tạnh mưa lâu nhất để đổ bê tông xây dựng",
-        "Khung giờ đẹp ít mưa để tổ chức sự kiện ngoài trời",
-        "Thời điểm lý tưởng để phun thuốc và làm cỏ vườn cây",
-        "Giờ nào chạy bộ hoặc đạp xe không dính mưa",
         "Khoảng tạnh ráo dài nhất từ nay đến ngày mai",
         "Có mấy tiếng khô ráo liên tục hôm nay",
-        "Thời tiết chiều nay có phù hợp đi làm đồng không",
-        "Lịch tạnh ráo để di chuyển đường dài không dính mưa",
-        "Khung giờ nào khô ráo thuận lợi phơi nông sản",
+        "Hôm nay lúc nào trời khô ráo hẳn",
+        "Giặt chăn ga hôm nay có kịp khô không",
+        "Khung giờ vàng tạnh mưa để phơi đồ ngoài trời",
+        "Lúc nào trời nắng ráo kéo dài nhất hôm nay",
+        "Khoảng tạnh ráo không mưa trong hai ngày tới",
+        "Đổ mái bê tông sáng mai có sợ dính mưa không",
+        "Phơi quần áo lúc nào thì mau khô",
+        "Tạnh mưa được mấy tiếng liên tục",
         "phoi do gio nao dep",
-        "phun thuoc gio nao tot",
         "khi nao troi tanh rao",
         "khung gio kho rao 48h toi",
         "giat quan ao hom nay phoi dc ko",
         "gio nao ko mua de phoi do",
-        "thoi diem phun thuoc tru sau",
-        "bon phan luc nao hop ly",
-        "thu hoach nong san gio nao",
         "co khoang tanh rao nao ko",
         "chieu nay phoi do dc ko",
-        "sang mai co nang de phoi ca phe ko",
         "do be tong ngay mai co bi mua ko",
-        "khung gio vang tanh mua",
-        "lam vuon phun thuoc gio nao",
+        "khung gio vang tanh mua phoi do",
         "troi tanh dc may tieng",
-        "gio nao thuan tien lam nong",
-        "luc nao it gio de xit thuoc",
-        "phoi lua phoi nong san hom nay",
         "khoang thoi gian kho rao nhat",
+        "phoi quan ao luc nao kho nhanh",
+        "giat do chieu nay phoi dc ko",
+        "bao gio troi kho rao khong mua",
+        "khung gio it mua nhat 48h toi",
+        "luc nao troi nang rao lien tuc",
+        "rua xe gio nao khong dinh mua",
+        "khi nao troi tanh han de phoi",
+    ],
+    "agri_crop": [
+        "Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?",
+        "Phun thuốc trừ sâu cho cây trồng vào giờ nào ít gió và không mưa",
+        "Thời tiết hôm nay có phù hợp để xịt thuốc bảo vệ thực vật không",
+        "Điều kiện phun thuốc sâu sáng nay hoặc chiều nay thế nào",
+        "Lúc nào thích hợp để bón phân cho lúa và cà phê",
+        "Nên phơi cà phê lúa tiêu điều vào khung giờ nào hôm nay",
+        "Sáng mai có nắng ráo để thu hoạch nông sản không",
+        "Độ ẩm cao vậy cây trồng có dễ bị nấm bệnh thán thư không",
+        "Lượng mưa 72h tới đủ ẩm chưa hay cần tưới nước cho vườn cây",
+        "Tư vấn nông nghiệp trồng trọt hôm nay tại khu vực này",
+        "Có nguy cơ úng ngập hoặc sâu bệnh hại hoa màu không",
+        "Phun thuốc buổi chiều có sợ mưa rửa trôi mất thuốc không",
+        "Gió ngoài đồng có quá mạnh để phun xịt thuốc không",
+        "Chăm sóc vườn sầu riêng cà phê hồ tiêu hôm nay lưu ý gì",
+        "Lịch gieo sạ thu hoạch và phơi sấy nông sản tuần này",
+        "Có cảnh báo sương muối hay nắng gắt ảnh hưởng cây trồng không",
+        "Độ ẩm đất và lượng mưa có thích hợp để xuống giống không",
+        "Nông dân nên làm đồng vào khung giờ nào trong ngày",
+        "Cần che chắn vườn rau hoa màu trước gió mưa không",
+        "Khuyến nghị canh tác nông nghiệp theo dự báo 48h",
+        "phun thuoc bvtv gio nao tot",
+        "hom nay xit thuoc tru sau dc ko",
+        "phoi ca phe phoi lua hom nay dc ko",
+        "tu van nong nghiep cho nha nong",
+        "bon phan luc nao hop ly",
+        "thu hoach nong san gio nao",
+        "canh tac cay trong thoi tiet nay",
+        "co can tuoi cay ko hay sap mua",
+        "do am cao co bi nam benh cay ko",
+        "gio manh co xit thuoc dc ko",
+        "sau benh cay trong thoi tiet am",
+        "phun thuoc chieu nay co bi troi ko",
+        "phoi tieu phoi bap hom nay",
+        "ngay mai thu hoach ca phe dc ko",
+        "thoi tiet lam nong hom nay",
+        "tuoi tieu cho vuon sau rieng",
+        "xuong giong gieo sa hom nay",
+        "phun phan bon la luc nao tot",
+    ],
+    "travel_plan": [
+        "Trong 7 ngày tới ngày nào đẹp nhất để đi chơi hoặc tổ chức ngoài trời?",
+        "Cuối tuần này đi du lịch dã ngoại cắm trại có thuận lợi không",
+        "Hôm nay đi phượt hoặc chạy xe đường dài thời tiết có đẹp không",
+        "Chấm điểm độ thuận lợi thời tiết cho chuyến đi du lịch sắp tới",
+        "Ngày nào ít mưa nắng đẹp nhất tuần để tổ chức sự kiện đám cưới",
+        "Đi chơi ngoài trời vào thứ bảy hay chủ nhật tốt hơn",
+        "Lên lịch trình tham quan dã ngoại tuần này nên chọn ngày nào",
+        "Di chuyển liên tỉnh hôm nay đường sá có mưa trơn trượt không",
+        "Chuyến đi cắm trại picnic chiều nay có gặp rủi ro thời tiết không",
+        "Tìm ngày có thời tiết đẹp nhất trong tuần để đi chụp ảnh ngoại cảnh",
+        "Thời tiết có phù hợp đi leo núi trekking cuối tuần không",
+        "Đánh giá điều kiện giao thông và tầm nhìn khi lái xe hôm nay",
+        "Nên dời lịch đi chơi sang ngày nào để tránh mưa to gió lớn",
+        "Kế hoạch du lịch 3 ngày tới nên chuẩn bị và lưu ý gì",
+        "Tổ chức tiệc sân vườn ngoài trời ngày nào an toàn không dính mưa",
+        "ngay nao dep nhat tuan de di choi",
+        "cuoi tuan di cam trai picnic dc ko",
+        "di du lich cuoi tuan nay thuan loi ko",
+        "di phuot duong dai hom nay co mua ko",
+        "chon ngay dep to chuc su kien ngoai troi",
+        "thu bay hay chu nhat di choi dep hon",
+        "lich trinh du lich tuan nay",
+        "diem thoi tiet di choi hom nay",
+        "chup anh ngoai canh ngay nao dep",
+        "leo nui trekking cuoi tuan nay",
+        "di chuyen lai xe hom nay co an toan ko",
+        "tuan nay ngay nao troi dep nhat",
+        "nen di choi vao ngay nao",
+        "to chuc tiec ngoai troi ngay nao",
+        "ke hoach da ngoai cuoi tuan",
+        "tinh hinh di chuyen duong bo hom nay",
+        "di choi xa ngay mai co mua ko",
+    ],
+    "city_compare": [
+        "So sánh thời tiết Đà Lạt và Hà Nội hôm nay",
+        "Hà Nội và Sài Gòn nơi nào hôm nay nóng hơn",
+        "Đà Lạt hay Nha Trang cuối tuần này mát mẻ và đẹp hơn",
+        "So sánh thời tiết ở đây với thành phố Hồ Chí Minh",
+        "So với chỗ đang xem thì Buôn Ma Thuột mưa nhiều hơn hay ít hơn",
+        "Giữa Đà Nẵng và Huế hôm nay chỗ nào ít mưa hơn",
+        "Đối chiếu nhiệt độ và xác suất mưa của Cần Thơ với Phú Quốc",
+        "Nha Trang và Vũng Tàu nơi nào nắng đẹp hơn để đi biển",
+        "So sánh thời tiết Hà Nội với Tokyo hôm nay",
+        "Ở đây và Đà Lạt nơi nào lạnh hơn vào ban đêm",
+        "Sài Gòn hay Đà Nẵng hôm nay oi bức hơn",
+        "Kiểm tra chênh lệch nhiệt độ giữa Sa Pa và Hà Nội",
+        "Nên đi Đà Lạt hay Quy Nhơn cuối tuần này xét theo thời tiết",
+        "So sánh chất lượng không khí AQI giữa Hà Nội và Đà Nẵng",
+        "Đặt lên bàn cân thời tiết Hải Phòng và Quảng Ninh hôm nay",
+        "so sanh thoi tiet da lat va ha noi",
+        "ha noi voi sai gon ben nao nong hon",
+        "da lat hay nha trang mat hon",
+        "so sanh thoi tiet o day voi sai gon",
+        "so voi cho nay thi ha noi the nao",
+        "da nang va hue cho nao mua nhieu hon",
+        "nha trang hay vung tau dep hon",
+        "so sanh nhiet do hai thanh pho",
+        "can tho va phu quoc noi nao nang hon",
+        "tokyo hay seoul hom nay lanh hon",
+        "giua da lat va buon ma thuot ben nao mua hon",
+        "so sanh aqi ha noi va tp hcm",
+        "doi chieu thoi tiet 2 thanh pho",
+        "cho nay voi da lat cho nao lanh hon",
+        "hai phong voi ha long ben nao mua",
+    ],
+    "sun_astro": [
+        "Mấy giờ mặt trời mọc lặn hôm nay và có sương mù không?",
+        "Bình minh và hoàng hôn hôm nay lúc mấy giờ",
+        "Độ dài ban ngày hôm nay bao nhiêu tiếng",
+        "Giờ vàng chụp ảnh bình minh và hoàng hôn là mấy giờ",
+        "Áp suất khí quyển hiện tại bao nhiêu hPa",
+        "Độ che phủ mây bầu trời lúc này bao nhiêu phần trăm",
+        "Sáng sớm nay hay sáng mai có xuất hiện sương mù không",
+        "Chênh lệch nhiệt độ và điểm sương có gây nồm ẩm đọng sương không",
+        "Hôm nay trời nhiều mây hay quang mây trong xanh",
+        "Bầu trời tối nay có ít mây để ngắm sao ngắm trăng không",
+        "Giờ mặt trời lặn ngày mai là mấy giờ",
+        "Áp suất không khí đang tăng hay giảm, có dấu hiệu nhiễu động không",
+        "Mức mây che phủ chiều nay khoảng bao nhiêu %",
+        "Đêm nay có sương xuống nhiều không",
+        "Chiều nay nắng tắt lúc mấy giờ",
+        "may gio mat troi moc lan",
+        "binh minh hoang hon may gio",
+        "hom nay co suong mu ko",
+        "ap suat khi quyen bao nhieu hpa",
+        "may che phu bao nhieu phan tram",
+        "toi nay co quang may ngam sao dc ko",
+        "gio vang chup anh hoang hon may gio",
+        "do dai ban ngay hom nay",
+        "sang mai co suong mu day ko",
+        "troi co nom am dong suong ko",
+        "mat troi lan luc may gio",
+        "mat troi moc sang mai may gio",
+        "kiem tra do che phu may va ap suat",
+        "dem nay suong co xuong nhieu ko",
+        "hoang hon hom nay luc nao",
     ],
     "aqi_health": [
         "Chất lượng không khí AQI và tia UV hôm nay",
@@ -404,9 +538,8 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Ngày kia và mấy ngày tới thời tiết thế nào",
         "Thứ bảy và chủ nhật tuần này trời có mưa không",
         "Thứ hai đến thứ sáu tuần tới thời tiết thế nào",
-        "Tuần này ngày nào nắng đẹp nhất, ngày nào mưa to",
+        "Tuần này ngày nào mưa to nhất",
         "Nhiệt độ 7 ngày tới có tăng hay giảm mạnh không",
-        "Cuối tuần này thời tiết có thuận lợi đi chơi không",
         "Ngày nào mát mẻ nhất trong 7 ngày tới",
         "Cả tuần tới có đợt mưa kéo dài nào không",
         "Dự báo tổng quan tuần này từ thứ hai đến chủ nhật",
@@ -416,17 +549,16 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Lịch thời tiết cả tuần tới để sắp xếp công việc",
         "Xu thế nhiệt độ min và max trong 7 ngày tới",
         "Cho tôi xem dự báo dài ngày cả tuần",
+        "3 ngày tới nhiệt độ lên xuống ra sao",
         "cuoi tuan nay thoi tiet the nao",
         "du bao 7 ngay toi",
         "thu bay chu nhat co mua ko",
-        "tuan nay ngay nao dep nhat",
         "3 ngay toi troi ra sao",
         "5 ngay toi thoi tiet the nao",
         "ngay mai troi the nao",
         "ngay kia thoi tiet the nao",
         "ngay mot thoi tiet sao",
         "ca tuan nay troi the nao",
-        "cuoi tuan di choi dc ko",
         "thu 7 nay troi nang hay mua",
         "chu nhat tuan nay the nao",
         "xu huong thoi tiet tuan toi",
@@ -494,7 +626,8 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Ở Buôn Ma Thuột hôm nay có mưa không",
         "Ở Huế và Hội An hôm nay thời tiết thế nào",
         "Thời tiết thành phố Huế bây giờ",
-        "Thời tiết Hải Phòng Quảng Ninh Hạ Long",
+        "Thời tiết Hải Phòng hôm nay thế nào",
+        "Thời tiết Hạ Long Quảng Ninh hôm nay",
         "Ở Sapa Lào Cai bây giờ nhiệt độ bao nhiêu",
         "Thời tiết Sapa hôm nay có lạnh không",
         "Thời tiết Phú Quốc hôm nay nắng hay mưa",
@@ -502,9 +635,10 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Thời tiết Tokyo Nhật Bản hôm nay thế nào",
         "Ở Tokyo bây giờ bao nhiêu độ",
         "Thời tiết Seoul Hàn Quốc hôm nay thế nào",
-        "Thời tiết Bangkok Thái Lan và Singapore hôm nay",
+        "Thời tiết Bangkok Thái Lan hôm nay",
+        "Thời tiết Singapore bây giờ thế nào",
         "Ở London Paris New York hôm nay bao nhiêu độ",
-        "Thời tiết Vũng Tàu hôm nay có mưa không",
+        "Thời tiết Vũng Tàu hôm nay thế nào",
         "Kiểm tra giùm thời tiết ở Vũng Tàu bây giờ",
         "Xem giúp thời tiết thành phố Pleiku Gia Lai",
         "thoi tiet ha noi hom nay",
@@ -516,12 +650,14 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "o phu quoc troi nang hay mua",
         "sapa bay gio bao nhieu do",
         "thoi tiet hue ngay mai",
-        "hai phong quang ninh hom nay",
+        "hai phong hom nay the nao",
+        "quang ninh ha long hom nay",
         "can tho hom nay the nao",
-        "vung tau co mua ko",
+        "thoi tiet vung tau",
         "tokyo hom nay may do",
         "thoi tiet seoul han quoc",
-        "bangkok singapore hom nay",
+        "thoi tiet bangkok thai lan",
+        "thoi tiet singapore hom nay",
         "london paris thoi tiet sao",
         "check thoi tiet ha noi",
         "xem thoi tiet o tp hcm",
@@ -602,6 +738,7 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "vua bi rung nha co phai dong dat ko",
     ],
     "wiki_knowledge": [
+        "La Niña là gì và khác gì El Niño?",
         "La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?",
         "El Niño là gì và gây hạn hán ra sao",
         "Hiện tượng ENSO tác động thế nào đến mùa mưa bão",
@@ -620,10 +757,10 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Khái niệm áp suất khí quyển hPa là gì",
         "Tầng đẳng áp 850 hPa trong khí tượng nghĩa là gì",
         "Định nghĩa lượng mưa vừa mưa to mưa rất to là gì",
-        "Hiện tượng sương mù bức xạ và sương mù bình lưu là gì",
-        "Khái niệm chỉ số nóng bức Heat Index là gì",
+        "Chỉ số nóng bức Heat Index và gió Lào khác nhau thế nào",
         "la nina la gi",
         "el nino la gi",
+        "la nina khac gi el nino",
         "giai thich hien tuong enso",
         "diem suong dew point la gi",
         "pm2.5 la gi",
@@ -641,12 +778,11 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "tra cuu kien thuc khi tuong",
         "giai thich hien tuong thoi tiet",
         "khoa hoc khi tuong thuy van",
-        "giai thich khái niem thoi tiet",
     ],
     "greeting_help": [
         "Xin chào trợ lý ATMOS",
         "Chào bạn, bạn là ai và làm được những gì",
-        "Trợ lý AI tự xây dựng hoạt động như thế nào",
+        "Trợ lý AI tự xây dựng ATMOS-MetLM hoạt động như thế nào",
         "Trợ lý AI này có miễn phí và không cần API key không",
         "Hướng dẫn tôi cách hỏi trợ lý hiệu quả",
         "Bạn có thể tra cứu những loại dữ liệu nào",
@@ -656,7 +792,7 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "Chào buổi sáng trợ lý AI",
         "Hello chào bạn nhé",
         "Bạn trả lời nhanh thật đấy, cảm ơn nhé",
-        "Tôi có cần nhập khóa Gemini mới dùng được trợ lý không",
+        "Tôi có cần nhập khóa Google mới dùng được trợ lý không",
         "Trợ lý có xem được thời tiết tỉnh khác và sông suối không",
         "Cần trợ giúp cách sử dụng trợ lý thời tiết",
         "xin chao",
@@ -677,8 +813,174 @@ INTENT_CORPUS: Dict[str, List[str]] = {
     ],
 }
 
+# Kho tri thức Khí tượng - Thủy văn Việt Nam nhúng (27 mục chuyên sâu, chạy 0-key offline & fallback)
+KB_ENTRIES: List[Dict[str, str]] = [
+    {
+        "id": "la_nina",
+        "title": "La Niña (Pha lạnh ENSO)",
+        "keywords": "la nina pha lanh thai binh duong mua bao nhieu viet nam",
+        "answer": "La Niña là pha lạnh của chu kỳ ENSO khi nhiệt độ mặt nước biển vùng trung tâm và đông Thái Bình Dương xích đạo lạnh hơn trung bình ≥0,5°C trong nhiều tháng. Tại Việt Nam, La Niña thường làm tăng số lượng và cường độ bão/áp thấp nhiệt đới vào Biển Đông, kéo dài mùa mưa bão ở miền Trung–Tây Nguyên–Nam Bộ và làm mùa đông miền Bắc dễ đón các đợt rét đậm sớm.",
+    },
+    {
+        "id": "el_nino",
+        "title": "El Niño (Pha nóng ENSO)",
+        "keywords": "el nino pha nong thai binh duong han han nang nong it bao",
+        "answer": "El Niño là pha nóng của dao động ENSO khi nhiệt độ mặt nước biển vùng Thái Bình Dương xích đạo ấm hơn trung bình ≥0,5°C. Tại Việt Nam, El Niño thường gây thiếu hụt lượng mưa trên diện rộng, gia tăng nắng nóng gay gắt kéo dài, xâm nhập mặn sớm ở ĐBSCL và hạn hán ở Tây Nguyên–Nam Trung Bộ; số lượng bão trên Biển Đông thường ít hơn trung bình nhiều năm nhưng có thể có quỹ đạo bất thường.",
+    },
+    {
+        "id": "enso",
+        "title": "Chu kỳ ENSO (El Niño – Southern Oscillation)",
+        "keywords": "enso el nino la nina trung tinh dao dong nam",
+        "answer": "ENSO là sự kết hợp giữa biến động nhiệt độ mặt nước biển Thái Bình Dương xích đạo (El Niño / La Niña) và dao động khí áp mực nước biển (Southern Oscillation). Chu kỳ gồm 3 pha: El Niño (nóng–khô hơn ở Đông Nam Á), La Niña (ẩm–mưa bão nhiều hơn) và Trung tính (Neutral). Mỗi pha thường kéo dài 9–18 tháng.",
+    },
+    {
+        "id": "tropical_cyclone",
+        "title": "Áp thấp nhiệt đới & Bão nhiệt đới",
+        "keywords": "bao ap thap nhiet doi hinh thanh gio giat bien dong tam bao",
+        "answer": "Áp thấp nhiệt đới và Bão là hệ thống xoáy thuận quy mô lớn hình thành trên vùng biển ấm ≥26,5°C khi lực Coriolis đủ lớn (>5° vĩ độ) và độ đứt gió thẳng đứng yếu. Khi gió duy trì mạnh nhất đạt cấp 6–7 (39–61 km/h) gọi là Áp thấp nhiệt đới; từ cấp 8 (≥62 km/h) trở lên là Bão (từ cấp 12 ≥118 km/h là Bão rất mạnh / Siêu bão ở mức 16+).",
+    },
+    {
+        "id": "northeast_monsoon",
+        "title": "Gió mùa Đông Bắc (Không khí lạnh)",
+        "keywords": "gio mua dong bac khong khi lanh mien bac ret dam ret hai",
+        "answer": "Gió mùa Đông Bắc xuất phát từ áp cao lạnh Siberia tràn xuống phía Nam vào mùa thu–đông (tháng 10 đến tháng 4). Khi tràn qua Bắc Bộ, không khí lạnh gây giảm nhiệt nhanh, mưa nhỏ hoặc mưa rào theo dải hội tụ phía trước mặt lạnh (cold front); khi đi dọc dãy Trường Sơn kết hợp ẩm biển Đông tạo mưa lớn kéo dài ở Trung Bộ.",
+    },
+    {
+        "id": "southwest_monsoon",
+        "title": "Gió mùa Tây Nam",
+        "keywords": "gio mua tay nam mua mua nam bo tay nguyen thang 5 thang 10",
+        "answer": "Gió mùa Tây Nam hoạt động mạnh từ tháng 5 đến tháng 10, mang khối khí ẩm từ vịnh Bengal và Ấn Độ Dương thổi vào Nam Bộ, Tây Nguyên và Nam Biển Đông. Đây là động lực chính tạo mùa mưa ở Tây Nguyên và Nam Bộ (thường mưa dông vào chiều và tối).",
+    },
+    {
+        "id": "fohn_wind",
+        "title": "Hiệu ứng Föhn (Gió Lào khô nóng)",
+        "keywords": "hieu ung fohn gio lao kho nong mien trung truong son",
+        "answer": "Gió Lào là biểu hiện điển hình của hiệu ứng Föhn: luồng gió Tây Nam ẩm từ vịnh Bengal khi vượt dãy Trường Sơn bị đẩy lên cao, ngưng tụ và trút mưa bên sườn tây (Lào); khi tràn sang sườn đông (Bắc & Trung Trung Bộ Việt Nam), không khí đã mất ẩm nên nén ấm rất nhanh (~1°C/100 m), tạo gió khô nóng >37–42°C và độ ẩm hạ dưới 35–45%.",
+    },
+    {
+        "id": "itcz",
+        "title": "Dải hội tụ nhiệt đới (ITCZ)",
+        "keywords": "dai hoi tu nhiet doi itcz ranh ap thap xich dao mua dong",
+        "answer": "Dải hội tụ nhiệt đới (ITCZ) là vùng áp thấp nơi tín phong Bắc và Nam bán cầu gặp nhau, tạo đối lưu ẩm mạnh, mây dông phát triển dày đặc và là 'cái nôi' hình thành các xoáy thuận nhiệt đới/áp thấp nhiệt đới khi dịch chuyển qua Biển Đông vào mùa hạ–thu.",
+    },
+    {
+        "id": "nom_am",
+        "title": "Hiện tượng Nồm ẩm miền Bắc",
+        "keywords": "nom am mien bac do am cao dong nuoc san nha diem suong",
+        "answer": "Nồm ẩm xảy ra ở Bắc Bộ cuối đông–đầu xuân khi nền nhà/tường vẫn lạnh sau đợt không khí lạnh, nhưng gió đông nam từ vịnh Bắc Bộ đột ngột đưa khối khí ấm và ẩm (độ ẩm >85–95%) tràn vào. Khi nhiệt độ điểm sương của không khí vượt quá nhiệt độ bề mặt sàn/tường, hơi nước ngưng tụ thành giọt gây ẩm ướt trơn trượt.",
+    },
+    {
+        "id": "dew_point",
+        "title": "Điểm sương (Dew Point - Td)",
+        "keywords": "diem suong dew point td do am oi buc ngung tu suong mu",
+        "answer": "Điểm sương là nhiệt độ mà tại đó không khí (ở áp suất không đổi) trở nên bão hòa hơi nước 100% và bắt đầu ngưng tụ thành sương hoặc mây. Điểm sương phản ánh trực tiếp lượng ẩm thực tế và mức độ oi bức: Td <16°C dễ chịu, 18–21°C hơi ẩm, ≥24°C rất oi bức. Khi chênh lệch (Nhiệt độ - Điểm sương) ≤ 2°C, rất dễ xuất hiện sương mù hoặc đọng sương.",
+    },
+    {
+        "id": "heat_index",
+        "title": "Chỉ số nóng bức (Heat Index / Cảm giác thực)",
+        "keywords": "heat index cam giac thuc apparent temperature nong buc soc nhiet",
+        "answer": "Chỉ số nóng bức (Heat Index / Apparent Temperature) kết hợp nhiệt độ không khí, độ ẩm tương đối và bức xạ/gió để phản ánh mức nhiệt cơ thể cảm nhận thực tế. Độ ẩm càng cao thì mồ hôi càng khó bay hơi, khiến cảm giác nóng cao hơn nhiều so với nhiệt kế (ví dụ 35°C kèm ẩm 70% tạo cảm giác như 44–46°C, dễ say nắng/sốc nhiệt).",
+    },
+    {
+        "id": "uv_index",
+        "title": "Chỉ số tia cực tím (UV Index)",
+        "keywords": "tia uv cuc tim index muc nguy hiem chong nang da",
+        "answer": "Thang đo UV chuẩn WHO: 0–2 Thấp (an toàn); 3–5 Trung bình; 6–7 Cao (nên đội mũ, kính râm, bôi kem SPF 30+); 8–10 Rất cao (hạn chế ra nắng gắt 10h–15h); ≥11 Cực kỳ nguy hiểm (có thể gây bỏng da chỉ sau <15 phút phơi nắng trực tiếp).",
+    },
+    {
+        "id": "pm25_aqi",
+        "title": "Bụi mịn PM2.5, PM10 & Chỉ số US AQI",
+        "keywords": "pm2.5 pm10 bui min us aqi o nhiem khong khi ho hap",
+        "answer": "PM2.5 là hạt bụi siêu mịn đường kính ≤2,5 micromet (nhỏ hơn ~30 lần sợi tóc), có thể đi sâu vào phế nang và mạch máu. Thang US AQI quy đổi nồng độ PM2.5/PM10/O3/NO2 về điểm 0–500: 0–50 Tốt; 51–100 Trung bình; 101–150 Kém (nhạy cảm nên đeo khẩu trang); 151–200 Xấu; >200 Rất xấu – Nguy hại.",
+    },
+    {
+        "id": "temp_inversion",
+        "title": "Nghịch nhiệt (Temperature Inversion)",
+        "keywords": "nghich nhiet o nhiem bui min khong khi suong mu khoi mu",
+        "answer": "Bình thường nhiệt độ giảm theo độ cao giúp không khí ô nhiễm bốc lên và khuếch tán. Khi có lớp nghịch nhiệt (tầng không khí ấm nằm đè lên lớp khí lạnh sát mặt đất, hay gặp sáng sớm mùa đông lặng gió), đối lưu bị khóa chặt như một 'nắp vung', khiến bụi mịn PM2.5 và khói xe tích tụ dày đặc sát mặt đất.",
+    },
+    {
+        "id": "hail_thunderstorm",
+        "title": "Dông lốc, Sét & Mưa đá (Chỉ số CAPE)",
+        "keywords": "mua da dong loc sam set cape doi luu manh",
+        "answer": "Mưa đá và dông lốc mạnh hình thành khi khí quyển bất ổn định cao (chỉ số đối lưu CAPE >1500–2500 J/kg) kèm đứt gió mạnh. Dòng khí thăng cực mạnh đưa giọt nước vượt qua tầng đóng băng 0°C nhiều vòng để kết lớp băng nặng rơi xuống thành mưa đá, đồng thời tạo dòng giáng (downburst) gây gió giật lốc xoáy dữ dội.",
+    },
+    {
+        "id": "fog_types",
+        "title": "Sương mù bức xạ & Sương mù bình lưu",
+        "keywords": "suong mu buc xa binh luu tam nhin thap sang som",
+        "answer": "Sương mù bức xạ thường hình thành lúc rạng đông sau đêm quang mây, lặng gió khi mặt đất nguội nhanh làm không khí sát đất hạ xuống bằng điểm sương (hay gặp ở thung lũng, cao nguyên). Sương mù bình lưu xuất hiện khi khối khí ấm ẩm thổi ngang qua bề mặt đất hoặc biển lạnh hơn, có thể tồn tại cả ngày.",
+    },
+    {
+        "id": "frost_freeze",
+        "title": "Sương muối & Băng giá vùng núi cao",
+        "keywords": "suong muoi bang gia vung nui ret hai nong nghiep",
+        "answer": "Sương muối là lớp tinh thể băng trắng đọng trực tiếp trên lá cây, mặt đất khi nhiệt độ bề mặt xuống ≤0°C trong đêm quang mây, lặng gió; nó làm cháy sém mô thực vật và chết cây trồng. Băng giá (mưa đóng băng/rắn bám trên cành cây) xảy ra khi cả khối khí ướt giảm xuống âm độ.",
+    },
+    {
+        "id": "flood_alarm_levels",
+        "title": "Mực nước Báo động Lũ cấp I, II, III",
+        "keywords": "muc bao dong lu 1 2 3 i ii iii thuy van ngap lut",
+        "answer": "Theo quy chuẩn thủy văn Việt Nam: Báo động I là mực nước sông bắt đầu dâng cao ảnh hưởng vùng bãi trũng ven sông; Báo động II là lũ vừa, ngập vùng ven sông và đe dọa sản xuất/giao thông vùng trũng; Báo động III là lũ lớn, rất nguy hiểm, có nguy cơ ngập sâu diện rộng và uy hiếp công trình đê điều.",
+    },
+    {
+        "id": "glofas_system",
+        "title": "Hệ thống dự báo lũ GloFAS (Copernicus)",
+        "keywords": "glofas luu luong song m3 s copernicus ecmwf thuy van",
+        "answer": "GloFAS (Global Flood Awareness System) do Ủy ban Châu Âu & ECMWF vận hành, kết hợp mô hình thời tiết tổ hợp với mô hình thủy văn LISFLOOD ở độ phân giải lưới 0,05° (~5 km) để mô phỏng lưu lượng dòng chảy sông (m³/s) tới 14–30 ngày tới. Lưu ý: ATMOS dùng dữ liệu nền 36 tháng tại chính điểm lưới sông để quy đổi phân vị rủi ro tương đối, tham khảo kết hợp bản tin thủy văn quốc gia.",
+    },
+    {
+        "id": "isobaric_850_500",
+        "title": "Tầng đẳng áp 850 hPa & 500 hPa",
+        "keywords": "850 hpa 500 hpa tang dang ap hoan luu gio doi luu",
+        "answer": "Tầng 850 hPa (~1.500 m) phản ánh trường gió hoàn lưu thấp, luồng ẩm từ biển thổi vào, ranh giới khối không khí nóng/lạnh ít bị địa hình chắn. Tầng 500 hPa (~5.500 m) phản ánh trục rãnh áp cao/áp thấp dẫn đường cho bão và vùng phân kỳ trên cao giúp nuôi dưỡng dông bão.",
+    },
+    {
+        "id": "beaufort_scale",
+        "title": "Thang sức gió Beaufort (Cấp gió 1–12+)",
+        "keywords": "cap gio beaufort km h toc do gio giat manh",
+        "answer": "Quy đổi nhanh tốc độ gió duy trì 10m theo thang Beaufort: Cấp 3 (12–19 km/h) gió nhẹ; Cấp 4 (20–28 km/h) làm bụi bay, khó phun thuốc BVTV; Cấp 5 (29–38 km/h) cây nhỏ rung chuyển; Cấp 6 (39–49 km/h) biển động, nguy hiểm thuyền nhỏ; Cấp 7 (50–61 km/h) gió mạnh áp thấp; Cấp 8+ (≥62 km/h) bão, dễ gãy cành/tốc mái.",
+    },
+    {
+        "id": "rain_classification",
+        "title": "Phân cấp lượng mưa theo quy chuẩn (mm/24h)",
+        "keywords": "dinh nghia mua nho mua vua mua to mua rat to mm 24h",
+        "answer": "Theo quy chuẩn KTTV Việt Nam tính trong 24 giờ: Mưa nhỏ (<16 mm); Mưa vừa (16–50 mm); Mưa to (51–100 mm); Mưa rất to (>100 mm/24h). Với cường suất theo giờ, mưa ≥10 mm/giờ dễ gây ngập cục bộ đô thị và trôi đất/lũ quét ở khu vực đồi dốc.",
+    },
+    {
+        "id": "nwp_models",
+        "title": "Khác biệt giữa ECMWF, ICON, GFS & ECMWF AIFS",
+        "keywords": "ecmwf gfs icon aifs gem jma mo hinh vat ly ai",
+        "answer": "ECMWF IFS (Châu Âu) và ICON (Đức) mạnh về cấu trúc mưa–hoàn lưu độ phân giải cao; GFS (NOAA Mỹ) cập nhật 4 lần/ngày, phủ rộng; ECMWF AIFS là mô hình AI toàn cầu thế hệ mới chạy cực nhanh. Kết hợp cả 7 mô hình vật lý + AI sẽ giảm rủi ro sai số cục bộ so với chỉ xem 1 nguồn đơn lẻ.",
+    },
+    {
+        "id": "emos_calibration",
+        "title": "Hiệu chỉnh EMOS & Dải phân vị 10–90%",
+        "keywords": "emos hieu chinh dai 10 90 xac suat phan vi sai so",
+        "answer": "EMOS (Ensemble Model Output Statistics) học trọng số tối ưu và phương sai lịch sử của từng mô hình tại mỗi khu vực (có kiểm chứng rolling out-of-sample), trả về giá trị trung vị đã khử sai lệch hệ thống cùng dải tin cậy 10–90% và xác suất vượt ngưỡng mưa/gió.",
+    },
+    {
+        "id": "atmos_hybrid_30pts",
+        "title": "Mạng lưới AI Hybrid Toàn quốc 30 điểm ATMOS",
+        "keywords": "ai hybrid spatial 30 diem wmo dak lak hoang sa truong sa vrain",
+        "answer": "ATMOS huấn luyện mô hình hiệu chỉnh trên mạng lưới 30 nút dữ liệu 12 tháng khắp Việt Nam (17 trạm WMO thực đo Meteostat + 6 tiểu vùng Đắk Lắk mới + 7 điểm neo gồm Sa Pa, Hà Giang, Đà Lạt, Cần Thơ, Côn Đảo, Hoàng Sa, Trường Sa). Mô hình Spatial AI 31 đặc trưng tổng quát hóa tới bất kỳ tọa độ nào trên toàn quốc.",
+    },
+    {
+        "id": "marine_swell_period",
+        "title": "Sóng gió, Sóng lừng (Swell) & Chu kỳ sóng",
+        "keywords": "song lung swell chu ky song bien wave height period",
+        "answer": "Chiều cao sóng tổng hợp gồm sóng gió tại chỗ (wind wave) và sóng lừng (swell — sóng truyền từ vùng bão/gió xa tới). Chu kỳ sóng (giây) dài (>10–12s) kèm sóng lừng cao tuy mặt biển trông êm giữa ngọn sóng nhưng tạo dòng chảy xa bờ (rip current) và sóng vỗ bờ rất mạnh, nguy hiểm cho tàu nhỏ và người tắm biển.",
+    },
+    {
+        "id": "atmospheric_pressure",
+        "title": "Áp suất khí quyển (hPa / mb)",
+        "keywords": "ap suat khi quyen hpa mb ap thap ap cao doi thoi tiet",
+        "answer": "Áp suất mực nước biển trung bình xấp xỉ 1013,25 hPa. Áp suất giảm nhanh (ví dụ xuống dưới 1005 hPa) báo hiệu rãnh áp thấp, dông bão hoặc xoáy thuận đang tới gần; áp suất cao (>1016–1025 hPa) thường đi kèm khối không khí ổn định, quang mây hoặc đợt không khí lạnh tăng cường.",
+    },
+]
 
-def build_features_and_vocab(texts: List[str], min_df: int = 2, max_features: int = 1200):
+
+def build_features_and_vocab(texts: List[str], min_df: int = 2, max_features: int = 1600):
     """Xây từ điển và ma trận TF-IDF chuẩn hóa L2 giống 100% logic JS."""
     docs_counts = [extract_ngrams(normalize_vi_text(t)) for t in texts]
     df_counter: Counter = Counter()
@@ -750,7 +1052,43 @@ def decision_to_sigmoid(decision_mat: np.ndarray) -> np.ndarray:
     return 1.0 / (1.0 + np.exp(-clipped))
 
 
-def run_cv(intents: List[str], texts: List[str], labels: np.ndarray, c_reg: float = 20.0) -> Tuple[float, float]:
+def train_two_stage_sparse_l2(
+    x_tr: csr_matrix, y_tr: np.ndarray, num_classes: int, c_reg: float = 10.0, max_cols_per_cls: int = 190
+) -> List[Tuple[np.ndarray, float, np.ndarray]]:
+    """
+    Huấn luyện L2 hai giai đoạn:
+    1) Fit L2 OvR LogisticRegression trên toàn bộ từ điển -> chọn tối đa max_cols_per_cls cột mạnh nhất mỗi lớp.
+    2) Refit L2 LogisticRegression ngay trên tập cột đã chọn để xác suất Sigmoid khớp tuyệt đối 1:1 với JS (< 1e-3).
+    """
+    base_clf = OneVsRestClassifier(
+        LogisticRegression(C=c_reg, l1_ratio=0.0, max_iter=1500, solver="lbfgs", random_state=42)
+    )
+    base_clf.fit(x_tr, y_tr)
+
+    models: List[Tuple[np.ndarray, float, np.ndarray]] = []
+    for c_idx in range(num_classes):
+        est1 = base_clf.estimators_[c_idx]
+        coef1 = np.abs(est1.coef_[0])
+        top_cols = np.argsort(-coef1)
+        keep_cols = np.sort(top_cols[:min(max_cols_per_cls, len(top_cols))])
+        y_bin = (y_tr == c_idx).astype(np.int32)
+        est2 = LogisticRegression(C=c_reg, l1_ratio=0.0, max_iter=1500, solver="lbfgs", random_state=42)
+        est2.fit(x_tr[:, keep_cols], y_bin)
+        models.append((keep_cols, float(est2.intercept_[0]), est2.coef_[0]))
+    return models
+
+
+def predict_two_stage(models: List[Tuple[np.ndarray, float, np.ndarray]], x_mat: csr_matrix) -> np.ndarray:
+    """Tính ma trận xác suất Sigmoid từ mô hình 2 giai đoạn."""
+    n_docs = x_mat.shape[0]
+    probs = np.zeros((n_docs, len(models)), dtype=np.float64)
+    for c_idx, (cols, intercept, coef) in enumerate(models):
+        z = x_mat[:, cols].dot(coef) + intercept
+        probs[:, c_idx] = decision_to_sigmoid(z)
+    return probs
+
+
+def run_cv(intents: List[str], texts: List[str], labels: np.ndarray, c_reg: float = 10.0) -> Tuple[float, float]:
     """Đánh giá 5-fold Stratified CV (fit vocab sạch bên trong từng fold, không rò rỉ dữ liệu)."""
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     top1_hits = 0
@@ -763,14 +1101,11 @@ def run_cv(intents: List[str], texts: List[str], labels: np.ndarray, c_reg: floa
         y_tr = labels[train_idx]
         y_va = labels[val_idx]
 
-        _, term_to_idx, idf, x_tr = build_features_and_vocab(tr_texts, min_df=2, max_features=1200)
+        _, term_to_idx, idf, x_tr = build_features_and_vocab(tr_texts, min_df=2, max_features=1450)
         x_va = transform_with_vocab(va_texts, term_to_idx, idf)
 
-        clf = OneVsRestClassifier(
-            LogisticRegression(C=c_reg, l1_ratio=1.0, max_iter=1500, solver="liblinear", random_state=42)
-        )
-        clf.fit(x_tr, y_tr)
-        probs = decision_to_sigmoid(clf.decision_function(x_va))
+        models = train_two_stage_sparse_l2(x_tr, y_tr, len(intents), c_reg=c_reg, max_cols_per_cls=235)
+        probs = predict_two_stage(models, x_va)
 
         for i in range(len(va_texts)):
             order = np.argsort(-probs[i])
@@ -780,6 +1115,82 @@ def run_cv(intents: List[str], texts: List[str], labels: np.ndarray, c_reg: floa
                 top2_hits += 1
 
     return 100.0 * top1_hits / total, 100.0 * top2_hits / total
+
+
+def extract_kb_word_ngrams(norm_text: str) -> Counter:
+    """Trích xuất Word 1-2 gram cho Kho tri thức Khí tượng (nhanh, chính xác thuật ngữ)."""
+    counts: Counter = Counter()
+    if not norm_text:
+        return counts
+    tokens = norm_text.split(" ")
+    for i, tok in enumerate(tokens):
+        if not tok:
+            continue
+        counts[f"w:{tok}"] += 1
+        if i + 1 < len(tokens) and tokens[i + 1]:
+            counts[f"w:{tok}_{tokens[i + 1]}"] += 1
+    return counts
+
+
+def build_kb_index(entries: List[Dict[str, str]]) -> Tuple[List[str], List[float], List[dict]]:
+    """Tạo chỉ mục Word 1-2g TF-IDF gọn nhẹ cho Kho tri thức Khí tượng (khớp 100% tiêu đề/từ khóa)."""
+    docs_counts = [
+        extract_kb_word_ngrams(normalize_vi_text(f"{e['title']} {e['keywords']} {e['keywords']} {e['answer']}"))
+        for e in entries
+    ]
+    key_counts = [
+        extract_kb_word_ngrams(normalize_vi_text(f"{e['title']} {e['keywords']}"))
+        for e in entries
+    ]
+    priority_terms = set()
+    df_counter: Counter = Counter()
+    for c, kc in zip(docs_counts, key_counts):
+        for k in c.keys():
+            df_counter[k] += 1
+        for k in kc.keys():
+            priority_terms.add(k)
+
+    # Giữ toàn bộ từ khóa/tiêu đề + các từ xuất hiện >= 2 tài liệu (giới hạn 1100 từ)
+    kept = [
+        (term, df)
+        for term, df in df_counter.items()
+        if (term in priority_terms or df >= 2)
+    ]
+    kept.sort(key=lambda item: (0 if item[0] in priority_terms else 1, item[1], item[0]))
+    kept = kept[:1100]
+    kept.sort(key=lambda item: item[0])
+
+    vocab = [term for term, _ in kept]
+    term_to_idx = {term: idx for idx, term in enumerate(vocab)}
+    n_docs = len(entries)
+    idf = [round(math.log((n_docs + 1.0) / (df + 1.0)) + 1.0, 4) for _, df in kept]
+
+    kb_items = []
+    for r, e in enumerate(entries):
+        c = docs_counts[r]
+        kc = key_counts[r]
+        row_idx, row_w = [], []
+        for term, tf in c.items():
+            idx = term_to_idx.get(term)
+            if idx is not None:
+                boost = 1.6 if term in kc else 1.0
+                w = (1.0 + math.log(float(tf))) * idf[idx] * boost
+                row_idx.append(idx)
+                row_w.append(w)
+        norm = math.sqrt(sum(w * w for w in row_w)) if row_w else 1.0
+        flat_v: List[float | int] = []
+        for idx, w in zip(row_idx, row_w):
+            nw = w / norm
+            if nw >= 0.02:
+                flat_v.append(int(idx))
+                flat_v.append(round(float(nw), 3))
+        kb_items.append({
+            "id": e["id"],
+            "title": e["title"],
+            "answer": e["answer"],
+            "vec": flat_v,
+        })
+    return vocab, idf, kb_items
 
 
 def simulate_js_predict(model_json: dict, raw_text: str) -> np.ndarray:
@@ -816,6 +1227,35 @@ def simulate_js_predict(model_json: dict, raw_text: str) -> np.ndarray:
     return np.array(probs, dtype=np.float64)
 
 
+def simulate_js_kb_search(model_json: dict, raw_text: str) -> List[Tuple[str, float]]:
+    """Mô phỏng truy vấn Cosine TF-IDF Kho tri thức khí tượng trong trình duyệt JS."""
+    counts = extract_kb_word_ngrams(normalize_vi_text(raw_text))
+    vocab = model_json["kbVocab"]
+    idf = model_json["kbIdf"]
+    term_to_idx = {term: idx for idx, term in enumerate(vocab)}
+    vec = {}
+    sq_sum = 0.0
+    for term, tf in counts.items():
+        idx = term_to_idx.get(term)
+        if idx is not None:
+            w = (1.0 + math.log(float(tf))) * float(idf[idx])
+            vec[idx] = w
+            sq_sum += w * w
+    inv_norm = (1.0 / math.sqrt(sq_sum)) if sq_sum > 0.0 else 0.0
+    scored = []
+    for item in model_json["kb"]:
+        dot = 0.0
+        fv = item["vec"]
+        if inv_norm > 0.0:
+            for k in range(0, len(fv), 2):
+                val = vec.get(int(fv[k]))
+                if val is not None:
+                    dot += (val * inv_norm) * float(fv[k + 1])
+        scored.append((item["id"], dot))
+    scored.sort(key=lambda x: -x[1])
+    return scored
+
+
 def main() -> None:
     intents = list(INTENT_CORPUS.keys())
     texts: List[str] = []
@@ -831,45 +1271,40 @@ def main() -> None:
                 labels_list.append(c_idx)
 
     labels = np.array(labels_list, dtype=np.int32)
-    c_reg = 20.0
+    c_reg = 12.0
 
     cv_acc_pct, cv_top2_pct = run_cv(intents, texts, labels, c_reg=c_reg)
     print(f"[CV 5-fold Stratified] samples={len(texts)}, intents={len(intents)}")
     print(f"  -> Top-1 CV Accuracy: {cv_acc_pct:.2f}%")
     print(f"  -> Top-2 CV Accuracy: {cv_top2_pct:.2f}%")
 
-    # Huấn luyện mô hình cuối trên toàn bộ tập dữ liệu sạch (L1 sparse -> gọn < 50 KB, khớp JS < 1e-3)
-    vocab, term_to_idx, idf, x_all = build_features_and_vocab(texts, min_df=2, max_features=1200)
-    clf = OneVsRestClassifier(
-        LogisticRegression(C=c_reg, l1_ratio=1.0, max_iter=1500, solver="liblinear", random_state=42)
-    )
-    clf.fit(x_all, labels)
+    vocab, term_to_idx, idf, x_all = build_features_and_vocab(texts, min_df=2, max_features=1450)
+    models = train_two_stage_sparse_l2(x_all, labels, len(intents), c_reg=c_reg, max_cols_per_cls=235)
 
-    # Lưu trọng số khác 0 dạng phẳng [idx, w, idx, w, ...] với 4 chữ số thập phân (< 50 KB)
-    prune_eps = 0.001
     classes_payload = []
     total_nonzero = 0
     for c_idx, intent in enumerate(intents):
-        est = clf.estimators_[c_idx]
-        coef = est.coef_[0]
-        intercept = round(float(est.intercept_[0]), 4)
+        keep_cols, intercept_val, coef_vals = models[c_idx]
+        intercept = round(float(intercept_val), 4)
         flat_w: List[float | int] = []
-        for f_idx, w_val in enumerate(coef):
-            if abs(w_val) >= prune_eps:
-                flat_w.append(int(f_idx))
-                flat_w.append(round(float(w_val), 4))
-                total_nonzero += 1
+        for col_idx, w_val in zip(keep_cols, coef_vals):
+            flat_w.append(int(col_idx))
+            flat_w.append(round(float(w_val), 3))
+            total_nonzero += 1
         classes_payload.append({
             "intent": intent,
             "b": intercept,
             "w": flat_w,
         })
 
+    kb_vocab, kb_idf, kb_items = build_kb_index(KB_ENTRIES)
+
     model_payload = {
-        "name": "ATMOS-MetLM v1",
-        "architecture": "TF-IDF (Word 1-2g + CharWB 3-4g) + OvR L1 Logistic Regression",
+        "name": "ATMOS-MetLM v2",
+        "architecture": "TF-IDF (Word 1-2g + CharWB 3-4g) + Two-Stage Sparse L2 OvR Logistic Regression + Built-in Meteo KB",
         "trainedSamples": len(texts),
         "numIntents": len(intents),
+        "kbCount": len(kb_items),
         "vocabSize": len(vocab),
         "nonZeroWeights": total_nonzero,
         "cvAccPct": round(cv_acc_pct, 2),
@@ -878,20 +1313,22 @@ def main() -> None:
         "vocab": vocab,
         "idf": [round(float(x), 4) for x in idf],
         "classes": classes_payload,
+        "kbVocab": kb_vocab,
+        "kbIdf": kb_idf,
+        "kb": kb_items,
     }
 
-    # Kiểm tra độ khớp xác suất giữa sklearn (float64 đầy đủ) và JS lượng tử hóa + cắt tỉa
     probe_queries = [
         "Chiều nay có mưa không và mặc gì?",
-        "Phun thuốc hoặc phơi đồ giờ nào đẹp?",
+        "Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?",
+        "Trong 7 ngày tới ngày nào đẹp nhất để đi chơi hoặc tổ chức ngoài trời?",
+        "So sánh thời tiết Đà Lạt và Hà Nội hôm nay",
+        "Mấy giờ mặt trời mọc lặn hôm nay và có sương mù không?",
         "Các con sông quanh đây và nguy cơ lũ thế nào?",
-        "thoi tiet ha noi 3 ngay toi",
+        "La Niña là gì và khác gì El Niño?",
         "song bien nha trang cao bao nhieu",
-        "la nina la gi va anh huong vn",
-        "aqi bui min pm2.5 va tia uv",
-        "co dong dat nao gan day ko",
     ]
-    sk_probs = decision_to_sigmoid(clf.decision_function(transform_with_vocab(probe_queries, term_to_idx, idf)))
+    sk_probs = predict_two_stage(models, transform_with_vocab(probe_queries, term_to_idx, idf))
     max_diff = 0.0
     for i, q in enumerate(probe_queries):
         js_p = simulate_js_predict(model_payload, q)
@@ -903,18 +1340,21 @@ def main() -> None:
             f"{intents[top2[1]]} ({js_p[top2[1]]:.3f}) | max_diff={diff:.6f}"
         )
 
+    kb_hits = simulate_js_kb_search(model_payload, "La Niña khác gì El Niño?")[:3]
+    print(f"  [KB Probe] 'La Niña khác gì El Niño?' -> {kb_hits}")
+
     model_payload["pyJsMaxProbDiff"] = round(max_diff, 6)
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     raw_json = json.dumps(model_payload, ensure_ascii=False, separators=(",", ":"))
     OUT_PATH.write_text(raw_json, encoding="utf-8")
     size_kb = len(raw_json.encode("utf-8")) / 1024.0
-    print(f"[Saved] {OUT_PATH} -> {size_kb:.2f} KB | vocab={len(vocab)} | nz={total_nonzero} | max_prob_diff={max_diff:.6f}")
+    print(f"[Saved] {OUT_PATH} -> {size_kb:.2f} KB | intents={len(intents)} | kb={len(kb_items)} | nz={total_nonzero} | max_prob_diff={max_diff:.6f}")
 
-    assert cv_acc_pct >= 88.0, f"CV Top-1 quá thấp: {cv_acc_pct:.2f}% < 88%"
-    assert cv_top2_pct >= 95.0, f"CV Top-2 quá thấp: {cv_top2_pct:.2f}% < 95%"
+    assert cv_acc_pct >= 89.0, f"CV Top-1 quá thấp: {cv_acc_pct:.2f}% < 89%"
+    assert cv_top2_pct >= 96.0, f"CV Top-2 quá thấp: {cv_top2_pct:.2f}% < 96%"
     assert max_diff < 1e-3, f"Sai lệch Python-vs-JS vượt ngưỡng: {max_diff}"
-    assert size_kb < 100.0, f"Dung lượng vượt ngưỡng 100 KB: {size_kb:.2f} KB"
+    assert size_kb < 120.0, f"Dung lượng vượt ngưỡng 120 KB: {size_kb:.2f} KB"
 
 
 if __name__ == "__main__":

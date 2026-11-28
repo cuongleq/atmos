@@ -117,7 +117,7 @@ var AtmosApp = (() => {
   var NATIONAL_BENCH = parseEmbeddedJson("national-benchmark-data", { stub: true, nationalChronological: [], leaveLocationOut: [], anchorResults: [] });
   var AI_MODELS = parseEmbeddedJson("ai-models-data", { stub: true, featureNames: [], stations: {}, pooled: {} });
   var VN_RIVERS = parseEmbeddedJson("vn-rivers-data", { rivers: [] });
-  var ATMOS_NLP = parseEmbeddedJson("atmos-nlp-data", { stub: true, trainedSamples: 0, cvAccPct: 0, shorthandRules: [], vocab: [], idf: [], classes: [] });
+  var ATMOS_NLP = parseEmbeddedJson("atmos-nlp-data", { stub: true, trainedSamples: 0, numIntents: 18, kbCount: 0, cvAccPct: 0, shorthandRules: [], vocab: [], idf: [], classes: [], kbVocab: [], kbIdf: [], kb: [] });
   var latestAqi = null;
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
@@ -5615,20 +5615,27 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     };
     window.syncDisasterToPlace = syncDisasterToPlace;
   }
-  var AI_KEY_STORAGE = "atmos-gemini-api-key";
-  var AI_MODEL_STORAGE = "atmos-gemini-model";
   var AI_WEB_STORAGE = "atmos-ai-web-search";
-  var AI_ENGINE_STORAGE = "atmos-ai-engine";
+  var AI_PROFILE_STORAGE = "atmos-ai-profile";
+  var AI_STYLE_STORAGE = "atmos-ai-style";
   var aiAssistantInitialized = false;
   var aiGreetedPlaceKey = null;
-  var aiConvState = { lastPlaceName: null, lastPlaceObj: null, lastIntent: null, lastTimeSlot: null };
-  function getAiEnginePreference() {
+  var aiConvState = { lastPlaceName: null, lastPlaceObj: null, lastIntent: null, lastTimeSlot: null, lastTopic: null, history: [] };
+  function getAiProfile() {
     try {
-      const v = localStorage.getItem(AI_ENGINE_STORAGE);
-      if (v === "gemini" || v === "atmos") return v;
+      const v = localStorage.getItem(AI_PROFILE_STORAGE);
+      if (v === "agri" || v === "travel" || v === "marine" || v === "general") return v;
     } catch (_e) {
     }
-    return "atmos";
+    return "general";
+  }
+  function getAiStyle() {
+    try {
+      const v = localStorage.getItem(AI_STYLE_STORAGE);
+      if (v === "concise" || v === "detailed") return v;
+    } catch (_e) {
+    }
+    return "detailed";
   }
   function isAiWebSearchEnabled() {
     try {
@@ -5738,7 +5745,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     }
     return found.slice(0, 2);
   }
-  async function fetchExternalPlaceWeather(placeQuery) {
+  async function fetchExternalPlaceWeather(placeQuery, slot = null, subIntent = null) {
     const geo = await api("https://geocoding-api.open-meteo.com/v1/search", {
       name: placeQuery,
       count: 3,
@@ -5753,9 +5760,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         latitude: hit.latitude,
         longitude: hit.longitude,
         timezone: "auto",
-        forecast_days: 5,
+        forecast_days: 7,
         current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code"
+        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code,uv_index_max,wind_gusts_10m_max"
       }),
       api("https://air-quality-api.open-meteo.com/v1/air-quality", {
         latitude: hit.latitude,
@@ -5770,17 +5777,47 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const cur = fc.current;
     const dd = fc.daily || {};
     const aqiVal = aqiRes.status === "fulfilled" ? aqiRes.value?.current : null;
-    const dayLines = (dd.time || []).slice(0, 3).map((d, i) => {
-      const tag = i === 0 ? "H\xF4m nay" : i === 1 ? "Ng\xE0y mai" : d.slice(5, 10);
-      return `\u2022 ${tag}: **${fmt(dd.temperature_2m_min?.[i], 0)}\u2013${fmt(dd.temperature_2m_max?.[i], 0)}\xB0C** \xB7 m\u01B0a ${fmt(dd.precipitation_sum?.[i], 1)} mm (${dd.precipitation_probability_max?.[i] ?? "\u2014"}%) \xB7 ${condition(dd.weather_code?.[i])}`;
+    const daily7 = (dd.time || []).slice(0, 7).map((day, idx) => ({
+      date: day,
+      tMin: dd.temperature_2m_min?.[idx] ?? null,
+      tMax: dd.temperature_2m_max?.[idx] ?? null,
+      rainMm: dd.precipitation_sum?.[idx] ?? null,
+      rainProbPct: dd.precipitation_probability_max?.[idx] ?? null,
+      uvMax: dd.uv_index_max?.[idx] ?? null,
+      gustMaxKmh: dd.wind_gusts_10m_max?.[idx] ?? null,
+      cond: condition(dd.weather_code?.[idx])
+    }));
+    const targetDays = slot ? filterDailyBySlot(daily7, slot).slice(0, 5) : daily7.slice(0, 3);
+    const todayStr = daily7[0]?.date;
+    const tmrStr = daily7[1]?.date;
+    const dayLines = targetDays.map((d) => {
+      const tag = d.date === todayStr ? "H\xF4m nay" : d.date === tmrStr ? "Ng\xE0y mai" : d.date.slice(5, 10);
+      return `\u2022 ${tag}: **${fmt(d.tMin, 0)}\u2013${fmt(d.tMax, 0)}\xB0C** \xB7 m\u01B0a **${fmt(d.rainMm, 1)} mm** (${d.rainProbPct ?? "\u2014"}%) \xB7 ${d.cond}`;
     }).join("\n");
+    const d0 = daily7[0];
+    let extraTip = "";
+    if (subIntent === "outfit_advice" && d0) {
+      const wet = (d0.rainProbPct ?? 0) >= 45 || (d0.rainMm ?? 0) >= 2;
+      const cold = (d0.tMin ?? 22) < 18;
+      const hot = (d0.tMax ?? 28) >= 34;
+      extraTip = `
+\u{1F455} **G\u1EE3i \xFD nhanh t\u1EA1i ${hit.name}:** ${cold ? "Mang \xE1o \u1EA5m/\xE1o kho\xE1c" : hot ? "\u0110\u1ED3 tho\xE1ng m\xE1t + ch\u1ED1ng n\u1EAFng" : "Trang ph\u1EE5c th\u01B0\u1EDDng ng\xE0y d\u1EC5 ch\u1ECBu"}${wet ? ", n\xEAn mang theo \xF4/\xE1o m\u01B0a." : "."}`;
+    } else if (subIntent === "travel_plan" && daily7.length) {
+      const sortedBest = [...daily7].sort((a, b) => (a.rainMm ?? 0) + (a.rainProbPct ?? 0) * 0.1 - ((b.rainMm ?? 0) + (b.rainProbPct ?? 0) * 0.1));
+      const best = sortedBest[0];
+      if (best) extraTip = `
+\u{1F9F3} **Ng\xE0y \u0111\u1EB9p nh\u1EA5t t\u1EA1i ${hit.name}:** **${best.date.slice(5, 10)}** (${fmt(best.tMin, 0)}\u2013${fmt(best.tMax, 0)}\xB0C, m\u01B0a ~${fmt(best.rainMm, 1)} mm).`;
+    }
     const text = `\u{1F30D} **Th\u1EDDi ti\u1EBFt tr\u1EF1c ti\u1EBFp t\u1EA1i ${fullName}** (${fmt(hit.latitude, 2)}\xB0, ${fmt(hit.longitude, 2)}\xB0):
 \u2022 **Hi\u1EC7n t\u1EA1i:** **${fmt(cur.temperature_2m, 1)}\xB0C** (c\u1EA3m gi\xE1c ${fmt(cur.apparent_temperature, 1)}\xB0C) \xB7 ${condition(cur.weather_code)} \xB7 \u1EA8m ${fmt(cur.relative_humidity_2m, 0)}% \xB7 Gi\xF3 ${fmt(cur.wind_speed_10m, 0)} km/h (${bearing(cur.wind_direction_10m)})` + (E.finite(aqiVal?.us_aqi) ? `
 \u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(aqiVal.us_aqi, 0)}** (${aqiBand(aqiVal.us_aqi).label}, PM2.5 ${fmt(aqiVal.pm2_5, 1)} \xB5g/m\xB3)` : "") + `
-${dayLines}`;
+${dayLines}${extraTip}`;
     return {
       name: hit.name,
       fullName,
+      current: cur,
+      daily7,
+      aqiVal,
       text,
       placeObj: {
         id: "ext-" + (hit.id || hit.name.toLowerCase()),
@@ -5789,6 +5826,52 @@ ${dayLines}`;
         lon: hit.longitude,
         utcOffset: Math.round(hit.longitude / 15)
       }
+    };
+  }
+  async function comparePlacesWeather(placesList, ctx) {
+    const extItems = (await Promise.all(placesList.slice(0, 2).map((p) => fetchExternalPlaceWeather(p)))).filter(Boolean);
+    const rows = [];
+    if (extItems.length === 1 && ctx) {
+      rows.push({
+        name: ctx.place.name + " (\u0111ang xem)",
+        tempC: ctx.current.tempC,
+        tMin: ctx.next24h.tMinC,
+        tMax: ctx.next24h.tMaxC,
+        rain3d: ctx.daily7.slice(0, 3).reduce((s, d) => s + (E.finite(d.rainMm) ? d.rainMm : 0), 0),
+        windKmh: ctx.current.windKmh,
+        aqi: ctx.aqi?.aqi ?? null,
+        cond: ctx.current.condition,
+        placeObj: null
+      });
+    }
+    for (const item of extItems) {
+      rows.push({
+        name: item.name,
+        tempC: item.current.temperature_2m,
+        tMin: item.daily7[0]?.tMin ?? null,
+        tMax: item.daily7[0]?.tMax ?? null,
+        rain3d: item.daily7.slice(0, 3).reduce((s, d) => s + (E.finite(d.rainMm) ? d.rainMm : 0), 0),
+        windKmh: item.current.wind_speed_10m,
+        aqi: item.aqiVal?.us_aqi ?? null,
+        cond: condition(item.current.weather_code),
+        placeObj: item.placeObj
+      });
+    }
+    if (rows.length < 2) return null;
+    const a = rows[0], b = rows[1];
+    const cooler = (a.tempC ?? 99) <= (b.tempC ?? 99) ? a : b;
+    const drier = a.rain3d <= b.rain3d ? a : b;
+    const lines = rows.map(
+      (r) => `\u2022 **${r.name}:** Hi\u1EC7n **${fmt(r.tempC, 1)}\xB0C** (${fmt(r.tMin, 0)}\u2013${fmt(r.tMax, 0)}\xB0C) \xB7 ${r.cond} \xB7 M\u01B0a 3 ng\xE0y **${fmt(r.rain3d, 1)} mm** \xB7 Gi\xF3 ${fmt(r.windKmh, 0)} km/h${E.finite(r.aqi) ? ` \xB7 AQI ${fmt(r.aqi, 0)}` : ""}`
+    ).join("\n");
+    const diffT = Math.abs((a.tempC ?? 0) - (b.tempC ?? 0));
+    const summary = `\u2696\uFE0F **Nh\u1EADn x\xE9t:** **${cooler.name}** \u0111ang m\xE1t h\u01A1n kho\u1EA3ng **${fmt(diffT, 1)}\xB0C**; trong 3 ng\xE0y t\u1EDBi **${drier.name}** kh\xF4 r\xE1o h\u01A1n (**${fmt(drier.rain3d, 1)} mm**).`;
+    return {
+      text: `\u2696\uFE0F **So s\xE1nh th\u1EDDi ti\u1EBFt: ${a.name} vs ${b.name}**
+${lines}
+${summary}`,
+      actionPlace: extItems.length ? extItems[extItems.length - 1].placeObj : null,
+      names: [a.name, b.name]
     };
   }
   async function fetchMarineForecast(loc, locName) {
@@ -5963,15 +6046,75 @@ ${extract}`,
       }
     }
     if (curDry) dryWindows.push(curDry);
-    const daily7 = (d.time || []).slice(0, 7).map((day, idx) => ({
-      date: day,
-      tMax: d.temperature_2m_max?.[idx] ?? null,
-      tMin: d.temperature_2m_min?.[idx] ?? null,
-      rainMm: d.precipitation_sum?.[idx] ?? null,
-      rainProbPct: d.precipitation_probability_max?.[idx] ?? null,
-      gustMaxKmh: d.wind_gusts_10m_max?.[idx] ?? null,
-      cond: condition(d.weather_code?.[idx])
-    }));
+    const agriSprayWindows = [];
+    for (let i = 0; i < times48.length; i++) {
+      const t = times48[i];
+      const k = idxMap.get(t);
+      const hr = Number(t.slice(11, 13));
+      if (hr < 6 || hr > 17) continue;
+      const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? h.precipitation?.[k] ?? 0 : 0;
+      const prob = Math.max(
+        k != null && E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : 0,
+        E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0
+      );
+      const wind = E.finite(calW[i]?.median) ? calW[i].median : k != null ? h.wind_speed_10m?.[k] ?? 0 : 0;
+      const temp = E.finite(calT[i]?.median) ? calT[i].median : k != null ? h.temperature_2m?.[k] ?? 26 : 26;
+      if (mm >= 0.1 || prob >= 0.25 || wind > 15 || temp >= 32) continue;
+      let dryAfter = true;
+      for (let j = 1; j <= 3 && i + j < times48.length; j++) {
+        const nmm = E.finite(calR[i + j]?.median) ? calR[i + j].median : 0;
+        const np = E.finite(calR[i + j]?.probs?.["0.1"]) ? calR[i + j].probs["0.1"] : 0;
+        if (nmm >= 0.3 || np >= 0.45) {
+          dryAfter = false;
+          break;
+        }
+      }
+      if (dryAfter) {
+        agriSprayWindows.push({ day: t.slice(5, 10), time: t.slice(11, 16), wind: Math.round(wind), temp: Math.round(temp) });
+      }
+    }
+    const daily7 = (d.time || []).slice(0, 7).map((day, idx) => {
+      const tMax = d.temperature_2m_max?.[idx] ?? null;
+      const tMin = d.temperature_2m_min?.[idx] ?? null;
+      const rainMm = d.precipitation_sum?.[idx] ?? null;
+      const rainProbPct = d.precipitation_probability_max?.[idx] ?? null;
+      const gustMaxKmh = d.wind_gusts_10m_max?.[idx] ?? null;
+      const uvMax = d.uv_index_max?.[idx] ?? null;
+      let score = 95;
+      if (E.finite(rainMm)) score -= Math.min(48, rainMm * 2.1);
+      if (E.finite(rainProbPct)) score -= Math.max(0, rainProbPct - 20) * 0.35;
+      if (E.finite(gustMaxKmh) && gustMaxKmh > 35) score -= Math.min(18, (gustMaxKmh - 35) * 0.6);
+      if (E.finite(tMax) && tMax > 33) score -= Math.min(16, (tMax - 33) * 3);
+      if (E.finite(tMin) && tMin < 14) score -= Math.min(12, (14 - tMin) * 2);
+      return {
+        date: day,
+        tMax,
+        tMin,
+        rainMm,
+        rainProbPct,
+        gustMaxKmh,
+        uvMax,
+        sunrise: typeof d.sunrise?.[idx] === "string" ? d.sunrise[idx] : null,
+        sunset: typeof d.sunset?.[idx] === "string" ? d.sunset[idx] : null,
+        comfortScore: Math.max(5, Math.min(100, Math.round(score))),
+        cond: condition(d.weather_code?.[idx])
+      };
+    });
+    const bestDay = daily7.length ? [...daily7].sort((a, b2) => b2.comfortScore - a.comfortScore)[0] : null;
+    const rainiestDay = daily7.length ? [...daily7].sort((a, b2) => (b2.rainMm ?? -1) - (a.rainMm ?? -1))[0] : null;
+    const hottestDay = daily7.length ? [...daily7].sort((a, b2) => (b2.tMax ?? -99) - (a.tMax ?? -99))[0] : null;
+    const coolestDay = daily7.length ? [...daily7].sort((a, b2) => (a.tMin ?? 99) - (b2.tMin ?? 99))[0] : null;
+    const hhmm = (s) => typeof s === "string" && s.length >= 16 ? s.slice(11, 16) : null;
+    const addMinToHhmm = (hhmmStr, deltaMin) => {
+      if (!hhmmStr) return null;
+      const [hh, mm] = hhmmStr.split(":").map(Number);
+      if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
+      const tot = (hh * 60 + mm + deltaMin + 1440) % 1440;
+      return `${String(Math.floor(tot / 60)).padStart(2, "0")}:${String(tot % 60).padStart(2, "0")}`;
+    };
+    const sr0 = hhmm(d.sunrise?.[0]), ss0 = hhmm(d.sunset?.[0]);
+    const daylightMin = E.finite(d.daylight_duration?.[0]) ? Math.round(d.daylight_duration[0] / 60) : null;
+    const dewSpreadC = E.finite(c.temperature_2m) && E.finite(c.dew_point_2m) ? Number((c.temperature_2m - c.dew_point_2m).toFixed(1)) : null;
     const hybTMean = hybT ? E.meanS(hybT.series.map((x) => x?.median).filter(E.finite)) : null;
     const hybRSum = hybR ? hybR.series.map((x) => x?.median).filter(E.finite).reduce((a, v) => a + v, 0) : null;
     const hybWMaxArr = hybW ? hybW.series.map((x) => x?.median).filter(E.finite) : [];
@@ -6009,7 +6152,19 @@ ${extract}`,
         gustKmh: c.wind_gusts_10m,
         uv: c.uv_index,
         dewPointC: c.dew_point_2m,
+        pressureHpa: E.finite(c.pressure_msl) ? c.pressure_msl : E.finite(c.surface_pressure) ? c.surface_pressure : null,
+        cloudPct: E.finite(c.cloud_cover) ? c.cloud_cover : null,
         condition: condition(c.weather_code)
+      },
+      sun: {
+        sunrise: sr0,
+        sunset: ss0,
+        tomorrowSunrise: hhmm(d.sunrise?.[1]),
+        tomorrowSunset: hhmm(d.sunset?.[1]),
+        daylightMin,
+        goldenMorning: sr0 ? `${sr0}\u2013${addMinToHhmm(sr0, 45)}` : null,
+        goldenEvening: ss0 ? `${addMinToHhmm(ss0, -45)}\u2013${ss0}` : null,
+        dewSpreadC
       },
       next24h: {
         tMinC: t24Vals.length ? Math.min(...t24Vals) : null,
@@ -6025,6 +6180,8 @@ ${extract}`,
         uvMax: d.uv_index_max?.[0] ?? null
       },
       dryWindows48h: dryWindows.filter((w) => w.hours >= 2).slice(0, 4),
+      agriSprayWindows: agriSprayWindows.slice(0, 6),
+      weekRanking: { bestDay, rainiestDay, hottestDay, coolestDay },
       models24h: {
         aiSource: hybT?.sourceLabel || hybR?.sourceLabel || "AI Kh\xF4ng gian / EMOS",
         aiHybridTempC: hybTMean,
@@ -6233,7 +6390,139 @@ ${extract}`,
     }
     return daily7;
   }
-  function renderAtmosIntentSection(intent, ctx, slot, winStats) {
+  var atmosKbVocabMap = null;
+  function getAtmosKbVocabMap() {
+    if (atmosKbVocabMap) return atmosKbVocabMap;
+    atmosKbVocabMap = /* @__PURE__ */ new Map();
+    if (Array.isArray(ATMOS_NLP?.kbVocab)) {
+      for (let i = 0; i < ATMOS_NLP.kbVocab.length; i++) {
+        atmosKbVocabMap.set(ATMOS_NLP.kbVocab[i], i);
+      }
+    }
+    return atmosKbVocabMap;
+  }
+  function queryAtmosKb(rawQuery) {
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const entries = Array.isArray(ATMOS_NLP?.kb) ? ATMOS_NLP.kb : [];
+    const idf = Array.isArray(ATMOS_NLP?.kbIdf) ? ATMOS_NLP.kbIdf : [];
+    const vMap = getAtmosKbVocabMap();
+    if (!entries.length || !vMap.size) return null;
+    const norm = normalizeViForNlp(rawQuery);
+    const tokens = norm ? norm.split(" ") : [];
+    const counts = /* @__PURE__ */ new Map();
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok) continue;
+      counts.set("w:" + tok, (counts.get("w:" + tok) || 0) + 1);
+      if (i + 1 < tokens.length && tokens[i + 1]) {
+        const bg = "w:" + tok + "_" + tokens[i + 1];
+        counts.set(bg, (counts.get(bg) || 0) + 1);
+      }
+    }
+    const vec = /* @__PURE__ */ new Map();
+    let sqSum = 0;
+    counts.forEach((tf, term) => {
+      const idx = vMap.get(term);
+      if (idx !== void 0 && idf[idx] !== void 0) {
+        const w = (1 + Math.log(tf)) * idf[idx];
+        vec.set(idx, w);
+        sqSum += w * w;
+      }
+    });
+    const invNorm = sqSum > 0 ? 1 / Math.sqrt(sqSum) : 0;
+    if (!invNorm) return null;
+    const scored = entries.map((item) => {
+      let dot = 0;
+      const fv = item.vec || [];
+      for (let k = 0; k < fv.length; k += 2) {
+        const val = vec.get(fv[k]);
+        if (val !== void 0) dot += val * invNorm * fv[k + 1];
+      }
+      return { item, score: dot };
+    }).sort((a, b) => b.score - a.score);
+    const isCompare = /\b(khac gi|so voi|khac nhau|va)\b/.test(norm);
+    const top1 = scored[0];
+    const top2 = scored[1];
+    if (!top1 || top1.score < 0.22) return null;
+    const picks = isCompare && top2 && top2.score >= 0.2 ? [top1, top2] : [top1];
+    const elapsedMs = Math.max(0.05, (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
+    const text = picks.map((p) => `\u{1F4DA} **${p.item.title}**
+${p.item.answer}`).join("\n\n");
+    return {
+      text,
+      topScore: top1.score,
+      picks: picks.map((p) => p.item.title),
+      elapsedMs
+    };
+  }
+  function buildFollowUpChips(intent, ctx, extPlaceName = null) {
+    const pName = extPlaceName || ctx?.place?.name || "khu v\u1EF1c n\xE0y";
+    const map = {
+      summary_today: [
+        { label: "\u{1F327}\uFE0F M\u1EA5y gi\u1EDD m\u01B0a?", query: "M\u1EA5y gi\u1EDD c\xF3 m\u01B0a v\xE0 x\xE1c su\u1EA5t m\u01B0a?" },
+        { label: "\u{1F33E} Phun thu\u1ED1c / ph\u01A1i \u0111\u1ED3", query: "H\xF4m nay c\xF3 thu\u1EADn l\u1EE3i phun thu\u1ED1c BVTV v\xE0 ph\u01A1i n\xF4ng s\u1EA3n kh\xF4ng?" },
+        { label: "\u{1F4C5} Ng\xE0y \u0111\u1EB9p nh\u1EA5t tu\u1EA7n", query: "Trong 7 ng\xE0y t\u1EDBi ng\xE0y n\xE0o \u0111\u1EB9p nh\u1EA5t \u0111\u1EC3 \u0111i ch\u01A1i ho\u1EB7c t\u1ED5 ch\u1EE9c ngo\xE0i tr\u1EDDi?" }
+      ],
+      rain_timing: [
+        { label: "\u{1F455} N\xEAn m\u1EB7c g\xEC?", query: "H\xF4m nay n\xEAn m\u1EB7c g\xEC v\xE0 c\xF3 c\u1EA7n mang \xE1o m\u01B0a kh\xF4ng?" },
+        { label: "\u{1F33E} Khung gi\u1EDD t\u1EA1nh ph\u01A1i \u0111\u1ED3", query: "H\xF4m nay l\xFAc n\xE0o tr\u1EDDi t\u1EA1nh r\xE1o \u0111\u1EC3 ph\u01A1i qu\u1EA7n \xE1o?" },
+        { label: "\u{1F30A} Nguy c\u01A1 ng\u1EADp s\xF4ng", query: "C\xE1c con s\xF4ng quanh \u0111\xE2y v\xE0 nguy c\u01A1 l\u0169 th\u1EBF n\xE0o?" }
+      ],
+      agri_crop: [
+        { label: "\u{1F327}\uFE0F M\u01B0a 24h & 72h", query: "T\u1ED5ng l\u01B0\u1EE3ng m\u01B0a h\xF4m nay v\xE0 3 ng\xE0y t\u1EDBi?" },
+        { label: "\u{1F4A8} T\u1ED1c \u0111\u1ED9 gi\xF3", query: "H\xF4m nay gi\xF3 m\u1EA1nh c\u1EA5p m\u1EA5y v\xE0 h\u01B0\u1EDBng gi\xF3 th\u1EBF n\xE0o?" },
+        { label: "\u{1F305} S\u01B0\u01A1ng m\xF9 & \u0111i\u1EC3m s\u01B0\u01A1ng", query: "M\u1EA5y gi\u1EDD m\u1EB7t tr\u1EDDi m\u1ECDc l\u1EB7n h\xF4m nay v\xE0 c\xF3 s\u01B0\u01A1ng m\xF9 kh\xF4ng?" }
+      ],
+      travel_plan: [
+        { label: "\u{1F455} G\u1EE3i \xFD trang ph\u1EE5c", query: "N\xEAn m\u1EB7c g\xEC khi \u0111i ngo\xE0i tr\u1EDDi h\xF4m nay?" },
+        { label: "\u2696\uFE0F So v\u1EDBi \u0110\xE0 L\u1EA1t", query: `So s\xE1nh th\u1EDDi ti\u1EBFt ${pName} v\xE0 \u0110\xE0 L\u1EA1t h\xF4m nay` },
+        { label: "\u{1F305} Gi\u1EDD v\xE0ng b\xECnh minh/ho\xE0ng h\xF4n", query: "B\xECnh minh v\xE0 ho\xE0ng h\xF4n h\xF4m nay l\xFAc m\u1EA5y gi\u1EDD?" }
+      ],
+      flood_river: [
+        { label: "\u{1F327}\uFE0F \u0110\u1EC9nh m\u01B0a 24h", query: "M\u1EA5y gi\u1EDD c\xF3 m\u01B0a v\xE0 l\u01B0\u1EE3ng m\u01B0a l\u1EDBn nh\u1EA5t bao nhi\xEAu?" },
+        { label: "\u{1F916} \u0110\u1ED9 \u0111\u1ED3ng thu\u1EADn m\xF4 h\xECnh", query: "7 m\xF4 h\xECnh d\u1EF1 b\xE1o h\xF4m nay \u0111\u1ED3ng thu\u1EADn th\u1EBF n\xE0o?" },
+        { label: "\u{1F4DA} Thang b\xE1o \u0111\u1ED9ng I\u2013II\u2013III", query: "M\u1EF1c n\u01B0\u1EDBc b\xE1o \u0111\u1ED9ng 1 2 3 trong th\u1EE7y v\u0103n ngh\u0129a l\xE0 g\xEC?" }
+      ],
+      sun_astro: [
+        { label: "\u{1FAC1} Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED & UV", query: "Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED AQI v\xE0 tia UV h\xF4m nay" },
+        { label: "\u{1F9F3} Ng\xE0y \u0111\u1EB9p nh\u1EA5t tu\u1EA7n", query: "Trong 7 ng\xE0y t\u1EDBi ng\xE0y n\xE0o \u0111\u1EB9p nh\u1EA5t?" }
+      ],
+      external_city: [
+        { label: `\u2696\uFE0F So ${extPlaceName || "n\u01A1i \u0111\xF3"} v\u1EDBi \u1EDF \u0111\xE2y`, query: `So s\xE1nh th\u1EDDi ti\u1EBFt ${extPlaceName || "H\xE0 N\u1ED9i"} v\u1EDBi \u1EDF \u0111\xE2y` },
+        { label: `\u{1F9F3} Ng\xE0y \u0111\u1EB9p \u1EDF ${extPlaceName || "n\u01A1i \u0111\xF3"}`, query: `C\xF2n 7 ng\xE0y t\u1EDBi \u1EDF \u0111\xF3 ng\xE0y n\xE0o \u0111\u1EB9p nh\u1EA5t?` }
+      ],
+      city_compare: [
+        { label: "\u{1F3D6}\uFE0F S\xF3ng bi\u1EC3n Nha Trang", query: "S\xF3ng bi\u1EC3n Nha Trang cao bao nhi\xEAu?" },
+        { label: "\u{1F30B} \u0110\u1ED9ng \u0111\u1EA5t g\u1EA7n \u0111\xE2y", query: "G\u1EA7n \u0111\xE2y c\xF3 \u0111\u1ED9ng \u0111\u1EA5t n\xE0o kh\xF4ng?" }
+      ],
+      wiki_knowledge: [
+        { label: "\u{1F4DA} Hi\u1EC7u \u1EE9ng F\xF6hn / Gi\xF3 L\xE0o", query: "Gi\xF3 L\xE0o hi\u1EC7u \u1EE9ng F\xF6hn l\xE0 g\xEC?" },
+        { label: "\u{1F4DA} \u0110i\u1EC3m s\u01B0\u01A1ng & N\u1ED3m \u1EA9m", query: "\u0110i\u1EC3m s\u01B0\u01A1ng v\xE0 hi\u1EC7n t\u01B0\u1EE3ng n\u1ED3m \u1EA9m l\xE0 g\xEC?" }
+      ]
+    };
+    return (map[intent] || map.summary_today).slice(0, 3);
+  }
+  function profileDomainTail(profile, ctx) {
+    if (!ctx || profile === "general") return "";
+    const cur = ctx.current, n24 = ctx.next24h;
+    if (profile === "agri") {
+      const win = ctx.agriSprayWindows?.[0];
+      return win ? `
+\u{1F33E} **G\xF3c N\xF4ng nghi\u1EC7p:** Gi\u1EDD phun BVTV \u0111\u1EB9p nh\u1EA5t g\u1EA7n \u0111\xE2y: **${win.day} l\xFAc ${win.time}** (gi\xF3 ${win.wind} km/h, ${win.temp}\xB0C, t\u1EA1nh \u22653h). M\u01B0a 72h t\u1EDBi ~${fmt(n24.rain72hMm, 1)} mm.` : `
+\u{1F33E} **G\xF3c N\xF4ng nghi\u1EC7p:** Hi\u1EC7n ch\u01B0a c\xF3 khung gi\u1EDD phun thu\u1ED1c \u0111\u1EA1t chu\u1EA9n gi\xF3 \u226415 km/h & kh\xF4 \u22653h; \u01B0u ti\xEAn theo d\xF5i th\xEAm tr\u01B0\u1EDBc khi x\u1ECBt thu\u1ED1c.`;
+    }
+    if (profile === "travel") {
+      const best = ctx.weekRanking?.bestDay;
+      return best ? `
+\u{1F9F3} **G\xF3c Du l\u1ECBch:** Ng\xE0y thu\u1EADn l\u1EE3i nh\u1EA5t tu\u1EA7n: **${best.date.slice(5, 10)}** (\u0111i\u1EC3m ${best.comfortScore}/100, ${fmt(best.tMin, 0)}\u2013${fmt(best.tMax, 0)}\xB0C, m\u01B0a ${fmt(best.rainMm, 1)} mm).` : "";
+    }
+    if (profile === "marine") {
+      return `
+\u26F5 **G\xF3c Bi\u1EC3n \u0111\u1EA3o:** Gi\xF3 hi\u1EC7n ${fmt(cur.windKmh, 0)} km/h (${cur.windDir}), gi\u1EADt 24h ~${n24.gust90Kmh} km/h. H\u1ECFi k\xE8m t\xEAn v\xF9ng bi\u1EC3n/\u0111\u1EA3o \u0111\u1EC3 l\u1EA5y \u0111\u1ED9 cao s\xF3ng tr\u1EF1c ti\u1EBFp.`;
+    }
+    return "";
+  }
+  function renderAtmosIntentSection(intent, ctx, slot, winStats, style = "detailed") {
     const p = ctx.place, cur = ctx.current, n24 = ctx.next24h, mod = ctx.models24h;
     const alertLine = ctx.nchmfAlerts.length ? `
 \u{1F6A8} **C\u1EA3nh b\xE1o NCHMF \u0111ang k\xEDch ho\u1EA1t:** ${ctx.nchmfAlerts[0].title}` : "";
@@ -6242,65 +6531,106 @@ ${extract}`,
     const refRainProb = winStats ? winStats.rainProbPct : n24.rainProbPct;
     const refRainSum = winStats ? winStats.rainSumMm : n24.rainSumMm;
     const refUvMax = winStats?.uvMax ?? n24.uvMax ?? 5;
+    const isConcise = style === "concise";
     if (intent === "flood_river") {
-      const rTxt = ctx.rivers.length ? ctx.rivers.map(
-        (r) => `\u2022 **${r.name}** (c\xE1ch ${fmt(r.km, 1)} km): h\xF4m nay **${fmt(r.qToday, 1)} m\xB3/s** (${r.alert}) \xB7 \u0110\u1EC9nh 14 ng\xE0y **${E.finite(r.peak14d) ? fmt(r.peak14d, 1) + " m\xB3/s" : "\u2014"}**${r.peak14Label ? " \u26A0\uFE0F " + r.peak14Label : ""} (n\u1EC1n ${fmt(r.historyDays, 0)} ng\xE0y)`
+      const riversToShow = isConcise ? ctx.rivers.slice(0, 3) : ctx.rivers;
+      const rTxt = riversToShow.length ? riversToShow.map(
+        (r) => `\u2022 **${r.name}** (c\xE1ch ${fmt(r.km, 1)} km): h\xF4m nay **${fmt(r.qToday, 1)} m\xB3/s** (${r.alert}) \xB7 \u0110\u1EC9nh 14 ng\xE0y **${E.finite(r.peak14d) ? fmt(r.peak14d, 1) + " m\xB3/s" : "\u2014"}**${r.peak14Label ? " \u26A0\uFE0F " + r.peak14Label : ""}`
       ).join("\n") : `Kh\xF4ng ph\xE1t hi\u1EC7n s\xF4ng GloFAS trong b\xE1n k\xEDnh ${ctx.riverRadiusKm} km (c\xF3 th\u1EC3 m\u1EDF r\u1ED9ng l\xEAn 25\u201340 km \u1EDF Tab 02).`;
-      return `\u{1F30A} **Th\u1EE7y v\u0103n & C\xE1c con s\xF4ng quanh ${p.name} (b\xE1n k\xEDnh ${ctx.riverRadiusKm} km \xB7 ${ctx.riverCount} tuy\u1EBFn):**
+      return `\u{1F30A} **Th\u1EE7y v\u0103n & S\xF4ng quanh ${p.name} (b\xE1n k\xEDnh ${ctx.riverRadiusKm} km \xB7 ${ctx.riverCount} tuy\u1EBFn):**
 ${rTxt}
 \u2022 **M\u01B0a l\u01B0u v\u1EF1c 72 gi\u1EDD t\u1EDBi:** ~**${fmt(n24.rain72hMm, 1)} mm** (24h t\u1EDBi: ${fmt(n24.rainSumMm, 1)} mm)${alertLine}`;
     }
     if (intent === "rain_timing") {
-      const slotTxt = n24.rainySlots.length ? n24.rainySlots.map((s) => `${s.time} (${s.probPct}%, ~${s.mm} mm)`).join(", ") : "Ch\u01B0a th\u1EA5y khung gi\u1EDD n\xE0o m\u01B0a \u0111\xE1ng k\u1EC3 trong 24h t\u1EDBi.";
-      const wetNote = refRainSum >= 25 ? "\u26A0\uFE0F **C\u1EA3nh b\xE1o m\u01B0a v\u1EEBa\u2013to:** N\xEAn mang \xE1o m\u01B0a, h\u1EA1n ch\u1EBF \u0111i qua v\xF9ng tr\u0169ng/su\u1ED1i." : refRainProb >= 50 || refRainSum >= 2 ? "\u2602\uFE0F N\xEAn chu\u1EA9n b\u1ECB s\u1EB5n \xE1o m\u01B0a/\xF4 g\u1EA5p khi ra ngo\xE0i v\xE0o khung gi\u1EDD tr\xEAn." : "\u2600\uFE0F Kh\u1EA3 n\u0103ng m\u01B0a th\u1EA5p, t\u01B0\u01A1ng \u0111\u1ED1i kh\xF4 r\xE1o trong khung gi\u1EDD n\xE0y.";
-      const winLine = winStats ? `\u2022 **Ri\xEAng ${winStats.label}:** X\xE1c su\u1EA5t m\u01B0a **${winStats.rainProbPct}%** \xB7 T\u1ED5ng m\u01B0a ~**${fmt(winStats.rainSumMm, 1)} mm**${winStats.peak?.time ? ` \xB7 \u0110\u1EC9nh ~${winStats.peak.time} (${winStats.peak.probPct}%, ${winStats.peak.mm} mm/h)` : ""}
+      const slotTxt = n24.rainySlots.length ? n24.rainySlots.slice(0, isConcise ? 4 : 8).map((s) => `${s.time} (${s.probPct}%, ~${s.mm} mm)`).join(", ") : "Ch\u01B0a th\u1EA5y khung gi\u1EDD n\xE0o m\u01B0a \u0111\xE1ng k\u1EC3 trong 24h t\u1EDBi.";
+      const wetNote = refRainSum >= 25 ? "\u26A0\uFE0F **C\u1EA3nh b\xE1o m\u01B0a v\u1EEBa\u2013to:** Mang \xE1o m\u01B0a, h\u1EA1n ch\u1EBF qua v\xF9ng tr\u0169ng/su\u1ED1i." : refRainProb >= 50 || refRainSum >= 2 ? "\u2602\uFE0F N\xEAn chu\u1EA9n b\u1ECB s\u1EB5n \xE1o m\u01B0a/\xF4 g\u1EA5p khi ra ngo\xE0i." : "\u2600\uFE0F Kh\u1EA3 n\u0103ng m\u01B0a th\u1EA5p, t\u01B0\u01A1ng \u0111\u1ED1i kh\xF4 r\xE1o.";
+      const winLine = winStats ? `\u2022 **Ri\xEAng ${winStats.label}:** X\xE1c su\u1EA5t **${winStats.rainProbPct}%** \xB7 T\u1ED5ng ~**${fmt(winStats.rainSumMm, 1)} mm**${winStats.peak?.time ? ` \xB7 \u0110\u1EC9nh ~${winStats.peak.time} (${winStats.peak.probPct}%, ${winStats.peak.mm} mm/h)` : ""}
 ` : "";
       return `\u{1F327}\uFE0F **D\u1EF1 b\xE1o m\u01B0a t\u1EA1i ${p.name}:**
-` + winLine + `\u2022 **To\xE0n 24h t\u1EDBi:** X\xE1c su\u1EA5t **${n24.rainProbPct}%** \xB7 T\u1ED5ng EMOS **${fmt(n24.rainSumMm, 1)} mm** (d\u1EA3i 10\u201390%: ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm)
-\u2022 **AI Hybrid (${mod.aiSource}):** ${E.finite(mod.aiHybridRainMm) ? fmt(mod.aiHybridRainMm, 1) + " mm" : "\u2014"} \xB7 **ECMWF AIFS th\xF4:** ${E.finite(mod.aifsRainMm) ? fmt(mod.aifsRainMm, 1) + " mm" : "\u2014"}
-` + (n24.peakRain.time ? `\u2022 **M\u01B0a \u0111\xE1ng ch\xFA \xFD nh\u1EA5t (24h):** ~${n24.peakRain.time} (${Math.round(n24.peakRain.prob * 100)}%, ~${fmt(n24.peakRain.mm, 1)} mm/h)
+` + winLine + `\u2022 **To\xE0n 24h:** X\xE1c su\u1EA5t **${n24.rainProbPct}%** \xB7 T\u1ED5ng EMOS **${fmt(n24.rainSumMm, 1)} mm** (d\u1EA3i 10\u201390%: ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm)
+` + (!isConcise ? `\u2022 **AI Hybrid (${mod.aiSource}):** ${E.finite(mod.aiHybridRainMm) ? fmt(mod.aiHybridRainMm, 1) + " mm" : "\u2014"} \xB7 **ECMWF AIFS:** ${E.finite(mod.aifsRainMm) ? fmt(mod.aifsRainMm, 1) + " mm" : "\u2014"}
 ` : "") + `\u2022 **Khung gi\u1EDD d\u1EC5 m\u01B0a:** ${slotTxt}
 ${wetNote}${alertLine}`;
     }
     if (intent === "dry_window") {
-      const winTxt = ctx.dryWindows48h.length ? ctx.dryWindows48h.map((w) => `Ng\xE0y ${w.day}: **${w.start}\u2013${w.end}** (${w.hours}h t\u1EA1nh r\xE1o, gi\xF3 \u226422 km/h)`).join("\n  - ") : "Ch\u01B0a th\u1EA5y khung gi\u1EDD ban ng\xE0y n\xE0o t\u1EA1nh k\xE9o d\xE0i \u2265 2 gi\u1EDD trong 48h t\u1EDBi.";
-      return `\u{1F33E} **Khung gi\u1EDD t\u1EA1nh r\xE1o & Khuy\u1EBFn ngh\u1ECB ngo\xE0i tr\u1EDDi t\u1EA1i ${p.name} (48h t\u1EDBi):**
-\u2022 **Khung gi\u1EDD \u0111\u1EB9p \u0111\u1EC3 phun thu\u1ED1c BVTV, ph\u01A1i \u0111\u1ED3/n\xF4ng s\u1EA3n, thi c\xF4ng:**
+      const winTxt = ctx.dryWindows48h.length ? ctx.dryWindows48h.slice(0, isConcise ? 2 : 4).map((w) => `Ng\xE0y ${w.day}: **${w.start}\u2013${w.end}** (${w.hours}h t\u1EA1nh, gi\xF3 \u226422 km/h)`).join("\n  - ") : "Ch\u01B0a th\u1EA5y khung gi\u1EDD ban ng\xE0y n\xE0o t\u1EA1nh k\xE9o d\xE0i \u2265 2 gi\u1EDD trong 48h t\u1EDBi.";
+      return `\u2600\uFE0F **Khung gi\u1EDD t\u1EA1nh r\xE1o ph\u01A1i \u0111\u1ED3 & ngo\xE0i tr\u1EDDi t\u1EA1i ${p.name} (48h t\u1EDBi):**
   - ${winTxt}
-\u2022 **\u0110i\u1EC1u ki\u1EC7n n\u1EC1n:** Gi\xF3 hi\u1EC7n t\u1EA1i ${fmt(cur.windKmh, 0)} km/h (${cur.windDir}), gi\u1EADt c\u1EF1c \u0111\u1EA1i 24h ~${n24.gust90Kmh} km/h \xB7 \u0110i\u1EC3m s\u01B0\u01A1ng ${E.finite(cur.dewPointC) ? fmt(cur.dewPointC, 1) + "\xB0C" : "\u2014"}.`;
+\u2022 **Gi\xF3 & \u1EA9m hi\u1EC7n t\u1EA1i:** Gi\xF3 ${fmt(cur.windKmh, 0)} km/h (${cur.windDir}) \xB7 \u1EA8m ${fmt(cur.humidityPct, 0)}% \xB7 \u0110i\u1EC3m s\u01B0\u01A1ng ${E.finite(cur.dewPointC) ? fmt(cur.dewPointC, 1) + "\xB0C" : "\u2014"}.`;
+    }
+    if (intent === "agri_crop") {
+      const sprayTxt = ctx.agriSprayWindows.length ? ctx.agriSprayWindows.slice(0, isConcise ? 3 : 5).map((w) => `${w.day} **${w.time}** (gi\xF3 ${w.wind} km/h, ${w.temp}\xB0C)`).join(" \xB7 ") : "Ch\u01B0a \u0111\u1EA1t chu\u1EA9n l\xFD t\u01B0\u1EDFng (gi\xF3 >15 km/h, n\u1EAFng >32\xB0C ho\u1EB7c s\u1EAFp m\u01B0a trong 3h sau phun).";
+      const dryTxt = ctx.dryWindows48h.length ? ctx.dryWindows48h.slice(0, 2).map((w) => `${w.day} **${w.start}\u2013${w.end}** (${w.hours}h)`).join(", ") : "\xCDt kho\u1EA3ng n\u1EAFng kh\xF4 li\xEAn t\u1EE5c >2h trong 48h t\u1EDBi";
+      const rain72 = n24.rain72hMm;
+      const irrigTip = rain72 >= 25 ? `M\u01B0a 72h t\u1EDBi d\u1EF1 ki\u1EBFn kh\xE1 nhi\u1EC1u (~${fmt(rain72, 1)} mm): **t\u1EA1m ng\u01B0ng t\u01B0\u1EDBi**, kh\u01A1i th\xF4ng r\xE3nh tho\xE1t n\u01B0\u1EDBc tr\xE1nh \xFAng r\u1EC5.` : rain72 >= 6 ? `C\xF3 m\u01B0a b\u1ED5 sung ~${fmt(rain72, 1)} mm/72h: **gi\u1EA3m l\u01B0\u1EE3ng t\u01B0\u1EDBi**, t\u1EADn d\u1EE5ng \u1EA9m t\u1EF1 nhi\xEAn.` : `\xCDt m\u01B0a trong 72h t\u1EDBi (~${fmt(rain72, 1)} mm): **ch\u1EE7 \u0111\u1ED9ng t\u01B0\u1EDBi gi\u1EEF \u1EA9m** v\xE0o s\xE1ng s\u1EDBm ho\u1EB7c chi\u1EC1u m\xE1t.`;
+      const diseaseTip = (cur.humidityPct ?? 0) >= 84 || (ctx.sun?.dewSpreadC ?? 9) <= 2.5 ? "\u26A0\uFE0F \u0110\u1ED9 \u1EA9m cao d\u1EC5 ph\xE1t sinh n\u1EA5m b\u1EC7nh (th\xE1n th\u01B0, s\u01B0\u01A1ng mai, r\u1EC9 s\u1EAFt) \u2014 \u01B0u ti\xEAn t\u1EC9a c\xE0nh tho\xE1ng t\xE1n." : "\xC1p l\u1EF1c n\u1EA5m b\u1EC7nh do \u1EA9m \u1EDF m\u1EE9c trung b\xECnh\u2013th\u1EA5p.";
+      return `\u{1F33E} **T\u01B0 v\u1EA5n N\xF4ng nghi\u1EC7p 48\u201372h t\u1EA1i ${p.name}:**
+\u2022 **Phun thu\u1ED1c BVTV (chu\u1EA9n gi\xF3 \u226415 km/h, t\u1EA1nh \u22653h, <32\xB0C):** ${sprayTxt}
+\u2022 **Ph\u01A1i s\u1EA5y n\xF4ng s\u1EA3n (c\xE0 ph\xEA/l\xFAa/ti\xEAu):** Khung t\u1EA1nh d\xE0i nh\u1EA5t: ${dryTxt}
+\u2022 **T\u01B0\u1EDBi ti\xEAu & B\xF3n ph\xE2n:** ${irrigTip}` + (!isConcise ? `
+\u2022 **S\xE2u b\u1EC7nh & vi kh\xED h\u1EADu:** ${diseaseTip}` : "");
+    }
+    if (intent === "travel_plan") {
+      const wr = ctx.weekRanking;
+      const best = wr?.bestDay;
+      const targetDays = filterDailyBySlot(ctx.daily7, slot);
+      const evalDay = targetDays[0] || ctx.daily7[0];
+      const score = evalDay?.comfortScore ?? 70;
+      const verdict = score >= 80 ? "R\u1EA5t thu\u1EADn l\u1EE3i" : score >= 62 ? "Kh\xE1 \u1ED5n (l\u01B0u \xFD th\u1EDDi \u0111i\u1EC3m m\u01B0a nh\u1EB9)" : "K\xE9m thu\u1EADn l\u1EE3i (n\xEAn d\u1EF1 ph\xF2ng ph\u01B0\u01A1ng \xE1n trong nh\xE0)";
+      const rankLines = isConcise ? [] : ctx.daily7.slice(0, 7).map(
+        (d, i) => `${i === 0 ? "Nay" : i === 1 ? "Mai" : d.date.slice(5, 10)} (${d.comfortScore}\u0111)`
+      );
+      return `\u{1F9F3} **\u0110\xE1nh gi\xE1 Du l\u1ECBch & L\u1ECBch tr\xECnh ngo\xE0i tr\u1EDDi t\u1EA1i ${p.name}:**
+\u2022 **M\u1EE9c \u0111\u1ED9 thu\u1EADn l\u1EE3i (${slot?.label || "H\xF4m nay"}):** **${score}/100 \u2014 ${verdict}** (${evalDay ? `${fmt(evalDay.tMin, 0)}\u2013${fmt(evalDay.tMax, 0)}\xB0C, m\u01B0a ${fmt(evalDay.rainMm, 1)} mm` : ""})
+` + (best ? `\u2022 **Ng\xE0y \u0111\u1EB9p nh\u1EA5t trong 7 ng\xE0y t\u1EDBi:** **${best.date.slice(5, 10)}** (**${best.comfortScore}/100** \xB7 ${fmt(best.tMin, 0)}\u2013${fmt(best.tMax, 0)}\xB0C \xB7 m\u01B0a ~${fmt(best.rainMm, 1)} mm \xB7 ${best.cond})
+` : "") + (wr?.rainiestDay && (wr.rainiestDay.rainMm ?? 0) >= 8 ? `\u2022 **Ng\xE0y c\u1EA7n tr\xE1nh/che ch\u1EAFn m\u01B0a l\u1EDBn:** ${wr.rainiestDay.date.slice(5, 10)} (~${fmt(wr.rainiestDay.rainMm, 1)} mm).
+` : "") + (rankLines.length ? `\u2022 **X\u1EBFp h\u1EA1ng 7 ng\xE0y:** ${rankLines.join(" \xB7 ")}` : "");
+    }
+    if (intent === "sun_astro") {
+      const sun = ctx.sun || {};
+      const dlTxt = E.finite(sun.daylightMin) ? `${Math.floor(sun.daylightMin / 60)}h ${sun.daylightMin % 60}p` : "\u2014";
+      const fogTip = E.finite(sun.dewSpreadC) ? sun.dewSpreadC <= 2 ? `\u26A0\uFE0F T \u2212 Td ch\u1EC9 **${sun.dewSpreadC}\xB0C**: r\u1EA5t d\u1EC5 \u0111\u1ECDng s\u01B0\u01A1ng/s\u01B0\u01A1ng m\xF9 s\xE1ng s\u1EDBm v\xE0 n\u1ED3m \u1EA9m.` : `Ch\xEAnh nhi\u1EC7t \u0111\u1ED9\u2013\u0111i\u1EC3m s\u01B0\u01A1ng **${sun.dewSpreadC}\xB0C** (\xEDt nguy c\u01A1 s\u01B0\u01A1ng m\xF9 d\xE0y l\xFAc n\xE0y).` : "\u2014";
+      return `\u{1F305} **Thi\xEAn v\u0103n, M\xE2y & \xC1p su\u1EA5t t\u1EA1i ${p.name}:**
+\u2022 **B\xECnh minh / Ho\xE0ng h\xF4n h\xF4m nay:** **${sun.sunrise || "\u2014"}** / **${sun.sunset || "\u2014"}** (Ban ng\xE0y: ${dlTxt})
+` + (!isConcise && (sun.goldenMorning || sun.goldenEvening) ? `\u2022 **Gi\u1EDD v\xE0ng ch\u1EE5p \u1EA3nh:** S\xE1ng ${sun.goldenMorning || "\u2014"} \xB7 Chi\u1EC1u ${sun.goldenEvening || "\u2014"}
+` : "") + `\u2022 **M\xE2y & Kh\xED \xE1p:** M\xE2y che ph\u1EE7 **${E.finite(cur.cloudPct) ? fmt(cur.cloudPct, 0) + "%" : "\u2014"}** \xB7 \xC1p su\u1EA5t **${E.finite(cur.pressureHpa) ? fmt(cur.pressureHpa, 0) + " hPa" : "\u2014"}** \xB7 UV hi\u1EC7n t\u1EA1i ${E.finite(cur.uv) ? fmt(cur.uv, 1) : "\u2014"}
+\u2022 **S\u01B0\u01A1ng m\xF9 / N\u1ED3m \u1EA9m:** ${fogTip}`;
+    }
+    if (intent === "city_compare") {
+      return `\u2696\uFE0F **So s\xE1nh th\u1EDDi ti\u1EBFt 2 \u0111\u1ECBa \u0111i\u1EC3m:**
+H\xE3y n\xEAu r\xF5 t\xEAn 2 n\u01A1i (ho\u1EB7c so s\xE1nh 1 n\u01A1i v\u1EDBi ch\u1ED7 \u0111ang xem) k\xE8m b\u1EADt m\u1EA1ng tra c\u1EE9u m\u1EDF 0-key. V\xED d\u1EE5: *"So s\xE1nh \u0110\xE0 L\u1EA1t v\xE0 H\xE0 N\u1ED9i"*, *"So v\u1EDBi \u1EDF \u0111\xE2y th\xEC Nha Trang m\u01B0a h\u01A1n kh\xF4ng?"*.`;
     }
     if (intent === "outfit_advice") {
       const tempTip = refTMin < 18 ? "Tr\u1EDDi se l\u1EA1nh\u2013l\u1EA1nh (< 18\xB0C), n\xEAn m\u1EB7c \xE1o kho\xE1c \u1EA5m ho\u1EB7c \xE1o gi\xF3 d\xE0i tay." : refTMax >= 34 ? `Tr\u1EDDi n\u1EAFng n\xF3ng (t\u1EDBi ${fmt(refTMax, 0)}\xB0C, UV ~${fmt(refUvMax, 1)}), \u01B0u ti\xEAn \u0111\u1ED3 tho\xE1ng nh\u1EB9 s\xE1ng m\xE0u, n\xF3n r\u1ED9ng v\xE0nh v\xE0 kem ch\u1ED1ng n\u1EAFng.` : `Nhi\u1EC7t \u0111\u1ED9 ${fmt(refTMin, 0)}\u2013${fmt(refTMax, 0)}\xB0C kh\xE1 d\u1EC5 ch\u1ECBu, trang ph\u1EE5c th\u01B0\u1EDDng ng\xE0y tho\u1EA3i m\xE1i.`;
       const rainTip = refRainProb >= 45 || refRainSum >= 1.5 ? `N\xEAn mang theo **\xE1o m\u01B0a/\xF4 g\u1EA5p** (x\xE1c su\u1EA5t m\u01B0a ${refRainProb}%, ~${fmt(refRainSum, 1)} mm).` : "\xCDt kh\u1EA3 n\u0103ng m\u01B0a, kh\xF4ng c\u1EA7n \xE1o m\u01B0a c\u1ED3ng k\u1EC1nh.";
       return `\u{1F455} **G\u1EE3i \xFD trang ph\u1EE5c${winStats ? " cho " + winStats.label : " h\xF4m nay"} t\u1EA1i ${p.name}:**
 \u2022 **Trang ph\u1EE5c:** ${tempTip}
-\u2022 **V\u1EADt d\u1EE5ng k\xE8m theo:** ${rainTip}` + (n24.gust90Kmh >= 45 ? `
-\u2022 **Ch\u1EA1y xe ngo\xE0i tr\u1EDDi:** L\u01B0u \xFD gi\xF3 gi\u1EADt t\u1EDBi ~${n24.gust90Kmh} km/h, \u01B0u ti\xEAn \xE1o gi\xF3 g\u1ECDn g\xE0ng.` : "");
+\u2022 **V\u1EADt d\u1EE5ng:** ${rainTip}` + (n24.gust90Kmh >= 45 ? `
+\u2022 **Ch\u1EA1y xe:** Gi\xF3 gi\u1EADt t\u1EDBi ~${n24.gust90Kmh} km/h, n\xEAn m\u1EB7c \xE1o gi\xF3 g\u1ECDn g\xE0ng.` : "");
     }
     if (intent === "aqi_health") {
-      const aqiBlock = ctx.aqi ? `\u2022 **Ch\u1EC9 s\u1ED1 US AQI:** **${fmt(ctx.aqi.aqi, 0)} (${ctx.aqi.label})** \xB7 **PM2.5:** ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3 \xB7 **PM10:** ${fmt(ctx.aqi.pm10, 1)} \xB5g/m\xB3
-\u2022 **Khuy\u1EBFn ngh\u1ECB kh\xF4ng kh\xED:** ${ctx.aqi.advice}` : "\u2022 Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED CAMS \u0111ang t\u1EA3i ho\u1EB7c t\u1EA1m thi\u1EBFu (xem m\u1EE5c Kh\xF4ng kh\xED h\xF4m nay \u1EDF cu\u1ED1i Tab 01).";
+      const aqiBlock = ctx.aqi ? `\u2022 **US AQI:** **${fmt(ctx.aqi.aqi, 0)} (${ctx.aqi.label})** \xB7 **PM2.5:** ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3 \xB7 **PM10:** ${fmt(ctx.aqi.pm10, 1)} \xB5g/m\xB3
+\u2022 **Khuy\u1EBFn ngh\u1ECB:** ${ctx.aqi.advice}` : "\u2022 Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED CAMS \u0111ang t\u1EA3i ho\u1EB7c t\u1EA1m thi\u1EBFu (xem m\u1EE5c Kh\xF4ng kh\xED \u1EDF cu\u1ED1i Tab 01).";
       return `\u{1FAC1} **Ch\u1EA5t l\u01B0\u1EE3ng kh\xF4ng kh\xED & B\u1EE9c x\u1EA1 t\u1EA1i ${p.name}:**
 ${aqiBlock}
 \u2022 **Ch\u1EC9 s\u1ED1 UV:** Hi\u1EC7n t\u1EA1i ${E.finite(cur.uv) ? fmt(cur.uv, 1) : "\u2014"} \xB7 \u0110\u1EC9nh h\xF4m nay ${E.finite(n24.uvMax) ? fmt(n24.uvMax, 1) : "\u2014"}.`;
     }
     if (intent === "wind_storm") {
-      return `\u{1F4A8} **Gi\xF3, D\xF4ng l\u1ED1c & C\u1EA3nh b\xE1o thi\xEAn tai t\u1EA1i ${p.name}:**
-\u2022 **Gi\xF3 hi\u1EC7n t\u1EA1i:** **${fmt(cur.windKmh, 0)} km/h** h\u01B0\u1EDBng **${cur.windDir}** \xB7 Gi\xF3 gi\u1EADt t\u1EE9c th\u1EDDi **${fmt(cur.gustKmh, 0)} km/h**
+      return `\u{1F4A8} **Gi\xF3, D\xF4ng l\u1ED1c & C\u1EA3nh b\xE1o t\u1EA1i ${p.name}:**
+\u2022 **Gi\xF3 hi\u1EC7n t\u1EA1i:** **${fmt(cur.windKmh, 0)} km/h** (${cur.windDir}) \xB7 Gi\xF3 gi\u1EADt t\u1EE9c th\u1EDDi **${fmt(cur.gustKmh, 0)} km/h**
 \u2022 **Gi\xF3 gi\u1EADt 24h (ph\xE2n v\u1ECB 90%):** ~**${n24.gust90Kmh} km/h**${winStats ? ` \xB7 Ri\xEAng ${winStats.label} t\u1EDBi ${winStats.windMaxKmh} km/h` : ""}
-\u2022 **NCHMF:** ${ctx.nchmfAlerts.length ? ctx.nchmfAlerts.map((a) => a.title).join(" | ") : "Hi\u1EC7n ch\u01B0a ghi nh\u1EADn b\u1EA3n tin c\u1EA3nh b\xE1o kh\u1EA9n c\u1EA5p kh\u1EDBp khu v\u1EF1c n\xE0y."}
-\u2022 *G\u1EE3i \xFD:* M\u1EDF Tab 05 \u0111\u1EC3 theo d\xF5i tr\u01B0\u1EDDng gi\xF3 ho\xE0n l\u01B0u t\u1EA7ng 850 hPa v\xE0 radar RainViewer tr\u1EF1c ti\u1EBFp.`;
+\u2022 **NCHMF:** ${ctx.nchmfAlerts.length ? ctx.nchmfAlerts.map((a) => a.title).join(" | ") : "Ch\u01B0a ghi nh\u1EADn b\u1EA3n tin c\u1EA3nh b\xE1o kh\u1EA9n c\u1EA5p kh\u1EDBp v\xF9ng n\xE0y."}`;
     }
     if (intent === "model_consensus") {
       const dT = E.finite(mod.aiHybridTempC) && E.finite(mod.emosTempC) ? mod.aiHybridTempC - mod.emosTempC : null;
       const dR = E.finite(mod.aiHybridRainMm) && E.finite(mod.emosRainMm) ? mod.aiHybridRainMm - mod.emosRainMm : null;
-      const consensus = dT != null && Math.abs(dT) >= 2 || dR != null && Math.abs(dR) >= 8 ? "C\xE1c m\xF4 h\xECnh \u0111ang c\xF3 ph\xE2n k\u1EF3 \u0111\xE1ng k\u1EC3 \u2014 n\xEAn theo d\xF5i s\xE1t c\u1EADp nh\u1EADt radar." : "AI Hybrid, ECMWF AIFS v\xE0 t\u1ED5 h\u1EE3p 7 m\xF4 h\xECnh EMOS \u0111\u1ED3ng thu\u1EADn cao.";
+      const consensus = dT != null && Math.abs(dT) >= 2 || dR != null && Math.abs(dR) >= 8 ? "C\xE1c m\xF4 h\xECnh c\xF3 ph\xE2n k\u1EF3 \u0111\xE1ng k\u1EC3 \u2014 theo d\xF5i th\xEAm radar." : "AI Hybrid, ECMWF AIFS v\xE0 7 m\xF4 h\xECnh EMOS \u0111\u1ED3ng thu\u1EADn cao.";
       const bm = ctx.benchmarks;
-      return `\u{1F916} **\u0110\u1ED1i chi\u1EBFu 24h & Hi\u1EC7u ch\u1EC9nh AI t\u1EA1i ${p.name}** (${E.finite(p.elevM) ? "\u0111\u1ED9 cao " + p.elevM + " m" : ""}):
+      return `\u{1F916} **\u0110\u1ED1i chi\u1EBFu 24h & Hi\u1EC7u ch\u1EC9nh AI t\u1EA1i ${p.name}:**
 \u2022 **AI \u0111ang ch\u1EA1y:** ${mod.aiSource}
 \u2022 **Nhi\u1EC7t TB 24h:** AI Hybrid **${E.finite(mod.aiHybridTempC) ? fmt(mod.aiHybridTempC, 1) + "\xB0C" : "\u2014"}** | EMOS **${E.finite(mod.emosTempC) ? fmt(mod.emosTempC, 1) + "\xB0C" : "\u2014"}** | AIFS **${E.finite(mod.aifsTempC) ? fmt(mod.aifsTempC, 1) + "\xB0C" : "\u2014"}**
 \u2022 **T\u1ED5ng m\u01B0a 24h:** AI Hybrid **${E.finite(mod.aiHybridRainMm) ? fmt(mod.aiHybridRainMm, 1) + " mm" : "\u2014"}** | EMOS **${fmt(mod.emosRainMm, 1)} mm** | AIFS **${E.finite(mod.aifsRainMm) ? fmt(mod.aifsRainMm, 1) + " mm" : "\u2014"}**
-\u2022 **M\u1EA1ng l\u01B0\u1EDBi hi\u1EC7u ch\u1EC9nh ${bm.nationalPoints} \u0111i\u1EC3m (WMO + \u0110\u1EAFk L\u1EAFk + Neo chi\u1EBFn l\u01B0\u1EE3c):** C\u1EA3i thi\u1EC7n **+${fmt(bm.wmoSkillVsTb7, 1)}%** tr\xEAn tr\u1EA1m WMO, \u0111\u1ED9 ph\u1EE7 10\u201390% \u0111\u1EA1t **${fmt(bm.nationalLloCov80, 1)}%** \xB7 ${consensus}`;
+` + (!isConcise ? `\u2022 **M\u1EA1ng l\u01B0\u1EDBi ${bm.nationalPoints} \u0111i\u1EC3m Vi\u1EC7t Nam:** C\u1EA3i thi\u1EC7n +${fmt(bm.wmoSkillVsTb7, 1)}% tr\xEAn WMO, \u0111\u1ED9 ph\u1EE7 10\u201390% \u0111\u1EA1t ${fmt(bm.nationalLloCov80, 1)}% \xB7 ${consensus}` : `\u2022 **K\u1EBFt lu\u1EADn:** ${consensus}`);
     }
     if (intent === "week_outlook") {
       const filtered = filterDailyBySlot(ctx.daily7, slot);
@@ -6310,22 +6640,24 @@ ${aqiBlock}
         const label = d.date === todayStr ? "H\xF4m nay" : d.date === tmrStr ? "Ng\xE0y mai" : d.date.slice(5, 10);
         return `\u2022 **${label}:** ${fmt(d.tMin, 0)}\u2013${fmt(d.tMax, 0)}\xB0C \xB7 m\u01B0a **${fmt(d.rainMm, 1)} mm** (${d.rainProbPct ?? "\u2014"}%) \xB7 ${d.cond}`;
       }).join("\n");
+      const best = ctx.weekRanking?.bestDay;
       return `\u{1F4C5} **Xu h\u01B0\u1EDBng ${slot?.label || "7 ng\xE0y t\u1EDBi"} t\u1EA1i ${p.name}:**
-${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
+${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise && best ? `
+\u2728 **G\u1EE3i \xFD \u0111\u1EB9p nh\u1EA5t tu\u1EA7n:** Ng\xE0y **${best.date.slice(5, 10)}** (${best.comfortScore}/100 \u0111i\u1EC3m thu\u1EADn l\u1EE3i).` : "");
     }
     if (intent === "greeting_help") {
-      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI ATMOS-MetLM v1** (t\u1EF1 x\xE2y d\u1EF1ng, 100% mi\u1EC5n ph\xED, ch\u1EA1y tr\u1EF1c ti\u1EBFp trong tr\xECnh duy\u1EC7t kh\xF4ng c\u1EA7n API key):
-\u2022 **Hi\u1EC3u 14 nh\xF3m \xFD \u0111\u1ECBnh kh\xED t\u01B0\u1EE3ng\u2013th\u1EE7y v\u0103n** (${ATMOS_NLP?.trainedSamples || 547} m\u1EABu hu\u1EA5n luy\u1EC7n ti\u1EBFng Vi\u1EC7t c\xF3/kh\xF4ng d\u1EA5u \xB7 \u0111\u1ED9 ch\xEDnh x\xE1c CV **${ATMOS_NLP?.cvAccPct || 91.8}%**).
-\u2022 **Tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi gh\xE9p & khung gi\u1EDD:** vd *"Chi\u1EC1u nay c\xF3 m\u01B0a kh\xF4ng v\xE0 m\u1EB7c g\xEC?"*, *"Phun thu\u1ED1c gi\u1EDD n\xE0o \u0111\u1EB9p?"*, *"Cu\u1ED1i tu\u1EA7n n\xE0y th\u1EBF n\xE0o?"*.
-\u2022 **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn 0-key khi b\u1EADt m\u1EA1ng:** Th\u1EDDi ti\u1EBFt b\u1EA5t k\u1EF3 t\u1EC9nh/th\xE0nh ph\u1ED1 kh\xE1c (*\u0110\xE0 L\u1EA1t, H\xE0 N\u1ED9i, Tokyo...*), S\xF3ng bi\u1EC3n Open-Meteo Marine, \u0110\u1ED9ng \u0111\u1EA5t USGS v\xE0 Ki\u1EBFn th\u1EE9c kh\xED t\u01B0\u1EE3ng Wikipedia.
-\u2022 \u0110\u1ECBa \u0111i\u1EC3m \u0111ang xem: **${p.name}** (${fmt(cur.tempC, 1)}\xB0C \xB7 ${cur.condition}). B\u1EA1n c\u1EA7n h\u1ECFi g\xEC th\xEAm?`;
+      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD ch\xEDnh ATMOS-MetLM v2** (t\u1EF1 x\xE2y d\u1EF1ng ho\xE0n to\xE0n, 100% mi\u1EC5n ph\xED, ch\u1EA1y <1 ms ngay trong tr\xECnh duy\u1EC7t \u2014 kh\xF4ng c\u1EA7n b\u1EA5t k\u1EF3 API key n\xE0o):
+\u2022 **N\u0103ng l\u1EF1c NLP:** ${ATMOS_NLP?.numIntents || 18} nh\xF3m \xFD \u0111\u1ECBnh (${ATMOS_NLP?.trainedSamples || 674} m\u1EABu \xB7 ${ATMOS_NLP?.cvAccPct || 89.9}% CV) + Kho tri th\u1EE9c **${ATMOS_NLP?.kbCount || 27} chuy\xEAn \u0111\u1EC1 kh\xED t\u01B0\u1EE3ng Vi\u1EC7t Nam** t\xEDch h\u1EE3p s\u1EB5n.
+\u2022 **Chuy\xEAn s\xE2u th\u1EF1c t\u1EBF:** H\u1ECFi khung gi\u1EDD m\u01B0a/m\u1EB7c g\xEC, t\u01B0 v\u1EA5n n\xF4ng nghi\u1EC7p (phun thu\u1ED1c BVTV, ph\u01A1i c\xE0 ph\xEA/l\xFAa, t\u01B0\u1EDBi 72h), ch\u1EA5m \u0111i\u1EC3m du l\u1ECBch/ng\xE0y \u0111\u1EB9p nh\u1EA5t tu\u1EA7n, b\xECnh minh/ho\xE0ng h\xF4n & s\u01B0\u01A1ng m\xF9, s\xF4ng ng\xF2i GloFAS.
+\u2022 **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn 0-key:** So s\xE1nh th\u1EDDi ti\u1EBFt 2 th\xE0nh ph\u1ED1, xem b\u1EA5t k\u1EF3 t\u1EC9nh/qu\u1ED1c gia n\xE0o, s\xF3ng bi\u1EC3n Open-Meteo Marine, \u0111\u1ED9ng \u0111\u1EA5t USGS v\xE0 Wikipedia.
+\u2022 \u0110\u1ECBa \u0111i\u1EC3m \u0111ang xem: **${p.name}** (${fmt(cur.tempC, 1)}\xB0C \xB7 ${cur.condition}).`;
     }
     const winSummary = winStats ? `
 \u2022 **Ri\xEAng ${winStats.label}:** **${fmt(winStats.tMin, 0)}\u2013${fmt(winStats.tMax, 0)}\xB0C** \xB7 X\xE1c su\u1EA5t m\u01B0a **${winStats.rainProbPct}%** (~${fmt(winStats.rainSumMm, 1)} mm) \xB7 Gi\xF3 max ${winStats.windMaxKmh} km/h` : "";
     return `\u{1F4CD} **T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt t\u1EA1i ${p.name}** (${p.lat}\xB0B, ${p.lon}\xB0\u0110${E.finite(p.elevM) ? " \xB7 " + p.elevM + " m" : ""}):
 \u2022 **Hi\u1EC7n t\u1EA1i:** **${fmt(cur.tempC, 1)}\xB0C** (c\u1EA3m gi\xE1c ${fmt(cur.feelsC, 1)}\xB0C) \xB7 ${cur.condition} \xB7 \u1EA8m **${fmt(cur.humidityPct, 0)}%** \xB7 Gi\xF3 ${fmt(cur.windKmh, 0)} km/h (${cur.windDir})` + winSummary + `
-\u2022 **24 gi\u1EDD t\u1EDBi:** Nhi\u1EC7t **${fmt(n24.tMinC, 0)}\u2013${fmt(n24.tMaxC, 0)}\xB0C** \xB7 X\xE1c su\u1EA5t m\u01B0a **${n24.rainProbPct}%** (t\u1ED5ng ~**${fmt(n24.rainSumMm, 1)} mm**, d\u1EA3i ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm) \xB7 Gi\u1EADt 90%: ~${n24.gust90Kmh} km/h
-\u2022 **B\u1ED9 AI d\u1EF1 b\xE1o:** ${mod.aiSource}` + (ctx.aqi ? `
+\u2022 **24 gi\u1EDD t\u1EDBi:** Nhi\u1EC7t **${fmt(n24.tMinC, 0)}\u2013${fmt(n24.tMaxC, 0)}\xB0C** \xB7 X\xE1c su\u1EA5t m\u01B0a **${n24.rainProbPct}%** (t\u1ED5ng ~**${fmt(n24.rainSumMm, 1)} mm**, d\u1EA3i ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm)` + (!isConcise ? ` \xB7 Gi\u1EADt 90%: ~${n24.gust90Kmh} km/h
+\u2022 **B\u1ED9 AI d\u1EF1 b\xE1o:** ${mod.aiSource}` : "") + (ctx.aqi ? `
 \u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(ctx.aqi.aqi, 0)}** (${ctx.aqi.label}, PM2.5 ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3)` : "") + alertLine;
   }
   function runAtmosMetLM(rawQuery) {
@@ -6333,172 +6665,53 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
     if (!ctx) {
       return {
         text: "D\u1EEF li\u1EC7u d\u1EF1 b\xE1o cho \u0111\u1ECBa \u0111i\u1EC3m n\xE0y \u0111ang \u0111\u01B0\u1EE3c n\u1EA1p ho\u1EB7c t\u1EA1m th\u1EDDi thi\u1EBFu. B\u1EA1n \u0111\u1EE3i v\xE0i gi\xE2y r\u1ED3i h\u1ECFi l\u1EA1i nh\xE9!",
-        meta: "ATMOS-MetLM v1 \xB7 \u0110ang n\u1EA1p d\u1EEF li\u1EC7u",
+        meta: "ATMOS-MetLM v2 \xB7 \u0110ang n\u1EA1p d\u1EEF li\u1EC7u",
         pred: null,
-        slot: null
+        slot: null,
+        followUps: []
       };
     }
     const pred = predictAtmosIntents(rawQuery);
     const slot = extractTimeSlot(rawQuery);
     const winStats = summarizeHourlyWindow(slot);
-    const primary = pred.top1?.prob >= 0.28 ? pred.top1.intent : "summary_today";
-    const sections = [renderAtmosIntentSection(primary, ctx, slot, winStats)];
-    const skipCompound = /* @__PURE__ */ new Set(["greeting_help", "external_city", "marine_wave", "quake_disaster", "wiki_knowledge"]);
+    const profile = getAiProfile();
+    const style = getAiStyle();
+    let primary = pred.top1?.prob >= 0.26 ? pred.top1.intent : "summary_today";
+    if (primary === "wiki_knowledge") {
+      const kb = queryAtmosKb(rawQuery);
+      if (kb) {
+        aiConvState.lastIntent = "wiki_knowledge";
+        aiConvState.lastTopic = kb.picks[0] || null;
+        return {
+          text: kb.text,
+          meta: `\u26A1 ATMOS-MetLM v2 \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`,
+          pred,
+          slot,
+          followUps: buildFollowUpChips("wiki_knowledge", ctx)
+        };
+      }
+    }
+    const sections = [renderAtmosIntentSection(primary, ctx, slot, winStats, style)];
+    const skipCompound = /* @__PURE__ */ new Set(["greeting_help", "external_city", "city_compare", "marine_wave", "quake_disaster", "wiki_knowledge"]);
     if (pred.top2 && pred.top2.prob >= 0.38 && pred.top2.intent !== primary && !skipCompound.has(primary) && !skipCompound.has(pred.top2.intent)) {
-      sections.push(renderAtmosIntentSection(pred.top2.intent, ctx, slot, winStats));
+      sections.push(renderAtmosIntentSection(pred.top2.intent, ctx, slot, winStats, style));
+    }
+    if ((primary === "summary_today" || primary === "week_outlook") && profile !== "general") {
+      const tail = profileDomainTail(profile, ctx);
+      if (tail) sections.push(tail.trim());
     }
     aiConvState.lastIntent = primary;
     if (slot) aiConvState.lastTimeSlot = slot;
     const pct1 = Math.round((pred.top1?.prob || 0) * 100);
-    const pct2 = sections.length > 1 && pred.top2 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : "";
-    const meta = `\u26A1 ATMOS-MetLM v1 \xB7 ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
-    return { text: sections.join("\n\n"), meta, pred, slot };
-  }
-  function answerWeatherLocally(rawQuery) {
-    return runAtmosMetLM(rawQuery).text;
-  }
-  var discoveredGeminiModels = [];
-  var EXCLUDE_GEMINI_MODEL_RE = /(tts|image|audio|transcribe|lyria|nano-banana|robotics|computer-use|customtools|deep-research|antigravity|embedding|veo|imagen|aqa|bison)/i;
-  function scoreGeminiModel(id) {
-    const s = String(id || "").toLowerCase();
-    if (s === "gemini-pro-latest") return 405;
-    if (s === "gemini-flash-latest") return 395;
-    if (s === "gemini-flash-lite-latest") return 310;
-    let score = 0;
-    const gm = s.match(/^gemini-(\d+(?:\.\d+)?)/);
-    if (gm) {
-      score = parseFloat(gm[1]) * 100;
-      if (s.includes("-pro") || s.includes("argon") || s.includes("carbon")) score += 12;
-      else if (s.includes("flash") && !s.includes("lite")) score += 8;
-      else if (s.includes("hydrogen") || s.includes("neon")) score += 5;
-      else if (s.includes("lite")) score -= 6;
-      if (s.includes("preview")) score -= 4;
-      if (s.includes("exp") || s.includes("001") || s.includes("002")) score -= 8;
-      return score;
-    }
-    const ga = s.match(/^gemma-(\d+(?:\.\d+)?)/);
-    if (ga) return parseFloat(ga[1]) * 40;
-    return 100;
-  }
-  function renderGeminiModelOptions(list, preferredVal) {
-    const sel = $("atmosAiGeminiModel");
-    if (!sel) return;
-    const prev = preferredVal || sel.value || "auto";
-    const baseDefaults = ["gemini-3.8-flash", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash"];
-    const items = list.length ? list : baseDefaults.map((id) => ({ id, displayName: id }));
-    sel.innerHTML = `<option value="auto">\u2728 T\u1EF1 \u0111\u1ED9ng ch\u1ECDn model m\u1EDBi nh\u1EA5t (${esc(items[0]?.id || "Auto")})</option>` + items.map((m) => `<option value="${esc(m.id)}">${esc(m.displayName && m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id)}</option>`).join("");
-    const hasPrev = [...sel.options].some((o) => o.value === prev);
-    sel.value = hasPrev ? prev : "auto";
-  }
-  async function fetchAvailableGeminiModels(apiKey) {
-    const key = String(apiKey || "").trim();
-    const keyStat = $("atmosAiKeyStatus");
-    if (!key) {
-      discoveredGeminiModels = [];
-      renderGeminiModelOptions([], "auto");
-      if (keyStat) keyStat.textContent = isAiWebSearchEnabled() ? "Tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key" : "Ch\u1EBF \u0111\u1ED9 n\u1ED9i b\u1ED9 0-key";
-      return [];
-    }
-    if (keyStat) keyStat.textContent = "\u23F3 \u0110ang n\u1EA1p danh s\xE1ch model\u2026";
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
-      const r = await fetch(url, { signal: timeoutSignal(12e3) });
-      if (!r.ok) {
-        const msg = r.status === 400 || r.status === 403 ? `Key kh\xF4ng h\u1EE3p l\u1EC7 ho\u1EB7c b\u1ECB ch\u1EB7n (HTTP ${r.status})` : `L\u1ED7i n\u1EA1p model (HTTP ${r.status})`;
-        if (keyStat) keyStat.textContent = "\u26A0\uFE0F " + msg;
-        return [];
-      }
-      const j = await r.json();
-      const list = (j?.models || []).filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent")).map((m) => ({ id: String(m.name || "").replace(/^models\//, ""), displayName: m.displayName || "" })).filter((m) => m.id && !EXCLUDE_GEMINI_MODEL_RE.test(m.id)).sort((a, b) => scoreGeminiModel(b.id) - scoreGeminiModel(a.id));
-      discoveredGeminiModels = list;
-      let savedModel = "auto";
-      try {
-        savedModel = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
-      } catch (_e) {
-      }
-      renderGeminiModelOptions(list, savedModel);
-      if (keyStat) {
-        keyStat.textContent = list.length ? `\u2705 \u0110\xE3 n\u1EA1p ${list.length} model (${list[0].id})` : "\u26A0\uFE0F Kh\xF4ng t\xECm th\u1EA5y model generateContent";
-      }
-      return list;
-    } catch (err) {
-      if (keyStat) keyStat.textContent = `\u26A0\uFE0F L\u1ED7i m\u1EA1ng khi t\u1EA3i model`;
-      return [];
-    }
-  }
-  async function askGeminiSingleModel(query, apiKey, modelId, useWebSearch, extraContext = null) {
-    const ctx = buildLiveTelemetryContext();
-    const sysPrompt = "B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\u1EA3 l\u1EDDi ng\u1EAFn g\u1ECDn, th\u1EF1c t\u1EBF, d\u1EC5 hi\u1EC3u b\u1EB1ng ti\u1EBFng Vi\u1EC7t. Khi tr\u1EA3 l\u1EDDi v\u1EC1 \u0111\u1ECBa \u0111i\u1EC3m \u0111ang xem, h\xE3y d\xF9ng ch\xEDnh x\xE1c s\u1ED1 li\u1EC7u JSON ATMOS b\xEAn d\u01B0\u1EDBi. Khi ng\u01B0\u1EDDi d\xF9ng h\u1ECFi th\xF4ng tin th\u1EDDi ti\u1EBFt, thi\xEAn tai ho\u1EB7c ki\u1EBFn th\u1EE9c kh\xED t\u01B0\u1EE3ng b\xEAn ngo\xE0i (\u0111\u1ECBa \u0111i\u1EC3m kh\xE1c, tin t\u1EE9c b\xE3o, hi\u1EC7n t\u01B0\u1EE3ng kh\xED h\u1EADu), h\xE3y s\u1EED d\u1EE5ng c\xF4ng c\u1EE5 t\xECm ki\u1EBFm web v\xE0 tr\xEDch ngu\u1ED3n r\xF5 r\xE0ng (kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u). D\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp ATMOS: " + JSON.stringify(ctx) + (extraContext ? "\nD\u1EEF li\u1EC7u tra c\u1EE9u b\u1ED5 sung v\u1EEBa l\u1EA5y \u0111\u01B0\u1EE3c: " + JSON.stringify(extraContext) : "");
-    const makeBody = (withSearch) => {
-      const body = {
-        contents: [{ role: "user", parts: [{ text: sysPrompt + "\n\nC\xE2u h\u1ECFi c\u1EE7a ng\u01B0\u1EDDi d\xF9ng: " + query }] }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 1024 }
-      };
-      if (withSearch) body.tools = [{ google_search: {} }];
-      return JSON.stringify(body);
+    const pct2 = sections.length > 1 && pred.top2 && pred.top2.prob >= 0.38 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : "";
+    const meta = `\u26A1 ATMOS-MetLM v2 \xB7 ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
+    return {
+      text: sections.join("\n\n"),
+      meta,
+      pred,
+      slot,
+      followUps: buildFollowUpChips(primary, ctx)
     };
-    const allowSearch = useWebSearch && !String(modelId).startsWith("gemma-");
-    const endpoints = [
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`
-    ];
-    if (String(apiKey).startsWith("AQ.")) {
-      endpoints.push(`https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`);
-    }
-    let lastStatus = 0;
-    for (const url of endpoints) {
-      let resp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: timeoutSignal(24e3),
-        body: makeBody(allowSearch)
-      });
-      if (!resp.ok && allowSearch && resp.status === 400) {
-        resp = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: timeoutSignal(22e3),
-          body: makeBody(false)
-        });
-      }
-      if (resp.ok) {
-        const data = await resp.json();
-        const cand = data?.candidates?.[0];
-        const txt = cand?.content?.parts?.map((p) => p.text || "").join("\n").trim();
-        if (!txt) throw new Error("Gemini kh\xF4ng tr\u1EA3 v\u1EC1 n\u1ED9i dung.");
-        const sources = [];
-        const chunks = cand?.groundingMetadata?.groundingChunks || [];
-        for (const ch of chunks) {
-          const uri = ch?.web?.uri;
-          const title = ch?.web?.title;
-          if (typeof uri === "string" && uri.startsWith("https://") && !sources.some((s) => s.url === uri)) {
-            sources.push({ title: title || uri.replace(/^https?:\/\//, "").split("/")[0], url: uri });
-          }
-        }
-        return { text: txt, sources: sources.slice(0, 4), modelUsed: modelId };
-      }
-      lastStatus = resp.status;
-      if (resp.status !== 401 && resp.status !== 403) break;
-    }
-    throw new Error("HTTP " + lastStatus);
-  }
-  async function askGeminiWithContext(query, apiKey, selectedModelId, useWebSearch = true, extraContext = null) {
-    let pool = discoveredGeminiModels;
-    if ((!pool || !pool.length) && apiKey) {
-      pool = await fetchAvailableGeminiModels(apiKey);
-    }
-    const rankedIds = (pool || []).map((m) => m.id);
-    const fallbackOrder = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3-flash-preview", "gemini-2.5-flash"];
-    const rawCands = !selectedModelId || selectedModelId === "auto" ? [...rankedIds.slice(0, 4), ...fallbackOrder] : [selectedModelId, ...rankedIds.slice(0, 3), ...fallbackOrder];
-    const candidates = [...new Set(rawCands.filter(Boolean))].slice(0, 5);
-    let lastErr = null;
-    for (const cand of candidates) {
-      try {
-        return await askGeminiSingleModel(query, apiKey, cand, useWebSearch, extraContext);
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-    throw lastErr || new Error("Kh\xF4ng k\u1EBFt n\u1ED1i \u0111\u01B0\u1EE3c model Gemini n\xE0o");
   }
   function appendAiMessage(role, text, meta = "", opts = {}) {
     const box = $("atmosAiMessages");
@@ -6532,29 +6745,39 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
       };
       msg.appendChild(btn);
     }
+    if (role === "bot" && !opts.loading && Array.isArray(opts.followUps) && opts.followUps.length) {
+      const fWrap = document.createElement("div");
+      fWrap.className = "ai-followups";
+      for (const f of opts.followUps.slice(0, 3)) {
+        if (!f?.label || !f?.query) continue;
+        const fBtn = document.createElement("button");
+        fBtn.type = "button";
+        fBtn.className = "ai-followup-btn";
+        fBtn.textContent = f.label;
+        fBtn.onclick = () => {
+          void handleAiUserQuery(f.query);
+        };
+        fWrap.appendChild(fBtn);
+      }
+      if (fWrap.children.length) msg.appendChild(fWrap);
+    }
     box.appendChild(msg);
     box.scrollTop = box.scrollHeight;
     return msg;
   }
   function syncAiAssistantLocation() {
     const badge = $("atmosAiPlaceBadge");
-    let savedKey = "";
-    try {
-      savedKey = localStorage.getItem(AI_KEY_STORAGE) || "";
-    } catch (_e) {
-    }
     const webOn = isAiWebSearchEnabled();
-    const engine = getAiEnginePreference();
-    const useGemini = engine === "gemini" && !!savedKey;
-    const modeLabel = useGemini ? webOn ? "Gemini + Search" : "Gemini + ATMOS" : webOn ? "ATMOS-MetLM v1 \xB7 Tr\u1EF1c tuy\u1EBFn 0-key" : "ATMOS-MetLM v1 \xB7 N\u1ED9i b\u1ED9 0-key";
+    const profileLabel = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" }[getAiProfile()] || "T\u1ED5ng h\u1EE3p";
+    const modeLabel = webOn ? `ATMOS-MetLM v2 (${profileLabel}) \xB7 Tr\u1EF1c tuy\u1EBFn 0-key` : `ATMOS-MetLM v2 (${profileLabel}) \xB7 N\u1ED9i b\u1ED9 0-key`;
     if (badge) badge.textContent = `${place?.name || "Vi\u1EC7t Nam"} \xB7 ${modeLabel}`;
     const keyStat = $("atmosAiKeyStatus");
     if (keyStat) {
-      keyStat.textContent = useGemini ? webOn ? "\u{1F9E0} Gemini + Google Search" : "\u{1F9E0} Gemini + ATMOS" : engine === "gemini" && !savedKey ? "\u26A0\uFE0F Ch\u01B0a g\u1EAFn Gemini key \u2014 \u0111ang ch\u1EA1y ATMOS-MetLM v1" : "\u26A1 ATMOS-MetLM v1 \u0111ang b\u1EADt";
+      keyStat.textContent = webOn ? "\u26A1 S\u1EB5n s\xE0ng \xB7 Tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key" : "\u26A1 S\u1EB5n s\xE0ng \xB7 Ch\u1EBF \u0111\u1ED9 Offline";
     }
     const metaEl = $("atmosAiModelMeta");
     if (metaEl && ATMOS_NLP && !ATMOS_NLP.stub) {
-      metaEl.textContent = `ATMOS-MetLM v1: ${ATMOS_NLP.numIntents || 14} \xFD \u0111\u1ECBnh \xB7 ${ATMOS_NLP.trainedSamples || 0} m\u1EABu \xB7 ${ATMOS_NLP.cvAccPct || 0}% CV \xB7 <1 ms (mi\u1EC5n ph\xED 0-key).`;
+      metaEl.textContent = `ATMOS-MetLM v2: ${ATMOS_NLP.numIntents || 18} \xFD \u0111\u1ECBnh \xB7 ${ATMOS_NLP.trainedSamples || 0} m\u1EABu (${ATMOS_NLP.cvAccPct || 0}% CV) \xB7 ${ATMOS_NLP.kbCount || 27} chuy\xEAn \u0111\u1EC1 tri th\u1EE9c \xB7 <1 ms.`;
     }
     const drawer = $("atmosAiDrawer");
     if (drawer && !drawer.hidden && live?.base) {
@@ -6563,7 +6786,8 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
         aiGreetedPlaceKey = curKey;
         aiConvState.lastPlaceName = null;
         aiConvState.lastPlaceObj = null;
-        appendAiMessage("bot", answerWeatherLocally("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay"), `ATMOS-MetLM v1 \xB7 ${place?.name}`);
+        const intro = runAtmosMetLM("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay");
+        appendAiMessage("bot", intro.text, intro.meta, { followUps: intro.followUps });
       }
     }
   }
@@ -6573,20 +6797,38 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
     const has = (...words) => words.some((w) => q.includes(w) || norm.includes(w));
     const webEnabled = isAiWebSearchEnabled();
     const pred = predictAtmosIntents(rawQuery);
+    const slot = extractTimeSlot(rawQuery);
     const topIntent = pred.top1?.intent || "summary_today";
     const topProb = pred.top1?.prob || 0;
-    const isConceptual = topIntent === "wiki_knowledge" && topProb >= 0.42 || has("l\xE0 g\xEC", "t\u1EA1i sao", "v\xEC sao", "kh\xE1c nhau", "gi\u1EA3i th\xEDch", "el nino", "el ni\xF1o", "la nina", "la ni\xF1a", "enso", "hi\u1EC7u \u1EE9ng", "ph\u01A1n", "gi\xF3 l\xE0o", "bi\u1EBFn \u0111\u1ED5i kh\xED h\u1EADu", "s\u01B0\u01A1ng mu\u1ED1i", "m\u01B0a axit", "tra c\u1EE9u", "t\xECm tr\xEAn m\u1EA1ng");
-    const isQuake = topIntent === "quake_disaster" && topProb >= 0.45 || has("\u0111\u1ED9ng \u0111\u1EA5t", "d\u01B0 ch\u1EA5n", "s\xF3ng th\u1EA7n", "dong dat");
-    const isMarine = topIntent === "marine_wave" && topProb >= 0.45 || has("s\xF3ng bi\u1EC3n", "h\u1EA3i v\u0103n", "bi\u1EC3n \u0111\u1ED9ng", "ra kh\u01A1i", "t\xE0u thuy\u1EC1n", "chi\u1EC1u cao s\xF3ng", "song bien", "hoang sa", "truong sa");
+    const ctx = buildLiveTelemetryContext();
+    const isConceptual = topIntent === "wiki_knowledge" && topProb >= 0.36 || has("l\xE0 g\xEC", "t\u1EA1i sao", "v\xEC sao", "kh\xE1c nhau", "kh\xE1c g\xEC", "gi\u1EA3i th\xEDch", "el nino", "el ni\xF1o", "la nina", "la ni\xF1a", "enso", "hi\u1EC7u \u1EE9ng", "ph\u01A1n", "gi\xF3 l\xE0o", "s\u01B0\u01A1ng mu\u1ED1i", "ngh\u1ECBch nhi\u1EC7t", "n\u1ED3m \u1EA9m", "glofas", "\u0111i\u1EC3m s\u01B0\u01A1ng", "tra c\u1EE9u", "t\xECm tr\xEAn m\u1EA1ng");
+    const isQuake = topIntent === "quake_disaster" && topProb >= 0.42 || has("\u0111\u1ED9ng \u0111\u1EA5t", "d\u01B0 ch\u1EA5n", "s\xF3ng th\u1EA7n", "dong dat");
+    const isMarine = topIntent === "marine_wave" && topProb >= 0.42 || has("s\xF3ng bi\u1EC3n", "h\u1EA3i v\u0103n", "bi\u1EC3n \u0111\u1ED9ng", "ra kh\u01A1i", "t\xE0u thuy\u1EC1n", "chi\u1EC1u cao s\xF3ng", "song bien", "hoang sa", "truong sa");
+    const isCompare = topIntent === "city_compare" && topProb >= 0.36 || has("so s\xE1nh", "so sanh", "so v\u1EDBi", "so voi", "kh\xE1c g\xEC gi\u1EEFa", "n\u01A1i n\xE0o n\xF3ng", "n\u01A1i n\xE0o m\xE1t", "ch\u1ED7 n\xE0o m\u01B0a", "ben nao", "cho nao");
     let extPlaces = !isConceptual ? extractExternalPlaces(rawQuery) : [];
-    const isFollowUpPlace = !extPlaces.length && !isConceptual && !isQuake && aiConvState.lastPlaceName && (/\b(o do|noi do|tai do|cho do|the con|vay con|con ngay mai|con cuoi tuan|con o do)\b/.test(" " + norm + " ") || /\b(ở đó|nơi đó|tại đó|chỗ đó|thế còn|vậy còn)\b/.test(q));
+    const isFollowUpPlace = !extPlaces.length && !isConceptual && !isQuake && aiConvState.lastPlaceName && (/\b(o do|noi do|tai do|cho do|the con|vay con|con ngay mai|con cuoi tuan|con 7 ngay|con o do)\b/.test(" " + norm + " ") || /\b(ở đó|nơi đó|tại đó|chỗ đó|thế còn|vậy còn)\b/.test(q));
     if (isFollowUpPlace) {
       extPlaces = [aiConvState.lastPlaceName];
     }
     if (webEnabled && isQuake) {
       try {
         const qk = await fetchRecentQuakes();
-        return { text: qk.text, sources: qk.sources, meta: `\u26A1 ATMOS-MetLM v1 \u2192 USGS Earthquake (${Math.round(topProb * 100)}%)` };
+        return { text: qk.text, sources: qk.sources, followUps: buildFollowUpChips("quake_disaster", ctx), meta: `\u26A1 ATMOS-MetLM v2 \u2192 USGS Earthquake (${Math.round(topProb * 100)}%)` };
+      } catch (_e) {
+      }
+    }
+    if (webEnabled && isCompare && extPlaces.length >= 1) {
+      try {
+        const cmp = await comparePlacesWeather(extPlaces, ctx);
+        if (cmp) {
+          return {
+            text: cmp.text,
+            sources: [{ title: "Open-Meteo Global Weather + CAMS", url: "https://open-meteo.com/" }],
+            actionPlace: cmp.actionPlace,
+            followUps: buildFollowUpChips("city_compare", ctx),
+            meta: `\u26A1 ATMOS-MetLM v2 \xB7 city_compare ${Math.round(topProb * 100)}% \u2192 Open-Meteo`
+          };
+        }
       } catch (_e) {
       }
     }
@@ -6607,13 +6849,14 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
           }
         }
         const mar = await fetchMarineForecast(targetLoc, targetName);
-        return { text: mar.text, sources: mar.sources, actionPlace, meta: `\u26A1 ATMOS-MetLM v1 \u2192 Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
+        return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips("marine_wave", ctx), meta: `\u26A1 ATMOS-MetLM v2 \u2192 Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
       } catch (_e) {
       }
     }
     if (webEnabled && extPlaces.length) {
       try {
-        const results = (await Promise.all(extPlaces.map((p) => fetchExternalPlaceWeather(p)))).filter(Boolean);
+        const subInt = (pred.top2?.prob >= 0.35 ? pred.top2.intent : null) || (topIntent === "travel_plan" || topIntent === "outfit_advice" ? topIntent : null);
+        const results = (await Promise.all(extPlaces.map((p) => fetchExternalPlaceWeather(p, slot, subInt)))).filter(Boolean);
         if (results.length) {
           if (results.length === 1) {
             aiConvState.lastPlaceName = results[0].name;
@@ -6623,16 +6866,43 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
             text: results.map((r) => r.text).join("\n\n"),
             sources: [{ title: "Open-Meteo Global Weather + CAMS", url: "https://open-meteo.com/" }],
             actionPlace: results.length === 1 ? results[0].placeObj : null,
-            meta: `\u26A1 ATMOS-MetLM v1 \u2192 Open-Meteo Global (${pred.elapsedMs.toFixed(1)} ms)`
+            followUps: buildFollowUpChips("external_city", ctx, results.length === 1 ? results[0].name : null),
+            meta: `\u26A1 ATMOS-MetLM v2 \u2192 Open-Meteo Global (${pred.elapsedMs.toFixed(1)} ms)`
           };
         }
       } catch (_e) {
       }
     }
-    if (webEnabled && isConceptual) {
-      const wk = await searchWikipediaWeather(rawQuery);
-      if (wk) {
-        return { text: wk.text, sources: wk.sources, meta: `\u26A1 ATMOS-MetLM v1 \u2192 Wikipedia Tr\u1EF1c tuy\u1EBFn (${Math.round(topProb * 100)}%)` };
+    if (isConceptual) {
+      const kb = queryAtmosKb(rawQuery);
+      if (kb && kb.topScore >= 0.3) {
+        let wikiSrc = [];
+        let extraWiki = "";
+        if (webEnabled && kb.topScore < 0.42) {
+          try {
+            const wk = await searchWikipediaWeather(rawQuery);
+            if (wk?.sources) wikiSrc = wk.sources;
+            if (wk?.text && kb.topScore < 0.35) extraWiki = "\n\n" + wk.text;
+          } catch (_e) {
+          }
+        }
+        aiConvState.lastIntent = "wiki_knowledge";
+        aiConvState.lastTopic = kb.picks[0] || null;
+        return {
+          text: kb.text + extraWiki,
+          sources: wikiSrc,
+          followUps: buildFollowUpChips("wiki_knowledge", ctx),
+          meta: `\u26A1 ATMOS-MetLM v2 \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`
+        };
+      }
+      if (webEnabled) {
+        const wk = await searchWikipediaWeather(rawQuery);
+        if (wk) {
+          return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 ATMOS-MetLM v2 \u2192 Wikipedia Tr\u1EF1c tuy\u1EBFn (${Math.round(topProb * 100)}%)` };
+        }
+      }
+      if (kb) {
+        return { text: kb.text, sources: [], followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 ATMOS-MetLM v2 \xB7 Tri th\u1EE9c nh\xFAng (${kb.elapsedMs.toFixed(1)} ms)` };
       }
     }
     if (!isFollowUpPlace && !extPlaces.length) {
@@ -6640,72 +6910,56 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
       aiConvState.lastPlaceObj = null;
     }
     const metRes = runAtmosMetLM(rawQuery);
-    return { text: metRes.text, sources: [], meta: metRes.meta };
+    return { text: metRes.text, sources: [], followUps: metRes.followUps || [], meta: metRes.meta };
   }
   async function handleAiUserQuery(rawQ) {
     const q = String(rawQ || "").trim();
     if (!q) return;
     appendAiMessage("user", q);
-    let apiKey = "", modelId = "auto";
-    try {
-      apiKey = localStorage.getItem(AI_KEY_STORAGE) || "";
-      modelId = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
-    } catch (_e) {
-    }
-    const engine = getAiEnginePreference();
+    aiConvState.history.push(q);
+    if (aiConvState.history.length > 12) aiConvState.history.shift();
+    const pred = predictAtmosIntents(q);
+    const norm = normalizeViForNlp(q);
     const webEnabled = isAiWebSearchEnabled();
-    const wantsGemini = engine === "gemini" && !!apiKey;
-    const loadingMsg = wantsGemini || webEnabled ? appendAiMessage("bot", wantsGemini ? "\u23F3 \u0110ang t\u1ED5ng h\u1EE3p v\u1EDBi Gemini LLM\u2026" : "\u23F3 ATMOS-MetLM v1 \u0111ang x\u1EED l\xFD & tra c\u1EE9u tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
+    const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
+    const loadingMsg = needsWeb ? appendAiMessage("bot", "\u23F3 ATMOS-MetLM v2 \u0111ang tra c\u1EE9u d\u1EEF li\u1EC7u m\u1EDF tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
-      if (wantsGemini) {
-        try {
-          const res2 = await askGeminiWithContext(q, apiKey, modelId, webEnabled);
-          if (loadingMsg) loadingMsg.remove();
-          appendAiMessage("bot", res2.text, `\u{1F9E0} Gemini (${res2.modelUsed || modelId})${res2.sources.length ? " \xB7 Google Search" : " \xB7 ATMOS JSON"}`, { sources: res2.sources });
-          return;
-        } catch (err) {
-          const fallbackRes = await resolveAiAnswerOnlineOrLocal(q);
-          if (loadingMsg) loadingMsg.remove();
-          appendAiMessage("bot", fallbackRes.text, `${fallbackRes.meta} (D\u1EF1 ph\xF2ng: ${err.message})`, { sources: fallbackRes.sources, actionPlace: fallbackRes.actionPlace });
-          return;
-        }
-      }
       const res = await resolveAiAnswerOnlineOrLocal(q);
       if (loadingMsg) loadingMsg.remove();
-      appendAiMessage("bot", res.text, res.meta, { sources: res.sources, actionPlace: res.actionPlace });
+      appendAiMessage("bot", res.text, res.meta, { sources: res.sources, actionPlace: res.actionPlace, followUps: res.followUps });
     } catch (err) {
       if (loadingMsg) loadingMsg.remove();
       const metRes = runAtmosMetLM(q);
-      appendAiMessage("bot", metRes.text, `${metRes.meta} (${err.message})`);
+      appendAiMessage("bot", metRes.text, `${metRes.meta} (${err.message})`, { followUps: metRes.followUps });
     }
   }
   function initAiAssistant() {
     if (aiAssistantInitialized) return;
     const fab = $("atmosAiFab"), drawer = $("atmosAiDrawer"), closeBtn = $("atmosAiCloseBtn");
     const setBtn = $("atmosAiSettingsBtn"), setPane = $("atmosAiSettings"), clrBtn = $("atmosAiClearBtn");
-    const engSel = $("atmosAiEngine"), keyIn = $("atmosAiGeminiKey"), modSel = $("atmosAiGeminiModel"), webChk = $("atmosAiWebSearch");
-    const saveKeyBtn = $("atmosAiSaveKey"), loadModBtn = $("atmosAiLoadModels"), delKeyBtn = $("atmosAiDelKey");
+    const profSel = $("atmosAiProfile"), styleSel = $("atmosAiStyle"), webChk = $("atmosAiWebSearch");
     const form = $("atmosAiForm"), input = $("atmosAiInput");
     if (!fab || !drawer || !form || !input) return;
     aiAssistantInitialized = true;
-    let savedKey = "";
     try {
-      savedKey = localStorage.getItem(AI_KEY_STORAGE) || "";
-      const m = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
-      const eng = getAiEnginePreference();
-      if (engSel) engSel.value = eng;
-      if (keyIn && savedKey) keyIn.value = savedKey;
-      renderGeminiModelOptions([], m);
+      if (profSel) profSel.value = getAiProfile();
+      if (styleSel) styleSel.value = getAiStyle();
       if (webChk) webChk.checked = isAiWebSearchEnabled();
     } catch (_e) {
     }
-    if (savedKey) {
-      void fetchAvailableGeminiModels(savedKey);
-    }
-    if (engSel) {
-      engSel.onchange = () => {
+    if (profSel) {
+      profSel.onchange = () => {
         try {
-          localStorage.setItem(AI_ENGINE_STORAGE, engSel.value === "gemini" ? "gemini" : "atmos");
+          localStorage.setItem(AI_PROFILE_STORAGE, profSel.value || "general");
+        } catch (_e) {
+        }
+        syncAiAssistantLocation();
+      };
+    }
+    if (styleSel) {
+      styleSel.onchange = () => {
+        try {
+          localStorage.setItem(AI_STYLE_STORAGE, styleSel.value || "detailed");
         } catch (_e) {
         }
         syncAiAssistantLocation();
@@ -6720,14 +6974,6 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
         syncAiAssistantLocation();
       };
     }
-    if (modSel) {
-      modSel.onchange = () => {
-        try {
-          localStorage.setItem(AI_MODEL_STORAGE, modSel.value || "auto");
-        } catch (_e) {
-        }
-      };
-    }
     const openDrawer = (open) => {
       drawer.hidden = !open;
       fab.setAttribute("aria-expanded", open ? "true" : "false");
@@ -6735,7 +6981,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
         syncAiAssistantLocation();
         if (!$("atmosAiMessages")?.children.length) {
           const intro = runAtmosMetLM("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay");
-          appendAiMessage("bot", intro.text, intro.meta);
+          appendAiMessage("bot", intro.text, intro.meta, { followUps: intro.followUps });
         }
         setTimeout(() => input.focus(), 60);
       }
@@ -6753,65 +6999,10 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}`;
         aiConvState.lastPlaceObj = null;
         aiConvState.lastIntent = null;
         aiConvState.lastTimeSlot = null;
+        aiConvState.lastTopic = null;
+        aiConvState.history = [];
         const intro = runAtmosMetLM("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay");
-        appendAiMessage("bot", intro.text, `H\u1ED9i tho\u1EA1i m\u1EDBi \xB7 ${intro.meta}`);
-      };
-    }
-    if (loadModBtn) {
-      loadModBtn.onclick = async () => {
-        const k = (keyIn?.value || "").trim();
-        if (!k) {
-          appendAiMessage("bot", "H\xE3y d\xE1n Google API Key v\xE0o \xF4 ph\xEDa tr\xEAn r\u1ED3i b\u1EA5m **\u{1F504} T\u1EA3i model**.");
-          return;
-        }
-        const list = await fetchAvailableGeminiModels(k);
-        if (list.length) {
-          appendAiMessage("bot", `\u{1F504} \u0110\xE3 n\u1EA1p **${list.length} model** t\u1EEB Google API. C\xE1c model m\u1EDBi nh\u1EA5t \u0111\u1EE9ng \u0111\u1EA7u: ${list.slice(0, 6).map((m) => "`" + m.id + "`").join(", ")}.`);
-        } else {
-          appendAiMessage("bot", "\u26A0\uFE0F Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c danh s\xE1ch model t\u1EEB Google API. Ki\u1EC3m tra l\u1EA1i API key ho\u1EB7c quy\u1EC1n Gemini Developer API.");
-        }
-      };
-    }
-    if (saveKeyBtn) {
-      saveKeyBtn.onclick = async () => {
-        const k = (keyIn?.value || "").trim();
-        const chosenModel = modSel?.value || "auto";
-        const nextEngine = k ? "gemini" : "atmos";
-        try {
-          localStorage.setItem(AI_KEY_STORAGE, k);
-          localStorage.setItem(AI_MODEL_STORAGE, chosenModel);
-          localStorage.setItem(AI_ENGINE_STORAGE, nextEngine);
-          if (webChk) localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? "1" : "0");
-        } catch (_e) {
-        }
-        if (engSel) engSel.value = nextEngine;
-        syncAiAssistantLocation();
-        if (k) {
-          const list = await fetchAvailableGeminiModels(k);
-          if (setPane) setPane.hidden = true;
-          if (list.length) {
-            appendAiMessage("bot", `\u2705 \u0110\xE3 l\u01B0u API Key, chuy\u1EC3n sang **Gemini LLM** v\xE0 n\u1EA1p **${list.length} model m\u1EDBi nh\u1EA5t** (\u01B0u ti\xEAn **${modSel?.value === "auto" ? list[0].id : modSel?.value}**).`);
-          } else {
-            appendAiMessage("bot", "\u0110\xE3 l\u01B0u API Key nh\u01B0ng ch\u01B0a n\u1EA1p \u0111\u01B0\u1EE3c danh s\xE1ch model; h\u1EC7 th\u1ED1ng s\u1EBD t\u1EF1 th\u1EED c\xE1c model chu\u1EA9n ho\u1EB7c l\xF9i v\u1EC1 ATMOS-MetLM v1.");
-          }
-        } else {
-          if (setPane) setPane.hidden = true;
-        }
-      };
-    }
-    if (delKeyBtn) {
-      delKeyBtn.onclick = () => {
-        try {
-          localStorage.removeItem(AI_KEY_STORAGE);
-          localStorage.setItem(AI_ENGINE_STORAGE, "atmos");
-        } catch (_e) {
-        }
-        discoveredGeminiModels = [];
-        renderGeminiModelOptions([], "auto");
-        if (keyIn) keyIn.value = "";
-        if (engSel) engSel.value = "atmos";
-        syncAiAssistantLocation();
-        appendAiMessage("bot", "\u0110\xE3 x\xF3a Gemini API Key \u2014 chuy\u1EC3n v\u1EC1 b\u1ED9 n\xE3o t\u1EF1 x\xE2y d\u1EF1ng **ATMOS-MetLM v1 (mi\u1EC5n ph\xED \xB7 ch\u1EA1y ngay)**.");
+        appendAiMessage("bot", intro.text, `H\u1ED9i tho\u1EA1i m\u1EDBi \xB7 ${intro.meta}`, { followUps: intro.followUps });
       };
     }
     document.querySelectorAll("#atmosAiChips [data-ai-q]").forEach((btn) => {

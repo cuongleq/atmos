@@ -302,58 +302,50 @@
 </section>
 
 <footer><strong>ATMOS</strong><span>Dữ liệu: Open-Meteo · NOAA · ECMWF · DWD · JMA · ECCC · Météo-France · UKMO · ERA5 · CAMS · USGS · RainViewer · NCHMF</span><span>Mã nguồn mở · Tổ hợp 7 mô hình vật lý + AI ECMWF AIFS &amp; AI Hybrid Toàn quốc 30 điểm · Đối chiếu thêm NCHMF khi có thiên tai.</span></footer></main>
-<button type="button" id="atmosAiFab" class="ai-fab" aria-label="Mở Trợ lý AI thời tiết ATMOS" aria-expanded="false">🤖 <span>Trợ lý AI</span></button>
-<aside id="atmosAiDrawer" class="ai-drawer" hidden aria-label="Trợ lý AI Khí tượng ATMOS">
+<button type="button" id="atmosAiFab" class="ai-fab" aria-label="Mở Trợ lý AI ATMOS-MetLM v2" aria-expanded="false">⚡ <span>Trợ lý ATMOS</span></button>
+<aside id="atmosAiDrawer" class="ai-drawer" hidden aria-label="Trợ lý AI Khí tượng ATMOS-MetLM v2">
   <div class="ai-drawer-head">
     <div class="ai-drawer-title">
-      <strong>🤖 Trợ lý AI ATMOS</strong>
-      <span id="atmosAiPlaceBadge">Chế độ Offline Thông minh · Theo dõi thời tiết trực tiếp</span>
+      <strong>⚡ Trợ lý AI ATMOS-MetLM v2</strong>
+      <span id="atmosAiPlaceBadge">Tự xây dựng · 100% Miễn phí 0-key · &lt;1 ms</span>
     </div>
     <div class="ai-drawer-actions">
-      <button type="button" id="atmosAiSettingsBtn" class="ai-icon-btn" title="Cấu hình Gemini API (tùy chọn)" aria-label="Cấu hình Gemini API">⚙️</button>
+      <button type="button" id="atmosAiSettingsBtn" class="ai-icon-btn" title="Tùy chỉnh Trợ lý ATMOS-MetLM v2" aria-label="Tùy chỉnh Trợ lý ATMOS-MetLM v2">⚙️</button>
       <button type="button" id="atmosAiClearBtn" class="ai-icon-btn" title="Xóa lịch sử hội thoại" aria-label="Xóa hội thoại">🗑️</button>
       <button type="button" id="atmosAiCloseBtn" class="ai-icon-btn" title="Thu gọn trợ lý" aria-label="Đóng">✕</button>
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>Bộ não AI &amp; Trực tuyến 0-key</strong> <span id="atmosAiKeyStatus" class="tiny">⚡ ATMOS-MetLM v1 đang bật</span></div>
+    <div><strong>⚡ ATMOS-MetLM v2 (Trợ lý chính · Miễn phí 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div id="atmosAiModelMeta" class="tiny">Mô hình NLP + Tri thức khí tượng Việt Nam nhúng trực tiếp (18 ý định · 89.9% CV · 27 chuyên đề).</div>
     <div class="ai-settings-row">
-      <select id="atmosAiEngine" aria-label="Chọn mô hình AI">
-        <option value="atmos" selected>⚡ ATMOS-MetLM v1 (Tự xây dựng · Miễn phí · Chạy ngay)</option>
-        <option value="gemini">🧠 Google Gemini LLM (BYOK · dùng API Key)</option>
-      </select>
-    </div>
-    <div id="atmosAiModelMeta" class="tiny">Mô hình NLP khí tượng tiếng Việt tự huấn luyện (14 ý định · 91.8% CV · &lt;1 ms trên trình duyệt).</div>
-    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Open-Meteo, Marine, USGS, Wikipedia &amp; Google Search)</label>
-    <div class="ai-settings-row">
-      <input id="atmosAiGeminiKey" type="password" placeholder="Dán Google Gemini API Key (AIza... hoặc AQ...)" autocomplete="off">
-      <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
-        <option value="auto" selected>✨ Tự động chọn model mới nhất (Auto)</option>
-        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-        <option value="gemini-4-argon">gemini-4-argon</option>
-        <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
-        <option value="gemini-flash-latest">gemini-flash-latest</option>
-        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+      <select id="atmosAiProfile" aria-label="Chuyên ngành tư vấn">
+        <option value="general" selected>🧭 Tổng hợp (Mặc định)</option>
+        <option value="agri">🌾 Nông nghiệp (Phun thuốc · Phơi sấy · Tưới tiêu)</option>
+        <option value="travel">🧳 Du lịch &amp; Di chuyển (Lịch trình · Đường đi)</option>
+        <option value="marine">⛵ Biển đảo &amp; Ngư nghiệp (Sóng · Gió khơi)</option>
       </select>
     </div>
     <div class="ai-settings-row">
-      <button type="button" id="atmosAiSaveKey" class="primary">Lưu &amp; Tải model</button>
-      <button type="button" id="atmosAiLoadModels" class="secondary">🔄 Tải model</button>
-      <button type="button" id="atmosAiDelKey" class="secondary">Xóa key</button>
-      <span class="tiny">Khóa chỉ lưu cục bộ trong <code>localStorage</code> trình duyệt.</span>
+      <select id="atmosAiStyle" aria-label="Phong cách trả lời">
+        <option value="detailed" selected>📋 Chi tiết &amp; Phân tích đa mô hình</option>
+        <option value="concise">⚡ Ngắn gọn thực dụng (TL;DR)</option>
+      </select>
     </div>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tra cứu trực tuyến 0-key (Thành phố toàn cầu, Sóng biển, Động đất USGS, Wikipedia)</label>
   </div>
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Chiều nay có mưa không và mặc gì?">☀️ Chiều nay mưa &amp; mặc gì?</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Phun thuốc hoặc phơi đồ khung giờ nào đẹp?">🌾 Phun thuốc / phơi đồ giờ nào đẹp?</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Cuối tuần này thời tiết thế nào?">📅 Cuối tuần này thế nào?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?">🌾 Tư vấn nông nghiệp &amp; phun thuốc</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Trong 7 ngày tới ngày nào đẹp nhất để đi chơi hoặc tổ chức ngoài trời?">🧳 Ngày nào đẹp nhất tuần?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="So sánh thời tiết Đà Lạt và Hà Nội hôm nay">⚖️ So sánh Đà Lạt &amp; Hà Nội</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Thời tiết Đà Lạt hôm nay và 3 ngày tới thế nào?">🌍 Thời tiết Đà Lạt</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?">🌐 La Niña là gì?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Mấy giờ mặt trời mọc lặn hôm nay và có sương mù không?">🌅 Mặt trời mọc/lặn &amp; sương mù</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và khác gì El Niño?">📚 La Niña khác gì El Niño?</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">
-    <input id="atmosAiInput" type="text" placeholder="Hỏi tự nhiên bằng tiếng Việt có/không dấu: chiều nay mưa không, Đà Lạt, sông suối, sóng biển…" autocomplete="off" required>
+    <input id="atmosAiInput" type="text" placeholder="Hỏi tiếng Việt tự nhiên (có/không dấu): chiều nay mưa, phun thuốc, ngày đẹp nhất tuần, so sánh 2 nơi…" autocomplete="off" required>
     <button type="submit" class="primary">Gửi</button>
   </form>
 </aside>

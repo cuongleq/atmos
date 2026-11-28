@@ -29,12 +29,26 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 STATIONS: dict[str, dict[str, Any]] = {
-    "hcm": {
-        "name": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
-        "wmo": "48900",
-        "icao": "VVTS",
-        "lat": 10.8231,
-        "lon": 106.6297,
+    "caobang": {
+        "name": "Cao Bằng",
+        "wmo": "48808",
+        "icao": None,
+        "lat": 22.6700,
+        "lon": 106.2500,
+    },
+    "langson": {
+        "name": "Lạng Sơn",
+        "wmo": "48830",
+        "icao": None,
+        "lat": 21.8300,
+        "lon": 106.7700,
+    },
+    "sonla": {
+        "name": "Sơn La",
+        "wmo": "48806",
+        "icao": None,
+        "lat": 21.3300,
+        "lon": 103.9000,
     },
     "hanoi": {
         "name": "Hà Nội (Nội Bài)",
@@ -43,40 +57,33 @@ STATIONS: dict[str, dict[str, Any]] = {
         "lat": 21.0285,
         "lon": 105.8542,
     },
-    "danang": {
-        "name": "Đà Nẵng",
-        "wmo": "48855",
-        "icao": "VVDN",
-        "lat": 16.0544,
-        "lon": 108.2022,
+    "haiphong": {
+        "name": "Hải Phòng (Phù Liễn)",
+        "wmo": "48826",
+        "icao": None,
+        "lat": 20.8000,
+        "lon": 106.6300,
     },
-    "nhatrang": {
-        "name": "Nha Trang",
-        "wmo": "48877",
-        "icao": "VVCR",
-        "lat": 12.2395,
-        "lon": 109.1960,
-    },
-    "cantho": {
-        "name": "Cần Thơ",
-        "wmo": "48914",
-        "icao": "VVCT",
-        "lat": 10.0452,
-        "lon": 105.7469,
-    },
-    "quynhon": {
-        "name": "Quy Nhơn",
-        "wmo": "48870",
-        "icao": "VVPC",
-        "lat": 13.7700,
-        "lon": 109.2200,
+    "thanhhoa": {
+        "name": "Thanh Hóa",
+        "wmo": "48840",
+        "icao": None,
+        "lat": 19.8000,
+        "lon": 105.7800,
     },
     "vinh": {
         "name": "Vinh (Nghệ An)",
         "wmo": "48845",
         "icao": "VVVH",
-        "lat": 18.7376,
-        "lon": 105.6708,
+        "lat": 18.7000,
+        "lon": 105.6700,
+    },
+    "donghoi": {
+        "name": "Đồng Hới (Quảng Bình)",
+        "wmo": "48848",
+        "icao": "VVDH",
+        "lat": 17.5200,
+        "lon": 106.5800,
     },
     "hue": {
         "name": "Huế (Phú Bài)",
@@ -84,6 +91,62 @@ STATIONS: dict[str, dict[str, Any]] = {
         "icao": "VVPB",
         "lat": 16.4015,
         "lon": 107.7026,
+    },
+    "danang": {
+        "name": "Đà Nẵng",
+        "wmo": "48855",
+        "icao": "VVDN",
+        "lat": 16.0544,
+        "lon": 108.2022,
+    },
+    "pleiku": {
+        "name": "Pleiku (Gia Lai)",
+        "wmo": "48866",
+        "icao": "VVPK",
+        "lat": 13.9800,
+        "lon": 108.0000,
+    },
+    "quynhon": {
+        "name": "Quy Nhơn",
+        "wmo": "48870",
+        "icao": "VVQN",
+        "lat": 13.7700,
+        "lon": 109.2200,
+    },
+    "nhatrang": {
+        "name": "Nha Trang",
+        "wmo": "48877",
+        "icao": "VVNT",
+        "lat": 12.2395,
+        "lon": 109.1960,
+    },
+    "phanthiet": {
+        "name": "Phan Thiết (Bình Thuận)",
+        "wmo": "48887",
+        "icao": "VVPT",
+        "lat": 10.9300,
+        "lon": 108.1000,
+    },
+    "hcm": {
+        "name": "TP. Hồ Chí Minh (Tân Sơn Nhất)",
+        "wmo": "48900",
+        "icao": "VVTS",
+        "lat": 10.8231,
+        "lon": 106.6297,
+    },
+    "phuquoc": {
+        "name": "Phú Quốc (Kiên Giang)",
+        "wmo": "48917",
+        "icao": "VVPQ",
+        "lat": 10.2200,
+        "lon": 103.9700,
+    },
+    "camau": {
+        "name": "Cà Mau",
+        "wmo": "48914",
+        "icao": "VVCM",
+        "lat": 9.1700,
+        "lon": 105.1700,
     },
 }
 
@@ -301,7 +364,9 @@ def fetch_previous_runs_model(
 
 def fetch_live_metar(out_dir: Path) -> dict[str, Any]:
     """Best-effort live AviationWeather METAR snapshot for VN stations."""
-    icaos = ",".join(v["icao"] for v in STATIONS.values())
+    icaos = ",".join(v["icao"] for v in STATIONS.values() if v.get("icao"))
+    if not icaos:
+        return {"ok": False, "error": "No ICAO codes"}
     url = f"https://aviationweather.gov/api/data/metar?ids={icaos}&hours=24&format=json"
     out_path = out_dir / "live_metar.json"
     try:

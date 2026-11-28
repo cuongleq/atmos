@@ -1235,31 +1235,32 @@ var AtmosApp = (() => {
     }
     return null;
   }
-  function useDeviceLocation(isAuto = false) {
+  function useDeviceLocation(isAuto = false, onDone = null) {
     const btn = $("geoBtn");
     const note = $("geoNote");
     if (geoBusy) return;
     geoBusy = true;
     if (btn) btn.disabled = true;
-    if (note && !isAuto) note.textContent = "\u0110ang x\xE1c \u0111\u1ECBnh v\u1ECB tr\xED c\u1EE7a b\u1EA1n\u2026";
-    const done = (msg) => {
+    if (note) note.textContent = isAuto ? "\u0110ang \u0111\u1ECBnh v\u1ECB thi\u1EBFt b\u1ECB t\u1EE9c th\u1EDDi\u2026" : "\u0110ang x\xE1c \u0111\u1ECBnh v\u1ECB tr\xED ch\xEDnh x\xE1c c\u1EE7a b\u1EA1n\u2026";
+    const done = (msg, located = false) => {
       geoBusy = false;
       if (btn) btn.disabled = false;
       if (note && msg) note.textContent = msg;
+      if (typeof onDone === "function") onDone(located);
     };
     const fallbackToIp = async (whyGps) => {
       const ipLoc = await fetchIpLocation();
       if (ipLoc && E.finite(ipLoc.lat) && E.finite(ipLoc.lon)) {
         const name = ipLoc.name || await reverseGeocode(ipLoc.lat, ipLoc.lon) || "V\u1ECB tr\xED c\u1EE7a t\xF4i";
-        place = { id: "gps", name, lat: ipLoc.lat, lon: ipLoc.lon, utcOffset: 7, fromGps: true };
-        done("\u0110\xE3 l\u1EA5y v\u1ECB tr\xED theo m\u1EA1ng" + (name ? ": " + name : "") + (whyGps ? " (do GPS: " + whyGps + ")." : "."));
+        place = { id: "gps", name, lat: ipLoc.lat, lon: ipLoc.lon, utcOffset: Math.round(ipLoc.lon / 15), fromGps: true };
+        done("\u0110\u1ECBnh v\u1ECB t\u1EE9c th\u1EDDi theo m\u1EA1ng" + (name ? ": " + name : "") + (whyGps ? " (GPS: " + whyGps + ")." : "."), true);
         loadForecast();
         return;
       }
       if (isAuto) {
-        done("");
+        done("Ch\u01B0a \u0111\u1ECBnh v\u1ECB \u0111\u01B0\u1EE3c thi\u1EBFt b\u1ECB; d\xF9ng v\u1ECB tr\xED g\u1EA7n nh\u1EA5t \u0111\xE3 l\u01B0u.", false);
       } else {
-        done("Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c v\u1ECB tr\xED (" + (whyGps || "kh\xF4ng ph\u1EA3n h\u1ED3i") + "). V\u1ECB tr\xED \u0111ang xem gi\u1EEF nguy\xEAn.");
+        done("Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c v\u1ECB tr\xED (" + (whyGps || "kh\xF4ng ph\u1EA3n h\u1ED3i") + "). V\u1ECB tr\xED \u0111ang xem gi\u1EEF nguy\xEAn.", false);
       }
     };
     if (!navigator.geolocation) {
@@ -1273,17 +1274,32 @@ var AtmosApp = (() => {
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
       const name = await reverseGeocode(lat, lon);
-      place = { id: "gps", name: name || "V\u1ECB tr\xED c\u1EE7a t\xF4i", lat, lon, utcOffset: 7, fromGps: true };
-      done("\u0110\xE3 d\xF9ng v\u1ECB tr\xED thi\u1EBFt b\u1ECB" + (name ? ": " + name : "") + ". Ch\u1ECDn l\u1EA1i \u0111\u1ECBa \u0111i\u1EC3m kh\xE1c s\u1EBD t\u1EAFt ch\u1EBF \u0111\u1ED9 n\xE0y.");
+      place = { id: "gps", name: name || "V\u1ECB tr\xED c\u1EE7a t\xF4i", lat, lon, utcOffset: Math.round(lon / 15), fromGps: true };
+      done("\u0110\xE3 \u0111\u1ECBnh v\u1ECB thi\u1EBFt b\u1ECB t\u1EE9c th\u1EDDi" + (name ? ": " + name : "") + ".", true);
       loadForecast();
     }, (err) => {
       const why = { 1: "quy\u1EC1n v\u1ECB tr\xED b\u1ECB t\u1EEB ch\u1ED1i", 2: "kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c t\xEDn hi\u1EC7u GPS", 3: "h\u1EBFt th\u1EDDi gian ch\u1EDD GPS" }[err.code] || "kh\xF4ng r\xF5 nguy\xEAn nh\xE2n";
-      if (isAuto && err.code === 1) {
-        done("");
-        return;
-      }
       fallbackToIp(why);
-    }, { enableHighAccuracy: false, timeout: 1e4, maximumAge: 3e5 });
+    }, { enableHighAccuracy: !isAuto, timeout: isAuto ? 6e3 : 1e4, maximumAge: isAuto ? 6e4 : 0 });
+  }
+  function initInstantDeviceLocation() {
+    let resolved = false;
+    let fallbackLoaded = false;
+    notice("liveStatus", "\u0110ang \u0111\u1ECBnh v\u1ECB thi\u1EBFt b\u1ECB t\u1EE9c th\u1EDDi \u0111\u1EC3 n\u1EA1p d\u1EF1 b\xE1o t\u1EA1i v\u1ECB tr\xED c\u1EE7a b\u1EA1n\u2026");
+    const safetyTimer = setTimeout(() => {
+      if (!resolved) {
+        fallbackLoaded = true;
+        loadForecast();
+      }
+    }, 1600);
+    useDeviceLocation(true, (located) => {
+      resolved = true;
+      clearTimeout(safetyTimer);
+      if (!located && !fallbackLoaded) {
+        fallbackLoaded = true;
+        loadForecast();
+      }
+    });
   }
   async function reverseGeocode(lat, lon) {
     try {
@@ -2305,7 +2321,8 @@ var AtmosApp = (() => {
     if (best) return best;
     const pooled = AI_MODELS.pooled?.[variable];
     if (pooled) {
-      return { bundle: pooled, sourceLabel: "AI g\u1ED9p 8 tr\u1EA1m WMO", isPooled: true };
+      const stCount = Object.keys(AI_MODELS.stations || {}).length || 17;
+      return { bundle: pooled, sourceLabel: `AI g\u1ED9p ${stCount} tr\u1EA1m WMO`, isPooled: true };
     }
     return null;
   }
@@ -5269,11 +5286,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     renderProtocol();
     renderAiBenchmark();
     renderTest();
-    loadForecast();
+    initInstantDeviceLocation();
     setTimeout(fetchLatestNchmf, 1200);
-    if (!restoreSavedPlace()) {
-      setTimeout(() => useDeviceLocation(true), 800);
-    }
   }
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") {

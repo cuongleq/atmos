@@ -1300,33 +1300,34 @@ async function fetchIpLocation() {
   return null;
 }
 
-function useDeviceLocation(isAuto = false) {
+function useDeviceLocation(isAuto = false, onDone = null) {
   const btn = $('geoBtn');
   const note = $('geoNote');
   if (geoBusy) return;
   geoBusy = true;
   if (btn) btn.disabled = true;
-  if (note && !isAuto) note.textContent = 'Đang xác định vị trí của bạn…';
+  if (note) note.textContent = isAuto ? 'Đang định vị thiết bị tức thời…' : 'Đang xác định vị trí chính xác của bạn…';
 
-  const done = msg => {
+  const done = (msg, located = false) => {
     geoBusy = false;
     if (btn) btn.disabled = false;
     if (note && msg) note.textContent = msg;
+    if (typeof onDone === 'function') onDone(located);
   };
 
   const fallbackToIp = async (whyGps) => {
     const ipLoc = await fetchIpLocation();
     if (ipLoc && E.finite(ipLoc.lat) && E.finite(ipLoc.lon)) {
       const name = ipLoc.name || (await reverseGeocode(ipLoc.lat, ipLoc.lon)) || 'Vị trí của tôi';
-      place = { id: 'gps', name, lat: ipLoc.lat, lon: ipLoc.lon, utcOffset: 7, fromGps: true };
-      done('Đã lấy vị trí theo mạng' + (name ? ': ' + name : '') + (whyGps ? ' (do GPS: ' + whyGps + ').' : '.'));
+      place = { id: 'gps', name, lat: ipLoc.lat, lon: ipLoc.lon, utcOffset: Math.round(ipLoc.lon / 15), fromGps: true };
+      done('Định vị tức thời theo mạng' + (name ? ': ' + name : '') + (whyGps ? ' (GPS: ' + whyGps + ').' : '.'), true);
       loadForecast();
       return;
     }
     if (isAuto) {
-      done('');
+      done('Chưa định vị được thiết bị; dùng vị trí gần nhất đã lưu.', false);
     } else {
-      done('Không lấy được vị trí (' + (whyGps || 'không phản hồi') + '). Vị trí đang xem giữ nguyên.');
+      done('Không lấy được vị trí (' + (whyGps || 'không phản hồi') + '). Vị trí đang xem giữ nguyên.', false);
     }
   };
 
@@ -1342,17 +1343,33 @@ function useDeviceLocation(isAuto = false) {
   navigator.geolocation.getCurrentPosition(async pos => {
     const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
     const name = await reverseGeocode(lat, lon);
-    place = { id: 'gps', name: name || 'Vị trí của tôi', lat, lon, utcOffset: 7, fromGps: true };
-    done('Đã dùng vị trí thiết bị' + (name ? ': ' + name : '') + '. Chọn lại địa điểm khác sẽ tắt chế độ này.');
+    place = { id: 'gps', name: name || 'Vị trí của tôi', lat, lon, utcOffset: Math.round(lon / 15), fromGps: true };
+    done('Đã định vị thiết bị tức thời' + (name ? ': ' + name : '') + '.', true);
     loadForecast();
   }, err => {
     const why = { 1: 'quyền vị trí bị từ chối', 2: 'không lấy được tín hiệu GPS', 3: 'hết thời gian chờ GPS' }[err.code] || 'không rõ nguyên nhân';
-    if (isAuto && err.code === 1) {
-      done('');
-      return;
-    }
     fallbackToIp(why);
-  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  }, { enableHighAccuracy: !isAuto, timeout: isAuto ? 6000 : 10000, maximumAge: isAuto ? 60000 : 0 });
+}
+
+function initInstantDeviceLocation() {
+  let resolved = false;
+  let fallbackLoaded = false;
+  notice('liveStatus', 'Đang định vị thiết bị tức thời để nạp dự báo tại vị trí của bạn…');
+  const safetyTimer = setTimeout(() => {
+    if (!resolved) {
+      fallbackLoaded = true;
+      loadForecast();
+    }
+  }, 1600);
+  useDeviceLocation(true, located => {
+    resolved = true;
+    clearTimeout(safetyTimer);
+    if (!located && !fallbackLoaded) {
+      fallbackLoaded = true;
+      loadForecast();
+    }
+  });
 }
 
 async function reverseGeocode(lat, lon) {
@@ -2658,7 +2675,8 @@ function pickAiBundle(variable) {
   if (best) return best;
   const pooled = AI_MODELS.pooled?.[variable];
   if (pooled) {
-    return { bundle: pooled, sourceLabel: 'AI gộp 8 trạm WMO', isPooled: true };
+    const stCount = Object.keys(AI_MODELS.stations || {}).length || 17;
+    return { bundle: pooled, sourceLabel: `AI gộp ${stCount} trạm WMO`, isPooled: true };
   }
   return null;
 }
@@ -5867,15 +5885,10 @@ export async function initApp() {
   renderProtocol();
   renderAiBenchmark();
   renderTest();
-  loadForecast();
+  initInstantDeviceLocation();
 
   // Tự động kiểm tra bản tin NCHMF mới nhất từ máy chủ
   setTimeout(fetchLatestNchmf, 1200);
-
-  // Chỉ tự động lấy vị trí lúc khởi động nếu người dùng chưa chọn địa điểm trước đó
-  if (!restoreSavedPlace()) {
-    setTimeout(() => useDeviceLocation(true), 800);
-  }
 }
 
 if (typeof document !== 'undefined') {

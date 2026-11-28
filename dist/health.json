@@ -1,6 +1,6 @@
 {
   "status": "healthy",
-  "timestamp": "2026-11-28T13:21:20.283Z",
+  "timestamp": "2026-11-28T13:28:14.425Z",
   "checks": {
     "webapp": {
       "ok": true,

@@ -3000,6 +3000,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var radarLayer = null;
   var alertLayer = null;
   var radarInitialized = false;
+  var radarBaseLayer = null;
+  var radarLabelLayer = null;
+  var radarDarkMode = true;
   var radarFrames = null;
   var radarTimer = 0;
   var radarFadeLayer = null;
@@ -3070,6 +3073,52 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       title: disasterLoc.name
     }).addTo(radarMap).bindTooltip(esc(disasterLoc.name));
   }
+  function applyRadarBasemap(dark) {
+    radarDarkMode = !!dark;
+    const btn = $("mapBasemapToggle");
+    if (btn) btn.textContent = radarDarkMode ? "\u{1F6F0}\uFE0F V\u1EC7 tinh" : "\u{1F319} N\u1EC1n t\u1ED1i";
+    if (!radarMap || typeof L === "undefined") return;
+    if (radarBaseLayer) {
+      try {
+        radarMap.removeLayer(radarBaseLayer);
+      } catch (_e) {
+      }
+    }
+    if (radarLabelLayer) {
+      try {
+        radarMap.removeLayer(radarLabelLayer);
+      } catch (_e) {
+      }
+    }
+    if (!radarMap.getPane("labelsPane")) {
+      const lp = radarMap.createPane("labelsPane");
+      lp.style.zIndex = "430";
+      lp.style.pointerEvents = "none";
+    }
+    if (radarDarkMode) {
+      radarBaseLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        maxZoom: 19,
+        attribution: "&copy; CARTO &copy; OpenStreetMap"
+      }).addTo(radarMap);
+      radarLabelLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        maxZoom: 19,
+        pane: "labelsPane"
+      }).addTo(radarMap);
+    } else {
+      radarBaseLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri"
+      }).addTo(radarMap);
+      radarLabelLayer = L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png", {
+        subdomains: "abcd",
+        maxZoom: 19,
+        pane: "labelsPane"
+      }).addTo(radarMap);
+    }
+    radarBaseLayer.bringToBack();
+  }
   async function initRadar() {
     if (radarInitialized) return;
     radarInitialized = true;
@@ -3095,16 +3144,13 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         worldCopyJump: true,
         attributionControl: true
       });
-      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 19,
-        attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
-      }).addTo(radarMap);
+      applyRadarBasemap(radarDarkMode);
       radarFrames = { host: data.host, frames, index: frames.length - 1 };
       const latest = frames[frames.length - 1];
       const radarTileOpts = { tileSize: 512, zoomOffset: -1, maxNativeZoom: 7, maxZoom: 18, attribution: "RainViewer" };
       radarLayer = L.tileLayer(
         `${data.host}${latest.path}/512/{z}/{x}/{y}/2/1_1.png`,
-        { ...radarTileOpts, opacity: RADAR_OPACITY }
+        { ...radarTileOpts, opacity: anim.on ? 0.15 : RADAR_OPACITY }
       ).addTo(radarMap);
       radarFadeLayer = L.tileLayer(
         `${data.host}${latest.path}/512/{z}/{x}/{y}/2/1_1.png`,
@@ -3238,9 +3284,10 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       top.style.opacity = "0";
     }
     const base = radarLayer && radarLayer.getContainer ? radarLayer.getContainer() : null;
+    const targetOp = anim.on ? "0.15" : String(RADAR_OPACITY);
     if (base) {
       base.style.transition = "none";
-      base.style.opacity = String(RADAR_OPACITY);
+      base.style.opacity = targetOp;
     }
     if (toNow && radarFrames && radarFrames.frames.length > 1) {
       radarShowFrame(radarFrames.frames.length - 1, false);
@@ -3259,6 +3306,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (on) {
       if (!radarFrames || radarFrames.frames.length < 2) return;
       radarPlaying = true;
+      if (radarLayer) radarLayer.setOpacity(RADAR_OPACITY);
       const b = $('radarPlay');
       if (b) b.textContent = "\u23F8 T\u1EA1m d\u1EEBng radar";
       radarStep();
@@ -3285,6 +3333,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   }
   var ANIM_HOURS = 36;
   var ANIM_CHUNK = 140;
+  var ANIM_NATIVE = 0.25;
   var ANIM_NEEDS = {
     airmass: ["temperature_850hPa", "wind_speed_850hPa", "wind_direction_850hPa"],
     wind: ["wind_speed_10m", "wind_direction_10m"],
@@ -3306,15 +3355,14 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       windDir: "wind_direction_850hPa",
       hasParticles: true,
       stops: [
-        [2, "#1e3a8a"],
-        [8, "#1d4ed8"],
-        [12, "#0284c7"],
-        [15, "#22d3ee"],
-        [18, "#34d399"],
-        [21, "#facc15"],
-        [24, "#f97316"],
-        [28, "#dc2626"],
-        [32, "#991b1b"]
+        [4, "#1d4ed8"],
+        [9, "#2563eb"],
+        [12.5, "#0ea5e9"],
+        [15, "#14b8a6"],
+        [17, "#eab308"],
+        [19.5, "#f97316"],
+        [22.5, "#ef4444"],
+        [26, "#991b1b"]
       ]
     },
     wind: {
@@ -3326,13 +3374,13 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       windDir: "wind_direction_10m",
       hasParticles: true,
       stops: [
-        [0, "#2f6f9f"],
-        [10, "#4fa3c7"],
-        [20, "#57c0a8"],
-        [32, "#8fd14f"],
-        [45, "#f2c14e"],
-        [60, "#f08a3c"],
-        [80, "#e05252"],
+        [0, "#1e3a8a"],
+        [10, "#0284c7"],
+        [20, "#14b8a6"],
+        [32, "#22c55e"],
+        [45, "#eab308"],
+        [60, "#f97316"],
+        [80, "#ef4444"],
         [110, "#c026d3"]
       ]
     },
@@ -3342,13 +3390,13 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       kind: "scalar",
       field: "temperature_2m",
       stops: [
-        [12, "#2b4a8b"],
-        [18, "#3f8fc4"],
-        [23, "#63c2a8"],
-        [28, "#f2d24e"],
-        [33, "#ef8a3c"],
-        [38, "#d93838"],
-        [42, "#a01f5a"]
+        [10, "#1d4ed8"],
+        [16, "#0ea5e9"],
+        [21, "#14b8a6"],
+        [26, "#eab308"],
+        [31, "#f97316"],
+        [36, "#ef4444"],
+        [41, "#991b1b"]
       ]
     },
     pressure: {
@@ -3363,8 +3411,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         [994, "#7c3aed"],
         [1002, "#2563eb"],
         [1008, "#06b6d4"],
-        [1012, "#34d399"],
-        [1016, "#facc15"],
+        [1012, "#10b981"],
+        [1016, "#eab308"],
         [1022, "#f97316"],
         [1030, "#dc2626"]
       ]
@@ -3374,21 +3422,23 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       unit: "%",
       kind: "scalar",
       field: "cloud_cover",
-      stops: [[0, "#101a2c"], [15, "#2c3f55"], [40, "#5b6f85"], [70, "#8d9bad"], [100, "#e8eef5"]]
+      minAlphaAt: [10, 45],
+      stops: [[10, "#334155"], [35, "#64748b"], [65, "#94a3b8"], [95, "#f1f5f9"]]
     },
     rain: {
       label: "L\u01B0\u1EE3ng m\u01B0a",
       unit: "mm/gi\u1EDD",
       kind: "scalar",
       field: "precipitation",
+      minAlphaAt: [0.05, 0.45],
       stops: [
-        [0.02, "#1b3a6b"],
-        [0.5, "#2f7fc1"],
-        [2, "#43b06b"],
-        [5, "#e8d24a"],
-        [10, "#e0762f"],
-        [20, "#d03434"],
-        [40, "#b03ad0"]
+        [0.05, "#0ea5e9"],
+        [0.5, "#2563eb"],
+        [2, "#10b981"],
+        [5, "#eab308"],
+        [10, "#f97316"],
+        [20, "#ef4444"],
+        [40, "#c026d3"]
       ]
     },
     storm: {
@@ -3397,14 +3447,14 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       kind: "scalar",
       field: "storm_index",
       derived: true,
+      minAlphaAt: [0.16, 0.36],
       stops: [
-        [0.15, "#1d3b2f"],
-        [0.35, "#3f7a44"],
-        [0.5, "#c9c04a"],
-        [0.65, "#ef9a35"],
-        [0.8, "#e0503a"],
-        [0.92, "#b02fb0"],
-        [1, "#e8e0ff"]
+        [0.18, "#15803d"],
+        [0.4, "#65a30d"],
+        [0.55, "#eab308"],
+        [0.7, "#f97316"],
+        [0.85, "#dc2626"],
+        [0.96, "#a855f7"]
       ]
     }
   };
@@ -3412,24 +3462,35 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const n = parseInt(h.slice(1), 16);
     return h.length > 7 ? [n >> 16 & 255, n >> 8 & 255, n & 255, n >>> 24 & 255] : [n >> 16 & 255, n >> 8 & 255, n & 255, 255];
   }
-  function animColour(stops, v) {
+  function animColour(stops, v, spec) {
     if (!E.finite(v)) return null;
-    if (v <= stops[0][0]) return hexToRgb(stops[0][1]);
-    const last = stops[stops.length - 1];
-    if (v >= last[0]) return hexToRgb(last[1]);
-    for (let i = 1; i < stops.length; i++) {
-      if (v > stops[i][0]) continue;
-      const [v0, c0] = stops[i - 1], [v1, c1] = stops[i];
-      const f = (v - v0) / (v1 - v0);
-      const a = hexToRgb(c0), b = hexToRgb(c1);
-      return [
-        Math.round(a[0] + (b[0] - a[0]) * f),
-        Math.round(a[1] + (b[1] - a[1]) * f),
-        Math.round(a[2] + (b[2] - a[2]) * f),
-        Math.round(a[3] + (b[3] - a[3]) * f)
-      ];
+    let alphaFade = 1;
+    if (spec?.minAlphaAt) {
+      const [a0, a1] = spec.minAlphaAt;
+      if (v <= a0) return [0, 0, 0, 0];
+      if (v < a1) alphaFade = (v - a0) / (a1 - a0);
     }
-    return hexToRgb(last[1]);
+    let rgba;
+    if (v <= stops[0][0]) rgba = hexToRgb(stops[0][1]);
+    else if (v >= stops[stops.length - 1][0]) rgba = hexToRgb(stops[stops.length - 1][1]);
+    else {
+      rgba = hexToRgb(stops[stops.length - 1][1]);
+      for (let i = 1; i < stops.length; i++) {
+        if (v > stops[i][0]) continue;
+        const [v0, c0] = stops[i - 1], [v1, c1] = stops[i];
+        const f = (v - v0) / (v1 - v0);
+        const a = hexToRgb(c0), b = hexToRgb(c1);
+        rgba = [
+          Math.round(a[0] + (b[0] - a[0]) * f),
+          Math.round(a[1] + (b[1] - a[1]) * f),
+          Math.round(a[2] + (b[2] - a[2]) * f),
+          Math.round(a[3] + (b[3] - a[3]) * f)
+        ];
+        break;
+      }
+    }
+    if (alphaFade < 1) rgba[3] = Math.round(rgba[3] * alphaFade);
+    return rgba;
   }
   var anim = {
     on: false,
@@ -3437,6 +3498,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     varKey: "airmass",
     hour: 0,
     grid: null,
+    vel: null,
     cache: /* @__PURE__ */ new Map(),
     timer: 0,
     raf: 0,
@@ -3446,23 +3508,27 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     dragging: false
   };
   var animAutoStarted = false;
-  var ANIM_MARGIN = 1.25;
-  var ANIM_TIERS = [
-    { maxSpan: 1e9, step: 1, n: 15 },
-    // nhìn cả khu vực
-    { maxSpan: 14, step: 0.5, n: 15 },
-    // vùng rộng, ô 0,5°
-    { maxSpan: 7, step: 0.25, n: 15 },
-    // vùng vừa, ô 0,25°
-    { maxSpan: 3.5, step: 0.25, n: 13 }
-    // phóng to, vùng nhỏ, ô vẫn 0,25°
-  ];
+  var ANIM_MARGIN = 1.28;
+  function animTiersForCurrentView() {
+    let lonSpan = 16, latSpan = 9, aspect = 1.85;
+    if (radarMap) {
+      const b = radarMap.getBounds();
+      lonSpan = Math.max(1.5, Math.abs(b.getEast() - b.getWest()));
+      latSpan = Math.max(1, Math.abs(b.getNorth() - b.getSouth()));
+      const sz = radarMap.getSize();
+      if (sz && sz.y > 0) aspect = Math.max(0.65, Math.min(2.8, sz.x / sz.y));
+    }
+    return [196, 126, 88].map((maxPts) => {
+      let cols = Math.max(8, Math.round(Math.sqrt(maxPts * aspect)));
+      let rows = Math.max(7, Math.floor(maxPts / cols));
+      while (cols * rows > maxPts && cols > 8) cols--;
+      const stepX = Math.max(ANIM_NATIVE, lonSpan * ANIM_MARGIN / Math.max(1, cols - 1));
+      const stepY = Math.max(ANIM_NATIVE, latSpan * ANIM_MARGIN / Math.max(1, rows - 1));
+      return { cols, rows, n: cols, stepX, stepY, step: Math.max(stepX, stepY) };
+    });
+  }
   function animTierForView() {
-    if (!radarMap) return ANIM_TIERS[2];
-    const b = radarMap.getBounds();
-    const span = Math.max(Math.abs(b.getEast() - b.getWest()), Math.abs(b.getNorth() - b.getSouth()));
-    for (const t of ANIM_TIERS) if (span * ANIM_MARGIN <= t.maxSpan) return t;
-    return ANIM_TIERS[ANIM_TIERS.length - 1];
+    return animTiersForCurrentView()[0];
   }
   function animCenterForView() {
     if (!radarMap) return { lat: place.lat, lon: place.lon };
@@ -3471,15 +3537,19 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   }
   function animGridCoversView(grid, grow) {
     if (!grid || !radarMap) return false;
-    const g = grow == null ? 0.15 : grow;
+    const g = grow == null ? 0.04 : grow;
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+    const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
     const b = radarMap.getBounds();
-    const west = grid.lon0 - (grid.n - 1) * grid.step * g;
-    const east = grid.lon0 + (grid.n - 1) * grid.step * (1 + g);
-    const south = grid.lat0 - (grid.n - 1) * grid.step * g;
-    const north = grid.lat0 + (grid.n - 1) * grid.step * (1 + g);
+    const spanX = (cols - 1) * stepX;
+    const spanY = (rows - 1) * stepY;
+    const west = grid.lon0 - spanX * g;
+    const east = grid.lon0 + spanX * (1 + g);
+    const south = grid.lat0 - spanY * g;
+    const north = grid.lat0 + spanY * (1 + g);
     return b.getWest() >= west && b.getEast() <= east && b.getSouth() >= south && b.getNorth() <= north;
   }
-  var animCacheKey = (center, tier, fields) => center.lat.toFixed(2) + "," + center.lon.toFixed(2) + "," + tier.step.toFixed(3) + "," + fields.join("+");
+  var animCacheKey = (center, tier, fields) => center.lat.toFixed(2) + "," + center.lon.toFixed(2) + "," + (tier.cols || tier.n) + "x" + (tier.rows || tier.n) + "," + (tier.stepX || tier.step).toFixed(2) + "," + (tier.stepY || tier.step).toFixed(2) + "," + fields.join("+");
   async function fetchAnimChunk(lats, lons, fields, attempt = 0) {
     const u = new URLSearchParams({
       latitude: lats.join(","),
@@ -3509,14 +3579,15 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const fields = ANIM_NEEDS[varKey] || [ANIM_SCALES[varKey].field];
     const key = animCacheKey(center, tier, fields);
     if (anim.cache.has(key)) return anim.cache.get(key);
-    const n = tier.n, step = tier.step;
-    const lat0 = center.lat - (n - 1) * step / 2;
-    const lon0 = center.lon - (n - 1) * step / 2;
+    const cols = tier.cols || tier.n, rows = tier.rows || tier.n;
+    const stepX = tier.stepX || tier.step, stepY = tier.stepY || tier.step;
+    const lat0 = center.lat - (rows - 1) * stepY / 2;
+    const lon0 = center.lon - (cols - 1) * stepX / 2;
     const lats = [], lons = [];
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        lats.push((lat0 + j * step).toFixed(4));
-        lons.push((lon0 + i * step).toFixed(4));
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        lats.push((lat0 + j * stepY).toFixed(4));
+        lons.push((lon0 + i * stepX).toFixed(4));
       }
     }
     const total = Math.ceil(lats.length / ANIM_CHUNK);
@@ -3527,38 +3598,42 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       if (part) pts.push(...part);
       done++;
       if (onProgress) onProgress(done, total);
-      if (s + ANIM_CHUNK < lats.length) await new Promise((r) => setTimeout(r, 600));
+      if (s + ANIM_CHUNK < lats.length) await new Promise((r) => setTimeout(r, 450));
     }
-    if (pts.length < n * n * 0.6) {
-      throw new Error("ch\u1EC9 t\u1EA3i \u0111\u01B0\u1EE3c " + pts.length + "/" + n * n + " \u0111i\u1EC3m");
+    if (pts.length < cols * rows * 0.6) {
+      throw new Error("ch\u1EC9 t\u1EA3i \u0111\u01B0\u1EE3c " + pts.length + "/" + cols * rows + " \u0111i\u1EC3m");
     }
     const hours = pts[0].hourly.time.slice(0, ANIM_HOURS);
     const grid = {
       lat0,
       lon0,
-      n,
-      step,
+      n: cols,
+      cols,
+      rows,
+      step: tier.step,
+      stepX,
+      stepY,
       hours,
       fields: {},
       varKey,
-      missing: n * n - pts.length,
-      km: Math.round(step * 111)
+      missing: cols * rows - pts.length,
+      km: Math.round(tier.step * 111)
     };
     for (const f of fields) {
-      const flat = new Float32Array(n * n * hours.length).fill(NaN);
+      const flat = new Float32Array(cols * rows * hours.length).fill(NaN);
       for (let idx = 0; idx < pts.length; idx++) {
-        const row = idx / n | 0, col = idx % n;
+        const row = idx / cols | 0, col = idx % cols;
         const arr = pts[idx].hourly[f];
-        if (!arr || row >= n) continue;
-        const base = (row * n + col) * hours.length;
+        if (!arr || row >= rows) continue;
+        const base = (row * cols + col) * hours.length;
         for (let h = 0; h < hours.length; h++) flat[base + h] = arr[h] == null ? NaN : arr[h];
       }
       grid.fields[f] = flat;
     }
     if (varKey === "storm" && grid.fields.cape) {
       const nh2 = hours.length;
-      const idx = new Float32Array(n * n * nh2).fill(NaN);
-      for (let i = 0; i < n * n * nh2; i++) {
+      const idx = new Float32Array(cols * rows * nh2).fill(NaN);
+      for (let i = 0; i < cols * rows * nh2; i++) {
         const r = E.lightningIndex({
           cape: grid.fields.cape[i],
           liftedIndex: grid.fields.lifted_index ? grid.fields.lifted_index[i] : null,
@@ -3572,16 +3647,15 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     return grid;
   }
   async function fetchAnimGridWithFallback(varKey, tier, center, onProgress) {
-    let i = ANIM_TIERS.indexOf(tier);
-    if (i < 0) i = ANIM_TIERS.length - 1;
-    const start = i;
+    const tiers = animTiersForCurrentView();
     let lastErr = null;
-    for (; i >= 0; i--) {
+    for (let i = 0; i < tiers.length; i++) {
+      const curTier = i === 0 && tier ? tier : tiers[i];
       try {
-        const g = await fetchAnimGrid(varKey, ANIM_TIERS[i], center, onProgress);
-        if (i < start) {
-          g.fallbackFrom = ANIM_TIERS[start].step;
-          g.fallbackTo = ANIM_TIERS[i].step;
+        const g = await fetchAnimGrid(varKey, curTier, center, onProgress);
+        if (i > 0) {
+          g.fallbackFrom = tiers[0].step;
+          g.fallbackTo = curTier.step;
         }
         return g;
       } catch (e) {
@@ -3594,68 +3668,143 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   function animSample(grid, field, fx, fy, hour) {
     const flat = grid.fields[field];
     if (!flat) return null;
-    const n = grid.n, nh = grid.hours.length;
-    const gx = Math.max(0, Math.min(1, fx)) * (n - 1);
-    const gy = Math.max(0, Math.min(1, fy)) * (n - 1);
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n, nh = grid.hours.length;
+    const gx = Math.max(0, Math.min(1, fx)) * (cols - 1);
+    const gy = Math.max(0, Math.min(1, fy)) * (rows - 1);
     const x0 = Math.floor(gx), y0 = Math.floor(gy);
-    const x1 = Math.min(n - 1, x0 + 1), y1 = Math.min(n - 1, y0 + 1);
+    const x1 = Math.min(cols - 1, x0 + 1), y1 = Math.min(rows - 1, y0 + 1);
     const tx = gx - x0, ty = gy - y0;
-    const at = (x, y) => flat[(y * n + x) * nh + hour];
+    const at = (x, y) => flat[(y * cols + x) * nh + hour];
     const v = [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
     if (!v.every(E.finite)) return null;
     return (v[0] * (1 - tx) + v[1] * tx) * (1 - ty) + (v[2] * (1 - tx) + v[3] * tx) * ty;
   }
-  var animParticles = [];
-  var ANIM_PARTICLE_BASE = 1100;
-  function animVisibleFraction(grid) {
-    if (!radarMap) return { x0: 0, y0: 0, x1: 1, y1: 1, area: 1 };
-    const b = radarMap.getBounds();
-    const span = (grid.n - 1) * grid.step;
-    const fx0 = (b.getWest() - grid.lon0) / span, fx1 = (b.getEast() - grid.lon0) / span;
-    const fy0 = (b.getSouth() - grid.lat0) / span, fy1 = (b.getNorth() - grid.lat0) / span;
-    const x0 = Math.max(0, Math.min(1, fx0)), x1 = Math.max(0, Math.min(1, fx1));
-    const y0 = Math.max(0, Math.min(1, fy0)), y1 = Math.max(0, Math.min(1, fy1));
-    return { x0, y0, x1, y1, area: Math.max(0, (x1 - x0) * (y1 - y0)) };
+  function cubic1D(p0, p1, p2, p3, t) {
+    if (!E.finite(p1) || !E.finite(p2)) return null;
+    if (!E.finite(p0)) p0 = p1;
+    if (!E.finite(p3)) p3 = p2;
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
   }
-  function animSpawn(p, vis) {
-    p.x = vis.x0 + Math.random() * (vis.x1 - vis.x0);
-    p.y = vis.y0 + Math.random() * (vis.y1 - vis.y0);
-    p.age = 20 + Math.random() * 110;
-    p.fade = 0;
+  function animSampleSmooth(grid, field, fx, fy, hour) {
+    const flat = grid.fields[field];
+    if (!flat) return null;
+    if (fx < -0.02 || fx > 1.02 || fy < -0.02 || fy > 1.02) return null;
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n, nh = grid.hours.length;
+    const gx = Math.max(0, Math.min(1, fx)) * (cols - 1);
+    const gy = Math.max(0, Math.min(1, fy)) * (rows - 1);
+    const x1 = Math.min(cols - 1, Math.floor(gx)), y1 = Math.min(rows - 1, Math.floor(gy));
+    const x0 = Math.max(0, x1 - 1), x2 = Math.min(cols - 1, x1 + 1), x3 = Math.min(cols - 1, x1 + 2);
+    const y0 = Math.max(0, y1 - 1), y2 = Math.min(rows - 1, y1 + 1), y3 = Math.min(rows - 1, y1 + 2);
+    const tx = gx - x1, ty = gy - y1;
+    const at = (x, y) => flat[(y * cols + x) * nh + hour];
+    const r0 = cubic1D(at(x0, y0), at(x1, y0), at(x2, y0), at(x3, y0), tx);
+    const r1 = cubic1D(at(x0, y1), at(x1, y1), at(x2, y1), at(x3, y1), tx);
+    const r2 = cubic1D(at(x0, y2), at(x1, y2), at(x2, y2), at(x3, y2), tx);
+    const r3 = cubic1D(at(x0, y3), at(x1, y3), at(x2, y3), at(x3, y3), tx);
+    return cubic1D(r0, r1, r2, r3, ty);
+  }
+  var animParticles = [];
+  var ANIM_PARTICLE_BASE = 760;
+  function clearParticlesCanvas() {
+    const pc = $("animParticles");
+    if (pc && pc.width && pc.height) {
+      pc.getContext("2d").clearRect(0, 0, pc.width, pc.height);
+    }
+  }
+  function animSpawnPx(p, w, h) {
+    p.x = Math.random() * w;
+    p.y = Math.random() * h;
+    p.maxAge = 45 + Math.random() * 75;
+    p.age = Math.random() * p.maxAge;
   }
   function animSeedParticles(grid) {
-    if (!grid) return;
-    const vis = animVisibleFraction(grid);
-    const target = Math.max(120, Math.round(ANIM_PARTICLE_BASE * Math.min(1, vis.area * 1.6)));
+    if (!radarMap) return;
+    const sz = radarMap.getSize();
+    const w = Math.max(100, sz?.x || 800), h = Math.max(100, sz?.y || 520);
     animParticles.length = 0;
-    for (let i = 0; i < target; i++) {
-      const p = { x: 0, y: 0, age: 0, fade: 0 };
-      animSpawn(p, vis);
+    for (let i = 0; i < ANIM_PARTICLE_BASE; i++) {
+      const p = { x: 0, y: 0, age: 0, maxAge: 90 };
+      animSpawnPx(p, w, h);
       animParticles.push(p);
     }
+  }
+  function buildAnimVelTable(grid, spec, hour, w, h, lonLeft, lonSpanX, latAtRowPx) {
+    if (!spec?.hasParticles) {
+      anim.vel = null;
+      return;
+    }
+    const spdField = spec.windSpd || "wind_speed_10m";
+    const dirField = spec.windDir || "wind_direction_10m";
+    if (!grid.fields[spdField] || !grid.fields[dirField]) {
+      anim.vel = null;
+      return;
+    }
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+    const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+    const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+    const vw = 64, vh = Math.max(30, Math.round(vw * h / w));
+    const uPx = new Float32Array(vw * vh);
+    const vPx = new Float32Array(vw * vh);
+    const spdArr = new Float32Array(vw * vh).fill(-1);
+    for (let iy = 0; iy < vh; iy++) {
+      const py = (iy + 0.5) / vh * h;
+      const lat = latAtRowPx(py);
+      const fy = (lat - grid.lat0) / gSpanY;
+      for (let ix = 0; ix < vw; ix++) {
+        const fx = (lonLeft + (ix + 0.5) / vw * lonSpanX - grid.lon0) / gSpanX;
+        const idx = iy * vw + ix;
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) continue;
+        const spd = animSample(grid, spdField, fx, fy, hour);
+        const dir = animSample(grid, dirField, fx, fy, hour);
+        if (!E.finite(spd) || !E.finite(dir)) continue;
+        const rad = dir * Math.PI / 180;
+        const scale = 0.046 * spd + 0.35;
+        uPx[idx] = -Math.sin(rad) * scale;
+        vPx[idx] = Math.cos(rad) * scale;
+        spdArr[idx] = spd;
+      }
+    }
+    anim.vel = { vw, vh, w, h, uPx, vPx, spdArr };
   }
   function animDrawField(grid, hour) {
     const spec = ANIM_SCALES[anim.varKey];
     if (!grid.fields[spec.field]) {
       const m = $("animMsg");
-      if (m) m.textContent = "L\u01B0\u1EDBi hi\u1EC7n t\u1EA1i ch\u01B0a c\xF3 bi\u1EBFn " + spec.label.toLowerCase() + " \u2014 \u0111ang t\u1EA3i l\u1EA1i\u2026";
+      if (m) m.textContent = "\u0110ang t\u1EA3i l\u1EDBp " + spec.label.toLowerCase() + "\u2026";
       animRefreshNow(true);
       return;
     }
-    const n = grid.n, nh = grid.hours.length;
+    if (!radarMap) return;
+    const sz = radarMap.getSize();
+    const w = Math.max(1, sz?.x || 0), h = Math.max(1, sz?.y || 0);
+    if (w < 10 || h < 10) return;
+    const lonLeft = radarMap.containerPointToLatLng([0, h * 0.5]).lng;
+    const lonRight = radarMap.containerPointToLatLng([w, h * 0.5]).lng;
+    const lonSpanX = lonRight - lonLeft;
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+    const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+    const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+    const bw = Math.min(320, Math.max(180, Math.round(w / 3.5)));
+    const bh = Math.max(110, Math.round(bw * h / w));
+    const rowLats = new Float64Array(bh);
+    for (let by = 0; by < bh; by++) {
+      rowLats[by] = radarMap.containerPointToLatLng([0, (by + 0.5) / bh * h]).lat;
+    }
     const small = anim.fieldCanvas;
-    if (!small || small.width !== n || small.height !== n) {
-      small.width = n;
-      small.height = n;
+    if (!small || small.width !== bw || small.height !== bh) {
+      small.width = bw;
+      small.height = bh;
     }
     const ctx = small.getContext("2d");
-    const img = ctx.createImageData(n, n);
-    for (let row = 0; row < n; row++) {
-      const imgRow = n - 1 - row;
-      for (let col = 0; col < n; col++) {
-        const v = grid.fields[spec.field][(row * n + col) * nh + hour];
-        const c = animColour(spec.stops, v);
-        const o = (imgRow * n + col) * 4;
+    const img = ctx.createImageData(bw, bh);
+    for (let by = 0; by < bh; by++) {
+      const fy = (rowLats[by] - grid.lat0) / gSpanY;
+      for (let bx = 0; bx < bw; bx++) {
+        const fx = (lonLeft + (bx + 0.5) / bw * lonSpanX - grid.lon0) / gSpanX;
+        const v = animSampleSmooth(grid, spec.field, fx, fy, hour);
+        const c = v != null ? animColour(spec.stops, v, spec) : null;
+        const o = (by * bw + bx) * 4;
         if (!c) {
           img.data[o + 3] = 0;
           continue;
@@ -3667,42 +3816,46 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       }
     }
     ctx.putImageData(img, 0, 0);
-    const nw = radarMap.latLngToContainerPoint([grid.lat0 + (n - 1) * grid.step, grid.lon0]);
-    const se = radarMap.latLngToContainerPoint([grid.lat0, grid.lon0 + (n - 1) * grid.step]);
-    if (!E.finite(nw.x) || !E.finite(nw.y) || !E.finite(se.x) || !E.finite(se.y)) {
-      const m = $("animMsg");
-      if (m) m.textContent = "Ch\u01B0a \u0111o \u0111\u01B0\u1EE3c khung b\u1EA3n \u0111\u1ED3 \u2014 h\xE3y ph\xF3ng to ho\u1EB7c k\xE9o b\u1EA3n \u0111\u1ED3 r\u1ED3i th\u1EED l\u1EA1i.";
-      return;
-    }
-    const w = Math.max(1, Math.round(se.x - nw.x)), h = Math.max(1, Math.round(se.y - nw.y));
     const view = $("animCanvas");
     if (view.width !== w || view.height !== h) {
       view.width = w;
       view.height = h;
     }
+    const pc = $("animParticles");
+    if (pc && (pc.width !== w || pc.height !== h)) {
+      pc.width = w;
+      pc.height = h;
+    }
+    animPlaceCanvas();
     const vctx = view.getContext("2d");
     vctx.globalCompositeOperation = "source-over";
     vctx.clearRect(0, 0, w, h);
     vctx.imageSmoothingEnabled = true;
     vctx.imageSmoothingQuality = "high";
-    vctx.drawImage(small, 0, 0, n, n, -1, -1, w + 2, h + 2);
-    animDrawContours(vctx, w, h, grid, spec, hour);
-    animPlaceCanvas();
+    vctx.drawImage(small, 0, 0, bw, bh, 0, 0, w, h);
+    const latAtPx = (py) => radarMap.containerPointToLatLng([0, py]).lat;
+    animDrawContours(vctx, w, h, grid, spec, hour, lonLeft, lonSpanX, latAtPx);
+    buildAnimVelTable(grid, spec, hour, w, h, lonLeft, lonSpanX, latAtPx);
+    animUpdateHud();
   }
-  function animDrawContours(ctx, w, h, grid, spec, hour) {
+  function animDrawContours(ctx, w, h, grid, spec, hour, lonLeft, lonSpanX, latAtPx) {
     if (!anim.contours) return;
     if ((radarMap?.getZoom() || 0) < 3) return;
-    const n = grid.n, nh = grid.hours.length;
-    const at = (row, col) => {
-      if (row < 0 || col < 0 || row >= n || col >= n) return null;
-      const v = grid.fields[spec.field][(row * n + col) * nh + hour];
-      return E.finite(v) ? v : null;
-    };
+    const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+    const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+    const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+    const cw = 54, ch = Math.max(26, Math.round(cw * h / w));
+    const field = new Float32Array(cw * ch).fill(NaN);
+    const cLats = new Float64Array(ch);
     let lo = Infinity, hi = -Infinity, minRow = 0, minCol = 0, maxRow = 0, maxCol = 0;
-    for (let row = 0; row < n; row++) {
-      for (let col = 0; col < n; col++) {
-        const v = at(row, col);
-        if (v != null) {
+    for (let row = 0; row < ch; row++) {
+      cLats[row] = latAtPx(row / (ch - 1) * h);
+      const fy = (cLats[row] - grid.lat0) / gSpanY;
+      for (let col = 0; col < cw; col++) {
+        const fx = (lonLeft + col / (cw - 1) * lonSpanX - grid.lon0) / gSpanX;
+        const v = animSampleSmooth(grid, spec.field, fx, fy, hour);
+        if (v != null && E.finite(v)) {
+          field[row * cw + col] = v;
           if (v < lo) {
             lo = v;
             minRow = row;
@@ -3719,25 +3872,30 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (!(hi > lo)) return;
     const lv = [];
     if (spec.kind === "airmass" || spec.kind === "pressure") {
-      const step = hi - lo >= 12 ? 2 : hi - lo >= 5 ? 1 : (hi - lo) / 5;
+      const step = hi - lo >= 12 ? 2 : hi - lo >= 4.5 ? 1 : (hi - lo) / 5;
       for (let v = Math.ceil(lo / step) * step; v <= hi - step * 0.1; v += step) lv.push(v);
     } else {
-      for (let i = 1; i <= 6; i++) lv.push(lo + (hi - lo) * i / 7);
+      for (let i = 1; i <= 5; i++) lv.push(lo + (hi - lo) * i / 6);
     }
-    const px = (col) => col / (n - 1) * w;
-    const py = (row) => (n - 1 - row) / (n - 1) * h;
+    const px = (col) => col / (cw - 1) * w;
+    const py = (row) => row / (ch - 1) * h;
+    const at = (r, c) => {
+      const v = field[r * cw + c];
+      return E.finite(v) ? v : null;
+    };
     const edge = (va, vb, p0, p1, level, out) => {
       if (va == null || vb == null || va === vb) return;
       if (va < level === vb < level) return;
       const t = (level - va) / (vb - va);
       out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
     };
+    const labelAnchors = [];
     ctx.save();
-    ctx.strokeStyle = spec.kind === "pressure" ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.45)";
-    ctx.lineWidth = spec.kind === "pressure" ? 1.4 : 1;
+    ctx.strokeStyle = spec.kind === "pressure" ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.34)";
+    ctx.lineWidth = spec.kind === "pressure" ? 1.35 : 0.95;
     ctx.beginPath();
-    for (let row = 0; row < n - 1; row++) {
-      for (let col = 0; col < n - 1; col++) {
+    for (let row = 0; row < ch - 1; row++) {
+      for (let col = 0; col < cw - 1; col++) {
         const a = at(row, col), b = at(row, col + 1), c = at(row + 1, col + 1), d = at(row + 1, col);
         if (a == null || b == null || c == null || d == null) continue;
         for (const level of lv) {
@@ -3758,108 +3916,136 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
             }
           }
           if (!best || bestLen > 1.6) continue;
-          ctx.moveTo(px(best[0][0]), py(best[0][1]));
-          ctx.lineTo(px(best[1][0]), py(best[1][1]));
+          const x1 = px(best[0][0]), y1 = py(best[0][1]), x2 = px(best[1][0]), y2 = py(best[1][1]);
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          if ((spec.kind === "airmass" || spec.kind === "pressure") && col > 3 && col < cw - 4 && row > 3 && row < ch - 4) {
+            const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+            if (labelAnchors.every((p) => (p.x - mx) ** 2 + (p.y - my) ** 2 > 13500)) {
+              labelAnchors.push({ x: mx, y: my, level });
+            }
+          }
         }
       }
     }
     ctx.stroke();
+    if (labelAnchors.length) {
+      ctx.font = "700 10.5px Inter,Segoe UI,sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const lb of labelAnchors.slice(0, 14)) {
+        const txt = spec.kind === "airmass" ? `${Math.round(lb.level)}\xB0` : `${Math.round(lb.level)}`;
+        ctx.strokeStyle = "rgba(11,26,51,0.85)";
+        ctx.lineWidth = 3;
+        ctx.strokeText(txt, lb.x, lb.y);
+        ctx.fillStyle = "rgba(248,250,252,0.92)";
+        ctx.fillText(txt, lb.x, lb.y);
+      }
+    }
     if (spec.kind === "airmass" && hi - lo >= 2.2) {
-      const spdArr = grid.fields.wind_speed_850hPa;
-      const dirArr = grid.fields.wind_direction_850hPa;
-      const cells = [];
+      const fw = 30, fh = Math.max(16, Math.round(fw * h / w));
+      const frontCells = [];
       let maxGrad = 0;
-      const dyKm = grid.step * 111.2;
-      for (let row = 1; row < n - 1; row++) {
-        const latC = grid.lat0 + row * grid.step;
-        const dxKm = Math.max(8, grid.step * 111.2 * Math.cos(latC * Math.PI / 180));
-        for (let col = 1; col < n - 1; col++) {
-          const tx0 = at(row, col - 1), tx1 = at(row, col + 1);
-          const ty0 = at(row - 1, col), ty1 = at(row + 1, col);
+      for (let r = 1; r < fh - 1; r++) {
+        const latC = latAtPx(r / (fh - 1) * h);
+        const latN = latAtPx((r - 1) / (fh - 1) * h), latS = latAtPx((r + 1) / (fh - 1) * h);
+        const dyKm = Math.max(15, Math.abs(latN - latS) * 111.2);
+        const dLon = 2 / (fw - 1) * lonSpanX;
+        const dxKm = Math.max(15, dLon * 111.2 * Math.cos(latC * Math.PI / 180));
+        const fy = (latC - grid.lat0) / gSpanY;
+        const fyN = (latN - grid.lat0) / gSpanY, fyS = (latS - grid.lat0) / gSpanY;
+        for (let c = 1; c < fw - 1; c++) {
+          const fx = (lonLeft + c / (fw - 1) * lonSpanX - grid.lon0) / gSpanX;
+          const fxW = (lonLeft + (c - 1) / (fw - 1) * lonSpanX - grid.lon0) / gSpanX;
+          const fxE = (lonLeft + (c + 1) / (fw - 1) * lonSpanX - grid.lon0) / gSpanX;
+          const tx0 = animSampleSmooth(grid, spec.field, fxW, fy, hour);
+          const tx1 = animSampleSmooth(grid, spec.field, fxE, fy, hour);
+          const ty0 = animSampleSmooth(grid, spec.field, fx, fyS, hour);
+          const ty1 = animSampleSmooth(grid, spec.field, fx, fyN, hour);
           if (tx0 == null || tx1 == null || ty0 == null || ty1 == null) continue;
-          const dTdx = (tx1 - tx0) / (2 * dxKm);
-          const dTdy = (ty1 - ty0) / (2 * dyKm);
+          const dTdx = (tx1 - tx0) / dxKm;
+          const dTdy = (ty1 - ty0) / dyKm;
           const grad = Math.hypot(dTdx, dTdy) * 100;
           if (grad > maxGrad) maxGrad = grad;
+          const spd = animSample(grid, "wind_speed_850hPa", fx, fy, hour);
+          const dir = animSample(grid, "wind_direction_850hPa", fx, fy, hour);
           let adv = 0;
-          if (spdArr && dirArr) {
-            const i = (row * n + col) * nh + hour;
-            const spd = spdArr[i], dir = dirArr[i];
-            if (E.finite(spd) && E.finite(dir)) {
-              const rad = dir * Math.PI / 180;
-              const u = -spd * Math.sin(rad);
-              const v = -spd * Math.cos(rad);
-              adv = -(u * dTdx + v * dTdy);
-            }
+          if (E.finite(spd) && E.finite(dir)) {
+            const rad = dir * Math.PI / 180;
+            adv = -(-spd * Math.sin(rad) * dTdx + -spd * Math.cos(rad) * dTdy);
           }
-          cells.push({ row, col, grad, dTdx, dTdy, adv });
+          frontCells.push({ x: c / (fw - 1) * w, y: r / (fh - 1) * h, grad, dTdx, dTdy, adv });
         }
       }
-      const frontCut = Math.max(1, maxGrad * 0.65);
-      const cellW = w / Math.max(1, n - 1);
-      const cellH = h / Math.max(1, n - 1);
-      const segHalf = Math.max(6, Math.min(cellW, cellH) * 0.48);
-      for (const f of cells) {
+      const frontCut = Math.max(1.25, maxGrad * 0.68);
+      const segHalf = Math.max(9, Math.min(w / fw, h / fh) * 0.56);
+      const placedPips = [];
+      for (const f of frontCells) {
         if (f.grad < frontCut) continue;
-        const gScreenX = f.dTdx, gScreenY = -f.dTdy;
-        const glen = Math.hypot(gScreenX, gScreenY) || 1;
-        const tx = -gScreenY / glen, ty = gScreenX / glen;
-        const cx = px(f.col), cy = py(f.row);
-        const isCold = f.adv <= -0.05;
-        const isWarm = f.adv >= 0.05;
+        const gx = f.dTdx, gy = -f.dTdy;
+        const glen = Math.hypot(gx, gy) || 1;
+        const tx = -gy / glen, ty = gx / glen;
+        const isCold = f.adv <= -0.04;
+        const isWarm = f.adv >= 0.04;
         const color = isCold ? "#38bdf8" : isWarm ? "#fb923c" : "#e2e8f0";
-        ctx.strokeStyle = "rgba(15,23,42,0.7)";
+        ctx.strokeStyle = "rgba(11,26,51,0.75)";
         ctx.lineWidth = 4.2;
         ctx.beginPath();
-        ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
-        ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+        ctx.moveTo(f.x - tx * segHalf, f.y - ty * segHalf);
+        ctx.lineTo(f.x + tx * segHalf, f.y + ty * segHalf);
         ctx.stroke();
         ctx.strokeStyle = color;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
-        ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+        ctx.moveTo(f.x - tx * segHalf, f.y - ty * segHalf);
+        ctx.lineTo(f.x + tx * segHalf, f.y + ty * segHalf);
         ctx.stroke();
-        const nx = (isCold ? gScreenX : -gScreenX) / glen;
-        const ny = (isCold ? gScreenY : -gScreenY) / glen;
-        ctx.fillStyle = color;
-        if (isCold) {
-          ctx.beginPath();
-          ctx.moveTo(cx + nx * 6.5, cy + ny * 6.5);
-          ctx.lineTo(cx + tx * 4, cy + ty * 4);
-          ctx.lineTo(cx - tx * 4, cy - ty * 4);
-          ctx.closePath();
-          ctx.fill();
-        } else if (isWarm) {
-          ctx.beginPath();
-          ctx.arc(cx + nx * 2, cy + ny * 2, 3.6, 0, Math.PI * 2);
-          ctx.fill();
+        if (placedPips.every((p) => (p.x - f.x) ** 2 + (p.y - f.y) ** 2 > 900)) {
+          placedPips.push({ x: f.x, y: f.y });
+          const nx = (isCold ? gx : -gx) / glen;
+          const ny = (isCold ? gy : -gy) / glen;
+          ctx.fillStyle = color;
+          if (isCold) {
+            ctx.beginPath();
+            ctx.moveTo(f.x + nx * 7, f.y + ny * 7);
+            ctx.lineTo(f.x + tx * 4, f.y + ty * 4);
+            ctx.lineTo(f.x - tx * 4, f.y - ty * 4);
+            ctx.closePath();
+            ctx.fill();
+          } else if (isWarm) {
+            ctx.beginPath();
+            ctx.arc(f.x + nx * 2.5, f.y + ny * 2.5, 3.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
       const drawCore = (row, col, txt, bg) => {
-        const x = Math.max(46, Math.min(w - 46, px(col)));
-        const y = Math.max(18, Math.min(h - 18, py(row)));
+        const x = Math.max(58, Math.min(w - 58, px(col)));
+        const y = Math.max(24, Math.min(h - 52, py(row)));
         ctx.font = "700 11px Inter,Segoe UI,sans-serif";
-        const tw = ctx.measureText(txt).width + 12;
+        const tw = ctx.measureText(txt).width + 14;
         ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.roundRect(x - tw / 2, y - 10, tw, 20, 999);
+        ctx.roundRect(x - tw / 2, y - 11, tw, 22, 999);
         ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
         ctx.fillStyle = "#fff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(txt, x, y);
       };
-      if (lo <= 16.5) drawCore(minRow, minCol, `\u2744 L\u1EA0NH ${E.round(lo, 1)}\xB0`, "rgba(29,78,216,0.88)");
-      if (hi >= 19.5) drawCore(maxRow, maxCol, `\u{1F525} N\xD3NG ${E.round(hi, 1)}\xB0`, "rgba(220,38,38,0.88)");
+      if (lo <= 16.5) drawCore(minRow, minCol, `\u2744 L\u1EA0NH ${E.round(lo, 1)}\xB0`, "rgba(29,78,216,0.9)");
+      if (hi >= 19) drawCore(maxRow, maxCol, `\u{1F525} N\xD3NG ${E.round(hi, 1)}\xB0`, "rgba(220,38,38,0.9)");
     }
     if (spec.kind === "pressure" && hi - lo >= 2) {
       const drawHL = (row, col, sym, val, bg) => {
-        const x = Math.max(32, Math.min(w - 32, px(col)));
-        const y = Math.max(22, Math.min(h - 22, py(row)));
-        ctx.font = "800 13px Inter,Segoe UI,sans-serif";
+        const x = Math.max(38, Math.min(w - 38, px(col)));
+        const y = Math.max(24, Math.min(h - 52, py(row)));
+        ctx.font = "800 12.5px Inter,Segoe UI,sans-serif";
         const txt = `${sym} ${Math.round(val)}`;
-        const tw = ctx.measureText(txt).width + 12;
+        const tw = ctx.measureText(txt).width + 14;
         ctx.fillStyle = bg;
         ctx.beginPath();
         ctx.roundRect(x - tw / 2, y - 11, tw, 22, 999);
@@ -3869,86 +4055,90 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         ctx.textBaseline = "middle";
         ctx.fillText(txt, x, y);
       };
-      drawHL(maxRow, maxCol, "H", hi, "rgba(37,99,235,0.88)");
-      drawHL(minRow, minCol, "L", lo, "rgba(220,38,38,0.88)");
+      drawHL(maxRow, maxCol, "H", hi, "rgba(37,99,235,0.9)");
+      drawHL(minRow, minCol, "L", lo, "rgba(220,38,38,0.9)");
     }
     ctx.restore();
   }
-  function animParticlePoint(grid, p) {
-    const n = grid.n;
-    return radarMap.latLngToContainerPoint([
-      grid.lat0 + p.y * (n - 1) * grid.step,
-      grid.lon0 + p.x * (n - 1) * grid.step
-    ]);
-  }
   function animDrawParticles(grid, hour, dt) {
     const spec = ANIM_SCALES[anim.varKey];
-    if (!anim.particlesOn || !spec?.hasParticles) return;
-    const spdField = spec.windSpd || "wind_speed_10m";
-    const dirField = spec.windDir || "wind_direction_10m";
-    if (!grid.fields[spdField] || !grid.fields[dirField]) return;
-    const view = $("animCanvas");
+    const vel = anim.vel;
+    if (!anim.particlesOn || !spec?.hasParticles || !vel) return;
     const pc = $("animParticles");
-    if (!view.width) return;
-    const pctx = pc.getContext("2d");
-    if (pc.width !== view.width || pc.height !== view.height) {
-      pc.width = view.width;
-      pc.height = view.height;
+    if (!pc || !vel.w || !vel.h) return;
+    if (pc.width !== vel.w || pc.height !== vel.h) {
+      pc.width = vel.w;
+      pc.height = vel.h;
     }
+    const pctx = pc.getContext("2d");
     pctx.globalCompositeOperation = "destination-out";
-    pctx.fillStyle = "rgba(0,0,0,0.18)";
+    pctx.fillStyle = "rgba(0,0,0,0.065)";
     pctx.fillRect(0, 0, pc.width, pc.height);
     pctx.globalCompositeOperation = "source-over";
-    const vis = animVisibleFraction(grid);
-    const step = Math.max(0.35, dt / 16);
+    pctx.lineCap = "round";
+    const { vw, vh, w, h, uPx, vPx, spdArr } = vel;
+    const step = Math.max(0.4, Math.min(2.2, dt / 16));
+    const useColor = anim.varKey === "wind";
     const stops = ANIM_SCALES.wind.stops;
-    const contrastStream = spec.kind === "airmass" || spec.kind === "pressure";
     for (const p of animParticles) {
-      const spd = animSample(grid, spdField, p.x, p.y, hour);
-      const dir = animSample(grid, dirField, p.x, p.y, hour);
-      p.age -= 1;
-      if (p.age <= 0 || spd == null || dir == null || p.x < vis.x0 || p.x > vis.x1 || p.y < vis.y0 || p.y > vis.y1) {
-        animSpawn(p, vis);
+      p.age -= step;
+      if (p.age <= 0 || p.x < 0 || p.x >= w || p.y < 0 || p.y >= h) {
+        animSpawnPx(p, w, h);
         continue;
       }
-      p.fade = Math.min(1, p.fade + 0.06);
-      const rad = dir * Math.PI / 180;
-      const degPerHour = spd * (grid.step * 111 / (grid.n - 1)) / 3600;
-      p.x -= Math.sin(rad) * degPerHour * step * 5;
-      p.y -= Math.cos(rad) * degPerHour * step * 5;
-      const pt = animParticlePoint(grid, p);
-      const len = 1.8 + spd * 0.14;
-      const c = animColour(stops, spd);
-      const alpha = contrastStream ? 0.45 + 0.5 * p.fade : 0.3 + 0.55 * p.fade;
-      pctx.strokeStyle = contrastStream ? `rgba(255,255,255,${alpha.toFixed(3)})` : `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(3)})`;
-      pctx.lineWidth = contrastStream ? 1.35 : 1.1;
+      const gx = Math.min(vw - 1.001, Math.max(0, p.x / w * (vw - 1)));
+      const gy = Math.min(vh - 1.001, Math.max(0, p.y / h * (vh - 1)));
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const tx = gx - ix, ty = gy - iy;
+      const i00 = iy * vw + ix, i10 = i00 + 1, i01 = i00 + vw, i11 = i01 + 1;
+      const s = spdArr[i00];
+      if (s < 0) {
+        animSpawnPx(p, w, h);
+        continue;
+      }
+      const vx = (uPx[i00] * (1 - tx) + uPx[i10] * tx) * (1 - ty) + (uPx[i01] * (1 - tx) + uPx[i11] * tx) * ty;
+      const vy = (vPx[i00] * (1 - tx) + vPx[i10] * tx) * (1 - ty) + (vPx[i01] * (1 - tx) + vPx[i11] * tx) * ty;
+      const nx = p.x + vx * step;
+      const ny = p.y + vy * step;
+      const life = Math.sin(p.age / p.maxAge * Math.PI);
+      const alpha = Math.max(0.08, Math.min(0.92, life * 0.9));
+      if (useColor) {
+        const c = animColour(stops, s);
+        pctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(2)})`;
+      } else {
+        pctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
+      }
+      pctx.lineWidth = useColor ? 1.6 : 1.45;
       pctx.beginPath();
-      pctx.moveTo(pt.x, pt.y);
-      pctx.lineTo(pt.x + Math.sin(rad) * len, pt.y - Math.cos(rad) * len);
+      pctx.moveTo(p.x, p.y);
+      pctx.lineTo(nx, ny);
       pctx.stroke();
+      p.x = nx;
+      p.y = ny;
     }
   }
   function animValueAt(containerPoint) {
     const g = anim.grid;
     if (!g) return null;
     const ll = radarMap.containerPointToLatLng(containerPoint);
-    const span = (g.n - 1) * g.step;
-    const fx = (ll.lng - g.lon0) / span;
-    const fy = (ll.lat - g.lat0) / span;
+    const cols = g.cols || g.n, rows = g.rows || g.n;
+    const stepX = g.stepX || g.step, stepY = g.stepY || g.step;
+    const fx = (ll.lng - g.lon0) / ((cols - 1) * stepX);
+    const fy = (ll.lat - g.lat0) / ((rows - 1) * stepY);
     if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return { outside: true, lat: ll.lat, lon: ll.lng };
     const spec = ANIM_SCALES[anim.varKey];
     const hour = anim.hour;
     const out = { outside: false, lat: ll.lat, lon: ll.lng, label: spec.label, unit: spec.unit };
     if (anim.varKey === "airmass") {
-      const t = animSample(g, "temperature_850hPa", fx, fy, hour);
+      const t = animSampleSmooth(g, "temperature_850hPa", fx, fy, hour) ?? animSample(g, "temperature_850hPa", fx, fy, hour);
       const s = animSample(g, "wind_speed_850hPa", fx, fy, hour);
       const d = animSample(g, "wind_direction_850hPa", fx, fy, hour);
       if (t == null) return null;
-      const tag = t <= 12 ? "Kh\u1ED1i kh\xED l\u1EA1nh" : t <= 16 ? "Kh\u1ED1i m\xE1t" : t <= 20 ? "\xD4n h\xF2a" : "Kh\u1ED1i kh\xED n\xF3ng";
+      const tag = t <= 12.5 ? "Kh\u1ED1i kh\xED l\u1EA1nh" : t <= 16 ? "Kh\u1ED1i m\xE1t" : t <= 19 ? "Chuy\u1EC3n ti\u1EBFp / \xF4n h\xF2a" : "Kh\u1ED1i kh\xED n\xF3ng";
       out.value = `${E.round(t, 1)} \xB0C (${tag})` + (s != null && d != null ? ` \xB7 gi\xF3 850 hPa ${E.round(s, 0)} km/h h\u01B0\u1EDBng ${compass(d)} (${E.round(d, 0)}\xB0)` : "");
       out.color = animColour(spec.stops, t);
     } else if (anim.varKey === "pressure") {
-      const p = animSample(g, "pressure_msl", fx, fy, hour);
+      const p = animSampleSmooth(g, "pressure_msl", fx, fy, hour) ?? animSample(g, "pressure_msl", fx, fy, hour);
       const s = animSample(g, "wind_speed_10m", fx, fy, hour);
       const d = animSample(g, "wind_direction_10m", fx, fy, hour);
       if (p == null) return null;
@@ -3962,7 +4152,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       out.color = animColour(ANIM_SCALES.wind.stops, s);
     } else {
       if (!g.fields[spec.field]) return null;
-      const v = animSample(g, spec.field, fx, fy, hour);
+      const v = animSampleSmooth(g, spec.field, fx, fy, hour) ?? animSample(g, spec.field, fx, fy, hour);
       if (v == null) return null;
       out.value = anim.varKey === "storm" ? `${E.round(v, 2)} (0\u20131) \u2014 m\u1EE9c ${esc((stormLevel(v, (stormReference() || {}).loc?.bands)?.name || "\u2014").toLowerCase())}` : `${E.round(v, 1)} ${spec.unit}`;
       out.color = animColour(spec.stops, v);
@@ -3982,9 +4172,32 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       box.innerHTML = `<span class="tiny">Ngo\xE0i ph\u1EA1m vi l\u01B0\u1EDBi \u0111\xE3 t\u1EA3i (${E.round(r.lat, 2)}\xB0, ${E.round(r.lon, 2)}\xB0). K\xE9o b\u1EA3n \u0111\u1ED3 \u0111\u1EC3 l\u01B0\u1EDBi t\u1EA3i theo v\xF9ng \u0111ang xem.</span>`;
       return;
     }
-    const [cr, cg, cb] = r.color;
+    const [cr, cg, cb] = r.color || [100, 150, 220];
     box.hidden = false;
     box.innerHTML = `<i style="background:rgb(${cr},${cg},${cb})"></i><strong>${esc(r.label)}:</strong> ${esc(r.value)}<span class="tiny"> @ ${E.round(r.lat, 2)}\xB0, ${E.round(r.lon, 2)}\xB0 \xB7 \xF4 l\u01B0\u1EDBi ${anim.grid.km} km</span>`;
+  }
+  function animUpdateHud() {
+    const hud = $("animHud");
+    if (!hud) return;
+    if (!anim.on || !anim.grid) {
+      hud.hidden = true;
+      return;
+    }
+    const spec = ANIM_SCALES[anim.varKey];
+    const s = spec.stops;
+    const bar = s.map((st, i) => `${st[1]} ${i / (s.length - 1) * 100}%`).join(", ");
+    const d = /* @__PURE__ */ new Date(anim.grid.hours[anim.hour] + ":00+07:00");
+    const timeTxt = d.toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      weekday: "short",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    const first = s[0][0], mid = s[Math.floor(s.length / 2)][0], last = s[s.length - 1][0];
+    hud.hidden = false;
+    hud.innerHTML = `<div class="anim-hud-head"><span>${esc(spec.label)} (${esc(spec.unit)})</span><span class="anim-hud-time">${esc(timeTxt)}</span></div><div class="anim-hud-bar" style="background:linear-gradient(90deg,${bar})"></div><div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>`;
   }
   function animTick(now) {
     if (!anim.on || !anim.grid) return;
@@ -4022,31 +4235,29 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const bar = s.map((st, i) => `${st[1]} ${i / (s.length - 1) * 100}%`).join(", ");
     const ticks = s.map((st, i) => i % 2 === 0 || i === s.length - 1 ? `<span style="left:${i / (s.length - 1) * 100}%">${st[0]}</span>` : "").join("");
     const g = anim.grid;
-    const gridMeta = `L\u01B0\u1EDBi ${g ? g.n + "\xD7" + g.n : "\u2014"} \u0111i\u1EC3m, m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km${g && g.step <= 0.25 ? " \u2014 \u0111\u1ED9 ph\xE2n gi\u1EA3i g\u1ED1c 0,25\xB0" : " \u2014 \xF4 th\u01B0a h\u01A1n cho v\xF9ng r\u1ED9ng"}. ` + (g && g.fallbackFrom ? `H\u1EA1n m\u1EE9c l\u01B0\u1EE3t g\u1ECDi bu\u1ED9c ph\u1EA3i d\xF9ng \xF4 th\u01B0a h\u01A1n m\u1EE9c mong mu\u1ED1n. ` : "");
+    const dim = g ? (g.cols || g.n) + "\xD7" + (g.rows || g.n) : "\u2014";
+    const gridMeta = `L\u01B0\u1EDBi ${dim} \u0111i\u1EC3m, m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km${g && g.step <= 0.25 ? " \u2014 \u0111\u1ED9 ph\xE2n gi\u1EA3i g\u1ED1c 0,25\xB0" : " \u2014 ph\u1EE7 k\xEDn khung nh\xECn hi\u1EC7n t\u1EA1i"}. ` + (g && g.fallbackFrom ? `H\u1EA1n m\u1EE9c l\u01B0\u1EE3t g\u1ECDi bu\u1ED9c ph\u1EA3i d\xF9ng \xF4 th\u01B0a h\u01A1n m\u1EE9c mong mu\u1ED1n. ` : "");
     if (anim.varKey === "storm") {
       return '<strong>Nguy c\u01A1 b\xE3o t\u1ED1 (\u0111i\u1EC3m 0\u20131)</strong><span class="anim-ramp" style="background:linear-gradient(90deg,' + bar + `)"></span><details class="info-collapse compact"><summary>Chi ti\u1EBFt \u0111\u1ED1i l\u01B0u (${g ? "m\u1ED7i \xF4 " + g.km + " km." : "\u2014"})</summary><span class="tiny">Gh\xE9p t\u1EEB CAPE, lifted index v\xE0 CIN c\u1EE7a m\xF4 h\xECnh \u2014 kh\xF4ng ph\u1EA3i d\u1EF1 b\xE1o tia s\xE9t. ` + stormSkillSentence() + " D\xF9ng tham kh\u1EA3o xu h\u01B0\u1EDBng \u0111\u1ED1i l\u01B0u, kh\xF4ng d\xF9ng thay c\u1EA3nh b\xE1o ch\xEDnh th\u1EE9c.</span></details>";
     }
     if (anim.varKey === "airmass") {
-      return `<strong>${spec.label} (${spec.unit}) \xB7 H\u1EA1t gi\xF3 850 hPa &amp; M\u1EB7t Front</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><div class="tiny" style="margin-top:16px">\u{1F535} Ranh gi\u1EDBi xanh + tam gi\xE1c: <strong>Front l\u1EA1nh</strong> (kh\xF4ng kh\xED l\u1EA1nh tr\xE0n t\u1EDBi) \xB7 \u{1F7E0} Ranh gi\u1EDBi cam: <strong>Front n\xF3ng</strong> \xB7 H\u1EA1t tr\u1EAFng: h\u01B0\u1EDBng d\u1ECBch chuy\u1EC3n t\u1EA7ng 850 hPa.</div><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${g ? g.n + "\xD7" + g.n + " \xB7 m\u1ED7i \xF4 " + g.km + " km." : "m\u1ED7i \xF4 \u2014 km."})</summary><span class="tiny">${gridMeta}\u1EA2nh \u0111\u01B0\u1EE3c n\u1ED9i suy m\u01B0\u1EE3t theo l\u01B0\u1EDBi m\xF4 h\xECnh, kh\xF4ng thay th\u1EBF ph\xE2n t\xEDch \u0111\u1ED3ng b\u1ED9 c\u1EE7a c\u01A1 quan kh\xED t\u01B0\u1EE3ng.</span></details>`;
+      return `<strong>${spec.label} (${spec.unit}) \xB7 H\u1EA1t gi\xF3 850 hPa &amp; M\u1EB7t Front</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><div class="tiny" style="margin-top:16px">\u{1F535} Ranh gi\u1EDBi xanh + tam gi\xE1c: <strong>Front l\u1EA1nh</strong> (kh\xF4ng kh\xED l\u1EA1nh tr\xE0n t\u1EDBi) \xB7 \u{1F7E0} Ranh gi\u1EDBi cam: <strong>Front n\xF3ng</strong> \xB7 H\u1EA1t tr\u1EAFng: d\xF2ng ch\u1EA3y t\u1EA7ng 850 hPa.</div><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${dim} \xB7 m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km.)</summary><span class="tiny">${gridMeta}\u1EA2nh \u0111\u01B0\u1EE3c n\u1ED9i suy Catmull-Rom m\u01B0\u1EE3t theo l\u01B0\u1EDBi m\xF4 h\xECnh.</span></details>`;
     }
-    return `<strong>${spec.label} (${spec.unit})</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${g ? g.n + "\xD7" + g.n + " \xB7 m\u1ED7i \xF4 " + g.km + " km." : "m\u1ED7i \xF4 \u2014 km."})</summary><span class="tiny">${gridMeta}\u1EA2nh ph\u1EB3ng \u0111\u01B0\u1EE3c n\u1ED9i suy b\u1EB1ng tr\xECnh duy\u1EC7t cho m\u01B0\u1EE3t; c\xF9ng d\u1EEF li\u1EC7u n\xE0y \u0111\u01B0\u1EE3c \u0111\u1ED1i chi\u1EBFu \u1EDF tab Ph\u01B0\u01A1ng ph\xE1p.</span></details>`;
+    return `<strong>${spec.label} (${spec.unit})</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${dim} \xB7 m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km.)</summary><span class="tiny">${gridMeta}\u1EA2nh ph\u1EB3ng \u0111\u01B0\u1EE3c n\u1ED9i suy Catmull-Rom cho m\u01B0\u1EE3t; c\xF9ng d\u1EEF li\u1EC7u n\xE0y \u0111\u01B0\u1EE3c \u0111\u1ED1i chi\u1EBFu \u1EDF tab Ph\u01B0\u01A1ng ph\xE1p.</span></details>`;
   }
   function animPlaceCanvas() {
-    if (!anim.grid || !radarMap) return;
-    const g = anim.grid;
-    const nw = radarMap.latLngToContainerPoint([g.lat0 + (g.n - 1) * g.step, g.lon0]);
     for (const id of ["animCanvas", "animParticles"]) {
       const c = $(id);
       if (c) {
-        c.style.left = nw.x + "px";
-        c.style.top = nw.y + "px";
+        c.style.left = "0px";
+        c.style.top = "0px";
       }
     }
   }
   function animRefreshSoon() {
     if (!anim.on) return;
     if (anim.refreshTimer) clearTimeout(anim.refreshTimer);
-    anim.refreshTimer = setTimeout(() => animRefreshNow(), 1200);
+    anim.refreshTimer = setTimeout(() => animRefreshNow(), 900);
   }
   var animRefreshBusy = false;
   async function animRefreshNow(force) {
@@ -4059,7 +4270,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (!force && hasAll && animGridCoversView(cur)) return;
     animRefreshBusy = true;
     const msg = $("animMsg");
-    if (msg) msg.textContent = "\u0110ang t\u1EA3i l\u01B0\u1EDBi cho v\xF9ng \u0111ang xem\u2026";
+    if (msg) msg.textContent = "\u0110ang c\u1EADp nh\u1EADt l\u01B0\u1EDBi cho khung b\u1EA3n \u0111\u1ED3\u2026";
     try {
       const g = await fetchAnimGridWithFallback(anim.varKey, tier, center, (done, total) => {
         if (msg) msg.textContent = `\u0110ang t\u1EA3i l\u01B0\u1EDBi cho v\xF9ng \u0111ang xem\u2026 ${done}/${total} ph\u1EA7n`;
@@ -4069,8 +4280,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       anim.dirty = true;
       const lg = $("animLegend");
       if (lg) lg.innerHTML = animLegendHtml();
+      clearParticlesCanvas();
       animSeedParticles(anim.grid);
-      animPlaceCanvas();
       animDrawField(anim.grid, anim.hour);
       anim.drawnAt = performance.now();
       anim.dirty = false;
@@ -4108,7 +4319,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         const c = $(id);
         if (c) c.style.display = "none";
       }
+      if ($("animHud")) $("animHud").hidden = true;
       if ($("animControls")) $("animControls").hidden = true;
+      if (radarLayer && !radarPlaying) radarLayer.setOpacity(RADAR_OPACITY);
       if (btn) {
         btn.textContent = "B\u1EADt b\u1EA3n \u0111\u1ED3 d\u1EF1 b\xE1o \u0111\u1ED9ng";
         btn.classList.add("primary");
@@ -4122,7 +4335,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     }
     const tier = animTierForView();
     const spec = ANIM_SCALES[anim.varKey];
-    if (msg) msg.textContent = `\u0110ang t\u1EA3i ${spec.label.toLowerCase()} tr\xEAn l\u01B0\u1EDBi ${tier.n * tier.n} \u0111i\u1EC3m, m\u1ED7i \xF4 ${Math.round(tier.step * 111)} km\u2026`;
+    if (msg) msg.textContent = `\u0110ang t\u1EA3i ${spec.label.toLowerCase()} ph\u1EE7 to\xE0n khung nh\xECn (${tier.cols}\xD7${tier.rows} \u0111i\u1EC3m)\u2026`;
     try {
       anim.grid = await fetchAnimGridWithFallback(anim.varKey, tier, animCenterForView(), (done, total) => {
         if (msg) msg.textContent = `\u0110ang t\u1EA3i l\u01B0\u1EDBi\u2026 ${done}/${total} ph\u1EA7n`;
@@ -4141,6 +4354,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     anim.dirty = true;
     anim.particlesOn = !!spec.hasParticles;
     if (spec.kind === "airmass" || spec.kind === "pressure") anim.contours = true;
+    if (radarLayer && !radarPlaying) radarLayer.setOpacity(0.15);
     for (const id of ["animCanvas", "animParticles"]) {
       const c = $(id);
       if (c) c.style.display = "block";
@@ -4164,10 +4378,17 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     }
     if (!anim.bound) {
       anim.bound = true;
-      radarMap.on("move zoom resize", () => {
+      radarMap.on("moveend zoomend resize", () => {
+        clearParticlesCanvas();
         anim.dirty = true;
         animPlaceCanvas();
         animRefreshSoon();
+      });
+      radarMap.on("move", () => {
+        if (anim.on && anim.grid) {
+          anim.dirty = true;
+          clearParticlesCanvas();
+        }
       });
       radarMap.on("click", (e) => animShowReadout(e.containerPoint));
       radarMap.on("mousemove", (e) => {
@@ -4176,16 +4397,18 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       });
       radarMap.on("dragstart", () => {
         anim.dragging = true;
+        clearParticlesCanvas();
       });
       radarMap.on("dragend", () => {
         anim.dragging = false;
       });
     }
+    clearParticlesCanvas();
     animSeedParticles(anim.grid);
     if (anim.raf) cancelAnimationFrame(anim.raf);
     anim.last = 0;
     animDrawField(anim.grid, anim.hour);
-    for (let i = 0; i < 40; i++) animDrawParticles(anim.grid, anim.hour, 16);
+    for (let i = 0; i < 18; i++) animDrawParticles(anim.grid, anim.hour, 16);
     anim.raf = requestAnimationFrame(animTick);
   }
   function animPlay(on) {
@@ -4210,8 +4433,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     anim.dirty = true;
     anim.particlesOn = !!spec.hasParticles;
     if (spec.kind === "airmass" || spec.kind === "pressure") anim.contours = true;
-    const pc = $("animParticles");
-    if (pc) pc.getContext("2d").clearRect(0, 0, pc.width, pc.height);
+    clearParticlesCanvas();
     syncAnimUiSelection();
     if ($("animLegend")) $("animLegend").innerHTML = animLegendHtml();
     if (!anim.on) {
@@ -4219,15 +4441,14 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       return;
     }
     const needs = ANIM_NEEDS[key] || [spec.field];
-    if (!anim.grid || !needs.every((f) => anim.grid.fields[f])) {
+    if (!anim.grid || !needs.every((f) => anim.grid.fields[f]) || !animGridCoversView(anim.grid)) {
       animRefreshNow(true);
       return;
     }
     animDrawField(anim.grid, anim.hour);
     if (anim.particlesOn && anim.grid) {
-      for (let i = 0; i < 40; i++) animDrawParticles(anim.grid, anim.hour, 16);
+      for (let i = 0; i < 18; i++) animDrawParticles(anim.grid, anim.hour, 16);
     }
-    animPlaceCanvas();
   }
   function animToggleLayer(name, on) {
     if (name === "contours") {
@@ -4236,10 +4457,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       if (anim.on && anim.grid) animDrawField(anim.grid, anim.hour);
     } else if (name === "particles") {
       anim.particlesOn = on && !!ANIM_SCALES[anim.varKey]?.hasParticles;
-      if (!anim.particlesOn) {
-        const pc = $("animParticles");
-        if (pc) pc.getContext("2d").clearRect(0, 0, pc.width, pc.height);
-      }
+      if (!anim.particlesOn) clearParticlesCanvas();
     }
   }
   var ALERT_RANK = { Green: 1, Orange: 2, Red: 3 };
@@ -4365,9 +4583,12 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       }
       radarLayer = null;
       radarFadeLayer = null;
-      document.getElementById("radarMap").innerHTML = '<div id="radarMsg" class="notice">\u0110ang t\u1EA3i l\u1EA1i radar\u2026</div><canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>';
+      radarBaseLayer = null;
+      radarLabelLayer = null;
+      document.getElementById("radarMap").innerHTML = '<div id="radarMsg" class="notice">\u0110ang t\u1EA3i l\u1EA1i radar\u2026</div><canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><div id="mapTopTools" class="map-top-tools"><button type="button" id="mapBasemapToggle" class="map-pill-btn" title="Chuy\u1EC3n gi\u1EEFa n\u1EC1n t\u1ED1i t\u01B0\u01A1ng ph\u1EA3n cao v\xE0 \u1EA3nh v\u1EC7 tinh">' + (radarDarkMode ? "\u{1F6F0}\uFE0F V\u1EC7 tinh" : "\u{1F319} N\u1EC1n t\u1ED1i") + '</button></div><div id="animHud" class="anim-hud" hidden></div>';
       radarInitialized = false;
       anim.grid = null;
+      anim.vel = null;
       anim.cache.clear();
       const wantAnim = anim.on;
       anim.bound = false;
@@ -4407,6 +4628,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (p) p.onclick = () => animPlay(!anim.playing);
     const v = $("animVar");
     if (v) v.onchange = () => animSetVar(v.value);
+    const bm = $("mapBasemapToggle");
+    if (bm) bm.onclick = () => applyRadarBasemap(!radarDarkMode);
     document.querySelectorAll("#animQuickModes [data-anim-var]").forEach((btn) => {
       btn.onclick = () => animSetVar(btn.dataset.animVar);
     });

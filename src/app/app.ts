@@ -3524,6 +3524,7 @@ $('introNote').innerHTML = `Mỗi giá trị kèm dải 10–90% và xác suất
 /* ---------- disaster tab: radar + live alerts ---------- */
 
 let radarMap = null, radarLayer = null, alertLayer = null, radarInitialized = false;
+let radarBaseLayer = null, radarLabelLayer = null, radarDarkMode = true;
 let radarFrames = null;   // chuỗi khung RainViewer để phát hoạt hình
 let radarTimer = 0;
 let radarFadeLayer = null;   // lớp tile thứ hai, dùng để mờ chuyển khung
@@ -3604,6 +3605,38 @@ function drawDisasterPin() {
   }).addTo(radarMap).bindTooltip(esc(disasterLoc.name));
 }
 
+function applyRadarBasemap(dark) {
+  radarDarkMode = !!dark;
+  const btn = $('mapBasemapToggle');
+  if (btn) btn.textContent = radarDarkMode ? '🛰️ Vệ tinh' : '🌙 Nền tối';
+  if (!radarMap || typeof L === 'undefined') return;
+  if (radarBaseLayer) { try { radarMap.removeLayer(radarBaseLayer); } catch (_e) {} }
+  if (radarLabelLayer) { try { radarMap.removeLayer(radarLabelLayer); } catch (_e) {} }
+  if (!radarMap.getPane('labelsPane')) {
+    const lp = radarMap.createPane('labelsPane');
+    lp.style.zIndex = '430';
+    lp.style.pointerEvents = 'none';
+  }
+  if (radarDarkMode) {
+    radarBaseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19,
+      attribution: '&copy; CARTO &copy; OpenStreetMap',
+    }).addTo(radarMap);
+    radarLabelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19, pane: 'labelsPane',
+    }).addTo(radarMap);
+  } else {
+    radarBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri',
+    }).addTo(radarMap);
+    radarLabelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
+      subdomains: 'abcd', maxZoom: 19, pane: 'labelsPane',
+    }).addTo(radarMap);
+  }
+  radarBaseLayer.bringToBack();
+}
+
 /**
  * Real-time precipitation radar, composited from RainViewer's public raster
  * tiles over an OpenStreetMap base. This is a separate, explicitly labelled
@@ -3631,11 +3664,7 @@ async function initRadar() {
     radarMap = L.map('radarMap', {
       center, zoom: 6, minZoom: 2, maxZoom: 18, worldCopyJump: true, attributionControl: true,
     });
-    // Sử dụng bản đồ vệ tinh độ phân giải cao (Esri World Imagery) thay vì OSM mặc định
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-    }).addTo(radarMap);
+    applyRadarBasemap(radarDarkMode);
 
     // Giữ cả chuỗi khung để phát hoạt hình. RainViewer trả về khung quá khứ và
     // khung dự báo nhiều giờ; chỉ dùng khung cuối thì bản đồ đứng yên.
@@ -3646,7 +3675,7 @@ async function initRadar() {
     const radarTileOpts = { tileSize: 512, zoomOffset: -1, maxNativeZoom: 7, maxZoom: 18, attribution: 'RainViewer' };
     radarLayer = L.tileLayer(
       `${data.host}${latest.path}/512/{z}/{x}/{y}/2/1_1.png`,
-      { ...radarTileOpts, opacity: RADAR_OPACITY },
+      { ...radarTileOpts, opacity: anim.on ? 0.15 : RADAR_OPACITY },
     ).addTo(radarMap);
     /*
      * Lớp thứ hai để mờ chuyển khung. Nó luôn nằm trên lớp chính và luôn trong
@@ -3829,7 +3858,8 @@ function radarStop(toNow) {
   const top = radarFadeLayer && radarFadeLayer.getContainer ? radarFadeLayer.getContainer() : null;
   if (top) { top.style.transition = 'none'; top.style.opacity = '0'; }
   const base = radarLayer && radarLayer.getContainer ? radarLayer.getContainer() : null;
-  if (base) { base.style.transition = 'none'; base.style.opacity = String(RADAR_OPACITY); }
+  const targetOp = anim.on ? '0.15' : String(RADAR_OPACITY);
+  if (base) { base.style.transition = 'none'; base.style.opacity = targetOp; }
   if (toNow && radarFrames && radarFrames.frames.length > 1) {
     radarShowFrame(radarFrames.frames.length - 1, false);
   } else {
@@ -3849,6 +3879,7 @@ function radarPlay(on) {
   if (on) {
     if (!radarFrames || radarFrames.frames.length < 2) return;
     radarPlaying = true;
+    if (radarLayer) radarLayer.setOpacity(RADAR_OPACITY);
     const b = $('radarPlay');
     if (b) b.textContent = '⏸ Tạm dừng radar';
     radarStep();
@@ -3923,46 +3954,48 @@ const ANIM_NEEDS = {
 };
 
 /*
- * Thang màu ghép từ nhiều điểm dừng, chọn để tương phản trên nền bản đồ vệ tinh.
+ * Thang màu tương phản cao kiểu khí tượng chuyên nghiệp (tách rõ khối lạnh/nóng, vùng khô trong suốt).
  */
 const ANIM_SCALES = {
   airmass: {
     label: 'Khối khí Nóng/Lạnh 850 hPa', unit: '°C', kind: 'airmass', field: 'temperature_850hPa',
     windSpd: 'wind_speed_850hPa', windDir: 'wind_direction_850hPa', hasParticles: true,
-    stops: [[2, '#1e3a8a'], [8, '#1d4ed8'], [12, '#0284c7'], [15, '#22d3ee'],
-            [18, '#34d399'], [21, '#facc15'], [24, '#f97316'], [28, '#dc2626'], [32, '#991b1b']],
+    stops: [[4, '#1d4ed8'], [9, '#2563eb'], [12.5, '#0ea5e9'], [15, '#14b8a6'],
+            [17, '#eab308'], [19.5, '#f97316'], [22.5, '#ef4444'], [26, '#991b1b']],
   },
   wind: {
     label: 'Gió 10 m', unit: 'km/h', kind: 'wind', field: 'wind_speed_10m',
     windSpd: 'wind_speed_10m', windDir: 'wind_direction_10m', hasParticles: true,
-    stops: [[0, '#2f6f9f'], [10, '#4fa3c7'], [20, '#57c0a8'], [32, '#8fd14f'],
-            [45, '#f2c14e'], [60, '#f08a3c'], [80, '#e05252'], [110, '#c026d3']],
+    stops: [[0, '#1e3a8a'], [10, '#0284c7'], [20, '#14b8a6'], [32, '#22c55e'],
+            [45, '#eab308'], [60, '#f97316'], [80, '#ef4444'], [110, '#c026d3']],
   },
   temp: {
     label: 'Nhiệt độ 2 m', unit: '°C', kind: 'scalar', field: 'temperature_2m',
-    stops: [[12, '#2b4a8b'], [18, '#3f8fc4'], [23, '#63c2a8'], [28, '#f2d24e'],
-            [33, '#ef8a3c'], [38, '#d93838'], [42, '#a01f5a']],
+    stops: [[10, '#1d4ed8'], [16, '#0ea5e9'], [21, '#14b8a6'], [26, '#eab308'],
+            [31, '#f97316'], [36, '#ef4444'], [41, '#991b1b']],
   },
   pressure: {
     label: 'Áp suất mực biển (MSL)', unit: 'hPa', kind: 'pressure', field: 'pressure_msl',
     windSpd: 'wind_speed_10m', windDir: 'wind_direction_10m', hasParticles: true,
-    stops: [[994, '#7c3aed'], [1002, '#2563eb'], [1008, '#06b6d4'], [1012, '#34d399'],
-            [1016, '#facc15'], [1022, '#f97316'], [1030, '#dc2626']],
+    stops: [[994, '#7c3aed'], [1002, '#2563eb'], [1008, '#06b6d4'], [1012, '#10b981'],
+            [1016, '#eab308'], [1022, '#f97316'], [1030, '#dc2626']],
   },
   cloud: {
     label: 'Phủ mây', unit: '%', kind: 'scalar', field: 'cloud_cover',
-    stops: [[0, '#101a2c'], [15, '#2c3f55'], [40, '#5b6f85'], [70, '#8d9bad'], [100, '#e8eef5']],
+    minAlphaAt: [10, 45],
+    stops: [[10, '#334155'], [35, '#64748b'], [65, '#94a3b8'], [95, '#f1f5f9']],
   },
   rain: {
     label: 'Lượng mưa', unit: 'mm/giờ', kind: 'scalar', field: 'precipitation',
-    stops: [[0.02, '#1b3a6b'], [0.5, '#2f7fc1'], [2, '#43b06b'], [5, '#e8d24a'],
-            [10, '#e0762f'], [20, '#d03434'], [40, '#b03ad0']],
+    minAlphaAt: [0.05, 0.45],
+    stops: [[0.05, '#0ea5e9'], [0.5, '#2563eb'], [2, '#10b981'], [5, '#eab308'],
+            [10, '#f97316'], [20, '#ef4444'], [40, '#c026d3']],
   },
   storm: {
     label: 'Nguy cơ bão tố', unit: 'điểm 0–1', kind: 'scalar', field: 'storm_index',
-    derived: true,
-    stops: [[0.15, '#1d3b2f'], [0.35, '#3f7a44'], [0.5, '#c9c04a'], [0.65, '#ef9a35'],
-            [0.8, '#e0503a'], [0.92, '#b02fb0'], [1, '#e8e0ff']],
+    derived: true, minAlphaAt: [0.16, 0.36],
+    stops: [[0.18, '#15803d'], [0.4, '#65a30d'], [0.55, '#eab308'], [0.7, '#f97316'],
+            [0.85, '#dc2626'], [0.96, '#a855f7']],
   },
 };
 
@@ -3973,56 +4006,67 @@ function hexToRgb(h) {
     : [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
 }
 
-/** Màu của một giá trị, nội suy giữa các điểm dừng. */
-function animColour(stops, v) {
+/** Màu của một giá trị, nội suy giữa các điểm dừng (có hỗ trợ mờ vùng khô/ít mây). */
+function animColour(stops, v, spec) {
   if (!E.finite(v)) return null;
-  if (v <= stops[0][0]) return hexToRgb(stops[0][1]);
-  const last = stops[stops.length - 1];
-  if (v >= last[0]) return hexToRgb(last[1]);
-  for (let i = 1; i < stops.length; i++) {
-    if (v > stops[i][0]) continue;
-    const [v0, c0] = stops[i - 1], [v1, c1] = stops[i];
-    const f = (v - v0) / (v1 - v0);
-    const a = hexToRgb(c0), b = hexToRgb(c1);
-    return [
-      Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f),
-      Math.round(a[2] + (b[2] - a[2]) * f), Math.round(a[3] + (b[3] - a[3]) * f),
-    ];
+  let alphaFade = 1;
+  if (spec?.minAlphaAt) {
+    const [a0, a1] = spec.minAlphaAt;
+    if (v <= a0) return [0, 0, 0, 0];
+    if (v < a1) alphaFade = (v - a0) / (a1 - a0);
   }
-  return hexToRgb(last[1]);
+  let rgba;
+  if (v <= stops[0][0]) rgba = hexToRgb(stops[0][1]);
+  else if (v >= stops[stops.length - 1][0]) rgba = hexToRgb(stops[stops.length - 1][1]);
+  else {
+    rgba = hexToRgb(stops[stops.length - 1][1]);
+    for (let i = 1; i < stops.length; i++) {
+      if (v > stops[i][0]) continue;
+      const [v0, c0] = stops[i - 1], [v1, c1] = stops[i];
+      const f = (v - v0) / (v1 - v0);
+      const a = hexToRgb(c0), b = hexToRgb(c1);
+      rgba = [
+        Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f),
+        Math.round(a[2] + (b[2] - a[2]) * f), Math.round(a[3] + (b[3] - a[3]) * f),
+      ];
+      break;
+    }
+  }
+  if (alphaFade < 1) rgba[3] = Math.round(rgba[3] * alphaFade);
+  return rgba;
 }
 
 const anim = {
   on: false, playing: false, varKey: 'airmass', hour: 0,
-  grid: null, cache: new Map(), timer: 0, raf: 0, last: 0,
+  grid: null, vel: null, cache: new Map(), timer: 0, raf: 0, last: 0,
   particlesOn: true, contours: true, dragging: false,
 };
 let animAutoStarted = false;
 
-/*
- * Lưới phủ rộng hơn khung nhìn một chút. Không có phần dư này thì chỉ cần kéo bản đồ
- * vài pixel là mép lưới lộ ra, và người dùng thấy một đường viền rỗng chạy ngang.
- */
-const ANIM_MARGIN = 1.25;
+const ANIM_MARGIN = 1.28;
 
-/*
- * Mức phóng quyết định vùng phủ và độ thưa, theo đúng thứ dữ liệu cho phép:
- * thu nhỏ xa thì ô phải thưa để số điểm vẫn nằm trong ngân sách; phóng to thì
- * vùng phủ nhỏ lại, ô giữ nguyên 0,25° vì không có gì chi tiết hơn để hiện.
- */
-const ANIM_TIERS = [
-  { maxSpan: 1e9, step: 1.0, n: 15 },    // nhìn cả khu vực
-  { maxSpan: 14, step: 0.5, n: 15 },     // vùng rộng, ô 0,5°
-  { maxSpan: 7, step: 0.25, n: 15 },     // vùng vừa, ô 0,25°
-  { maxSpan: 3.5, step: 0.25, n: 13 },   // phóng to, vùng nhỏ, ô vẫn 0,25°
-];
+/** Lưới chữ nhật theo tỉ lệ khung bản đồ để lớp phủ tràn kín 100% chiều rộng & cao. */
+function animTiersForCurrentView() {
+  let lonSpan = 16, latSpan = 9, aspect = 1.85;
+  if (radarMap) {
+    const b = radarMap.getBounds();
+    lonSpan = Math.max(1.5, Math.abs(b.getEast() - b.getWest()));
+    latSpan = Math.max(1.0, Math.abs(b.getNorth() - b.getSouth()));
+    const sz = radarMap.getSize();
+    if (sz && sz.y > 0) aspect = Math.max(0.65, Math.min(2.8, sz.x / sz.y));
+  }
+  return [196, 126, 88].map(maxPts => {
+    let cols = Math.max(8, Math.round(Math.sqrt(maxPts * aspect)));
+    let rows = Math.max(7, Math.floor(maxPts / cols));
+    while (cols * rows > maxPts && cols > 8) cols--;
+    const stepX = Math.max(ANIM_NATIVE, (lonSpan * ANIM_MARGIN) / Math.max(1, cols - 1));
+    const stepY = Math.max(ANIM_NATIVE, (latSpan * ANIM_MARGIN) / Math.max(1, rows - 1));
+    return { cols, rows, n: cols, stepX, stepY, step: Math.max(stepX, stepY) };
+  });
+}
 
 function animTierForView() {
-  if (!radarMap) return ANIM_TIERS[2];
-  const b = radarMap.getBounds();
-  const span = Math.max(Math.abs(b.getEast() - b.getWest()), Math.abs(b.getNorth() - b.getSouth()));
-  for (const t of ANIM_TIERS) if (span * ANIM_MARGIN <= t.maxSpan) return t;
-  return ANIM_TIERS[ANIM_TIERS.length - 1];
+  return animTiersForCurrentView()[0];
 }
 
 function animCenterForView() {
@@ -4034,18 +4078,24 @@ function animCenterForView() {
 /** Lưới hiện tại còn phủ được vùng đang xem không — quyết định có tải lại không. */
 function animGridCoversView(grid, grow) {
   if (!grid || !radarMap) return false;
-  const g = grow == null ? 0.15 : grow;
+  const g = grow == null ? 0.04 : grow;
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+  const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
   const b = radarMap.getBounds();
-  const west = grid.lon0 - (grid.n - 1) * grid.step * g;
-  const east = grid.lon0 + (grid.n - 1) * grid.step * (1 + g);
-  const south = grid.lat0 - (grid.n - 1) * grid.step * g;
-  const north = grid.lat0 + (grid.n - 1) * grid.step * (1 + g);
+  const spanX = (cols - 1) * stepX;
+  const spanY = (rows - 1) * stepY;
+  const west = grid.lon0 - spanX * g;
+  const east = grid.lon0 + spanX * (1 + g);
+  const south = grid.lat0 - spanY * g;
+  const north = grid.lat0 + spanY * (1 + g);
   return b.getWest() >= west && b.getEast() <= east
     && b.getSouth() >= south && b.getNorth() <= north;
 }
 
 const animCacheKey = (center, tier, fields) =>
-  center.lat.toFixed(2) + ',' + center.lon.toFixed(2) + ',' + tier.step.toFixed(3) + ',' + fields.join('+');
+  center.lat.toFixed(2) + ',' + center.lon.toFixed(2) + ','
+  + (tier.cols || tier.n) + 'x' + (tier.rows || tier.n) + ','
+  + (tier.stepX || tier.step).toFixed(2) + ',' + (tier.stepY || tier.step).toFixed(2) + ',' + fields.join('+');
 
 async function fetchAnimChunk(lats, lons, fields, attempt = 0) {
   const u = new URLSearchParams({
@@ -4057,8 +4107,6 @@ async function fetchAnimChunk(lats, lons, fields, attempt = 0) {
     const j = await api('https://api.open-meteo.com/v1/forecast', u);
     return Array.isArray(j) ? j : null;
   } catch (e) {
-    // Hạn mức miễn phí tính theo giờ DỮ LIỆU và cạn trong một khoảng thời gian,
-    // nên lần thử sau phải chờ đủ lâu mới có cơ hội.
     if (/hourly api request limit|429/i.test(e.message)) {
       const err = new Error('đã hết hạn mức lượt gọi của Open-Meteo trong giờ này');
       err.quota = true;
@@ -4072,19 +4120,20 @@ async function fetchAnimChunk(lats, lons, fields, attempt = 0) {
   }
 }
 
-/** Tải MỘT biến (hoặc hai biến ghép nhau) cho một vùng, chia thành khối 140 điểm. */
+/** Tải lưới chữ nhật (cols × rows) phủ kín khung nhìn, chia thành khối ≤ 140 điểm. */
 async function fetchAnimGrid(varKey, tier, center, onProgress) {
   const fields = ANIM_NEEDS[varKey] || [ANIM_SCALES[varKey].field];
   const key = animCacheKey(center, tier, fields);
   if (anim.cache.has(key)) return anim.cache.get(key);
-  const n = tier.n, step = tier.step;
-  const lat0 = center.lat - ((n - 1) * step) / 2;
-  const lon0 = center.lon - ((n - 1) * step) / 2;
+  const cols = tier.cols || tier.n, rows = tier.rows || tier.n;
+  const stepX = tier.stepX || tier.step, stepY = tier.stepY || tier.step;
+  const lat0 = center.lat - ((rows - 1) * stepY) / 2;
+  const lon0 = center.lon - ((cols - 1) * stepX) / 2;
   const lats = [], lons = [];
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      lats.push((lat0 + j * step).toFixed(4));
-      lons.push((lon0 + i * step).toFixed(4));
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      lats.push((lat0 + j * stepY).toFixed(4));
+      lons.push((lon0 + i * stepX).toFixed(4));
     }
   }
   const total = Math.ceil(lats.length / ANIM_CHUNK);
@@ -4095,34 +4144,31 @@ async function fetchAnimGrid(varKey, tier, center, onProgress) {
     if (part) pts.push(...part);
     done++;
     if (onProgress) onProgress(done, total);
-    if (s + ANIM_CHUNK < lats.length) await new Promise(r => setTimeout(r, 600));
+    if (s + ANIM_CHUNK < lats.length) await new Promise(r => setTimeout(r, 450));
   }
-  if (pts.length < n * n * 0.6) {
-    throw new Error('chỉ tải được ' + pts.length + '/' + (n * n) + ' điểm');
+  if (pts.length < cols * rows * 0.6) {
+    throw new Error('chỉ tải được ' + pts.length + '/' + (cols * rows) + ' điểm');
   }
   const hours = pts[0].hourly.time.slice(0, ANIM_HOURS);
   const grid = {
-    lat0, lon0, n, step, hours, fields: {}, varKey,
-    missing: n * n - pts.length, km: Math.round(step * 111),
+    lat0, lon0, n: cols, cols, rows, step: tier.step, stepX, stepY, hours, fields: {}, varKey,
+    missing: cols * rows - pts.length, km: Math.round(tier.step * 111),
   };
   for (const f of fields) {
-    const flat = new Float32Array(n * n * hours.length).fill(NaN);
+    const flat = new Float32Array(cols * rows * hours.length).fill(NaN);
     for (let idx = 0; idx < pts.length; idx++) {
-      const row = (idx / n) | 0, col = idx % n;
+      const row = (idx / cols) | 0, col = idx % cols;
       const arr = pts[idx].hourly[f];
-      if (!arr || row >= n) continue;
-      const base = (row * n + col) * hours.length;
+      if (!arr || row >= rows) continue;
+      const base = (row * cols + col) * hours.length;
       for (let h = 0; h < hours.length; h++) flat[base + h] = arr[h] == null ? NaN : arr[h];
     }
     grid.fields[f] = flat;
   }
-  // Biến ghép: gộp ba trường thô thành MỘT trường để phần vẽ không phải biết
-  // chuyện gì. Làm ở đây chứ không ở lúc vẽ vì trường ghép không phụ thuộc khung
-  // hình — tính một lần cho cả 36 giờ.
   if (varKey === 'storm' && grid.fields.cape) {
     const nh2 = hours.length;
-    const idx = new Float32Array(n * n * nh2).fill(NaN);
-    for (let i = 0; i < n * n * nh2; i++) {
+    const idx = new Float32Array(cols * rows * nh2).fill(NaN);
+    for (let i = 0; i < cols * rows * nh2; i++) {
       const r = E.lightningIndex({
         cape: grid.fields.cape[i],
         liftedIndex: grid.fields.lifted_index ? grid.fields.lifted_index[i] : null,
@@ -4136,27 +4182,18 @@ async function fetchAnimGrid(varKey, tier, center, onProgress) {
   return grid;
 }
 
-/**
- * Tải lưới, lùi dần về bậc thưa hơn nếu bị từ chối.
- *
- * Hạn mức là theo giờ và không công bố, nên một lần lỗi có thể chỉ là hơi sớm.
- * Thay vì để người dùng nhìn thông báo lỗi, thử bậc nhỏ hơn: ô thưa hơi thì ít điểm
- * phải tải và nhiều khả năng lọt. Báo rõ là đã lùi bậc, vì lưới thưa là dữ liệu ít
- * hơn và người đọc phải biết.
- */
 async function fetchAnimGridWithFallback(varKey, tier, center, onProgress) {
-  let i = ANIM_TIERS.indexOf(tier);
-  if (i < 0) i = ANIM_TIERS.length - 1;
-  const start = i;
+  const tiers = animTiersForCurrentView();
   let lastErr = null;
-  for (; i >= 0; i--) {
+  for (let i = 0; i < tiers.length; i++) {
+    const curTier = i === 0 && tier ? tier : tiers[i];
     try {
-      const g = await fetchAnimGrid(varKey, ANIM_TIERS[i], center, onProgress);
-      if (i < start) { g.fallbackFrom = ANIM_TIERS[start].step; g.fallbackTo = ANIM_TIERS[i].step; }
+      const g = await fetchAnimGrid(varKey, curTier, center, onProgress);
+      if (i > 0) { g.fallbackFrom = tiers[0].step; g.fallbackTo = curTier.step; }
       return g;
     } catch (e) {
       lastErr = e;
-      if (e.quota) throw e;   // hết hạn mức thì lùi bậc cũng vô ích
+      if (e.quota) throw e;
     }
   }
   throw lastErr || new Error('không tải được lưới nào');
@@ -4166,131 +4203,203 @@ async function fetchAnimGridWithFallback(varKey, tier, center, onProgress) {
 function animSample(grid, field, fx, fy, hour) {
   const flat = grid.fields[field];
   if (!flat) return null;
-  const n = grid.n, nh = grid.hours.length;
-  const gx = Math.max(0, Math.min(1, fx)) * (n - 1);
-  const gy = Math.max(0, Math.min(1, fy)) * (n - 1);
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n, nh = grid.hours.length;
+  const gx = Math.max(0, Math.min(1, fx)) * (cols - 1);
+  const gy = Math.max(0, Math.min(1, fy)) * (rows - 1);
   const x0 = Math.floor(gx), y0 = Math.floor(gy);
-  const x1 = Math.min(n - 1, x0 + 1), y1 = Math.min(n - 1, y0 + 1);
+  const x1 = Math.min(cols - 1, x0 + 1), y1 = Math.min(rows - 1, y0 + 1);
   const tx = gx - x0, ty = gy - y0;
-  const at = (x, y) => flat[(y * n + x) * nh + hour];
+  const at = (x, y) => flat[(y * cols + x) * nh + hour];
   const v = [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
   if (!v.every(E.finite)) return null;
   return (v[0] * (1 - tx) + v[1] * tx) * (1 - ty) + (v[2] * (1 - tx) + v[3] * tx) * ty;
 }
 
-/**
- * Hạt gió: vị trí lưu dạng tỉ lệ 0..1 trong lưới để không phụ thuộc mức phóng.
- * Số hạt theo tỉ lệ vùng đang nhìn thấy, và hạt được sinh lại ngay trong khung
- * nhìn thấy — nếu không, phóng to thì hạt nằm ngoài màn hình và bản đồ trống dần,
- * đúng lúc người dùng muốn nhìn kỹ nhất.
- */
-const animParticles = [];
-const ANIM_PARTICLE_BASE = 1100;
-
-function animVisibleFraction(grid) {
-  if (!radarMap) return { x0: 0, y0: 0, x1: 1, y1: 1, area: 1 };
-  const b = radarMap.getBounds();
-  const span = (grid.n - 1) * grid.step;
-  const fx0 = (b.getWest() - grid.lon0) / span, fx1 = (b.getEast() - grid.lon0) / span;
-  const fy0 = (b.getSouth() - grid.lat0) / span, fy1 = (b.getNorth() - grid.lat0) / span;
-  const x0 = Math.max(0, Math.min(1, fx0)), x1 = Math.max(0, Math.min(1, fx1));
-  const y0 = Math.max(0, Math.min(1, fy0)), y1 = Math.max(0, Math.min(1, fy1));
-  return { x0, y0, x1, y1, area: Math.max(0, (x1 - x0) * (y1 - y0)) };
+function cubic1D(p0, p1, p2, p3, t) {
+  if (!E.finite(p1) || !E.finite(p2)) return null;
+  if (!E.finite(p0)) p0 = p1;
+  if (!E.finite(p3)) p3 = p2;
+  const t2 = t * t, t3 = t2 * t;
+  return 0.5 * (
+    (2 * p1) +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
 }
 
-function animSpawn(p, vis) {
-  p.x = vis.x0 + Math.random() * (vis.x1 - vis.x0);
-  p.y = vis.y0 + Math.random() * (vis.y1 - vis.y0);
-  p.age = 20 + Math.random() * 110;
-  p.fade = 0;
+/** Nội suy Catmull-Rom 4×4 cho trường màu và đường đồng mức cong mượt. */
+function animSampleSmooth(grid, field, fx, fy, hour) {
+  const flat = grid.fields[field];
+  if (!flat) return null;
+  if (fx < -0.02 || fx > 1.02 || fy < -0.02 || fy > 1.02) return null;
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n, nh = grid.hours.length;
+  const gx = Math.max(0, Math.min(1, fx)) * (cols - 1);
+  const gy = Math.max(0, Math.min(1, fy)) * (rows - 1);
+  const x1 = Math.min(cols - 1, Math.floor(gx)), y1 = Math.min(rows - 1, Math.floor(gy));
+  const x0 = Math.max(0, x1 - 1), x2 = Math.min(cols - 1, x1 + 1), x3 = Math.min(cols - 1, x1 + 2);
+  const y0 = Math.max(0, y1 - 1), y2 = Math.min(rows - 1, y1 + 1), y3 = Math.min(rows - 1, y1 + 2);
+  const tx = gx - x1, ty = gy - y1;
+  const at = (x, y) => flat[(y * cols + x) * nh + hour];
+  const r0 = cubic1D(at(x0, y0), at(x1, y0), at(x2, y0), at(x3, y0), tx);
+  const r1 = cubic1D(at(x0, y1), at(x1, y1), at(x2, y1), at(x3, y1), tx);
+  const r2 = cubic1D(at(x0, y2), at(x1, y2), at(x2, y2), at(x3, y2), tx);
+  const r3 = cubic1D(at(x0, y3), at(x1, y3), at(x2, y3), at(x3, y3), tx);
+  return cubic1D(r0, r1, r2, r3, ty);
+}
+
+const animParticles = [];
+const ANIM_PARTICLE_BASE = 760;
+
+function clearParticlesCanvas() {
+  const pc = $('animParticles');
+  if (pc && pc.width && pc.height) {
+    pc.getContext('2d').clearRect(0, 0, pc.width, pc.height);
+  }
+}
+
+function animSpawnPx(p, w, h) {
+  p.x = Math.random() * w;
+  p.y = Math.random() * h;
+  p.maxAge = 45 + Math.random() * 75;
+  p.age = Math.random() * p.maxAge;
 }
 
 function animSeedParticles(grid) {
-  if (!grid) return;
-  const vis = animVisibleFraction(grid);
-  const target = Math.max(120, Math.round(ANIM_PARTICLE_BASE * Math.min(1, vis.area * 1.6)));
+  if (!radarMap) return;
+  const sz = radarMap.getSize();
+  const w = Math.max(100, sz?.x || 800), h = Math.max(100, sz?.y || 520);
   animParticles.length = 0;
-  for (let i = 0; i < target; i++) {
-    const p = { x: 0, y: 0, age: 0, fade: 0 };
-    animSpawn(p, vis);
+  for (let i = 0; i < ANIM_PARTICLE_BASE; i++) {
+    const p = { x: 0, y: 0, age: 0, maxAge: 90 };
+    animSpawnPx(p, w, h);
     animParticles.push(p);
   }
 }
+
+function buildAnimVelTable(grid, spec, hour, w, h, lonLeft, lonSpanX, latAtRowPx) {
+  if (!spec?.hasParticles) { anim.vel = null; return; }
+  const spdField = spec.windSpd || 'wind_speed_10m';
+  const dirField = spec.windDir || 'wind_direction_10m';
+  if (!grid.fields[spdField] || !grid.fields[dirField]) { anim.vel = null; return; }
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+  const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+  const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+  const vw = 64, vh = Math.max(30, Math.round((vw * h) / w));
+  const uPx = new Float32Array(vw * vh);
+  const vPx = new Float32Array(vw * vh);
+  const spdArr = new Float32Array(vw * vh).fill(-1);
+  for (let iy = 0; iy < vh; iy++) {
+    const py = ((iy + 0.5) / vh) * h;
+    const lat = latAtRowPx(py);
+    const fy = (lat - grid.lat0) / gSpanY;
+    for (let ix = 0; ix < vw; ix++) {
+      const fx = (lonLeft + ((ix + 0.5) / vw) * lonSpanX - grid.lon0) / gSpanX;
+      const idx = iy * vw + ix;
+      if (fx < 0 || fx > 1 || fy < 0 || fy > 1) continue;
+      const spd = animSample(grid, spdField, fx, fy, hour);
+      const dir = animSample(grid, dirField, fx, fy, hour);
+      if (!E.finite(spd) || !E.finite(dir)) continue;
+      const rad = dir * Math.PI / 180;
+      const scale = 0.046 * spd + 0.35;
+      uPx[idx] = -Math.sin(rad) * scale;
+      vPx[idx] = Math.cos(rad) * scale; // dir=0 (gió Bắc) thổi xuống Nam (+y màn hình)
+      spdArr[idx] = spd;
+    }
+  }
+  anim.vel = { vw, vh, w, h, uPx, vPx, spdArr };
+}
+
 /*
- * Vẽ một khung hình.
- *
- * Canvas trường nhỏ đúng bằng số ô lưới, đổ màu từng ô, rồi phóng to lên khung
- * bản đồ với bộ lọc nội suy. Cách này nhanh hơn vẽ từng pixel hàng trăm lần và
- * mịn hơn hẳn so với nối các ô thành hình chữ nhật.
+ * Vẽ toàn khung bản đồ theo phép chiếu Web Mercator thực + Catmull-Rom mượt.
  */
 function animDrawField(grid, hour) {
   const spec = ANIM_SCALES[anim.varKey];
   if (!grid.fields[spec.field]) {
     const m = $('animMsg');
-    if (m) m.textContent = 'Lưới hiện tại chưa có biến ' + spec.label.toLowerCase() + ' — đang tải lại…';
+    if (m) m.textContent = 'Đang tải lớp ' + spec.label.toLowerCase() + '…';
     animRefreshNow(true);
     return;
   }
-  const n = grid.n, nh = grid.hours.length;
+  if (!radarMap) return;
+  const sz = radarMap.getSize();
+  const w = Math.max(1, sz?.x || 0), h = Math.max(1, sz?.y || 0);
+  if (w < 10 || h < 10) return;
+
+  const lonLeft = radarMap.containerPointToLatLng([0, h * 0.5]).lng;
+  const lonRight = radarMap.containerPointToLatLng([w, h * 0.5]).lng;
+  const lonSpanX = lonRight - lonLeft;
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+  const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+  const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+
+  const bw = Math.min(320, Math.max(180, Math.round(w / 3.5)));
+  const bh = Math.max(110, Math.round((bw * h) / w));
+  const rowLats = new Float64Array(bh);
+  for (let by = 0; by < bh; by++) {
+    rowLats[by] = radarMap.containerPointToLatLng([0, ((by + 0.5) / bh) * h]).lat;
+  }
+
   const small = anim.fieldCanvas;
-  if (!small || small.width !== n || small.height !== n) { small.width = n; small.height = n; }
+  if (!small || small.width !== bw || small.height !== bh) { small.width = bw; small.height = bh; }
   const ctx = small.getContext('2d');
-  const img = ctx.createImageData(n, n);
-  for (let row = 0; row < n; row++) {
-    const imgRow = n - 1 - row;
-    for (let col = 0; col < n; col++) {
-      const v = grid.fields[spec.field][(row * n + col) * nh + hour];
-      const c = animColour(spec.stops, v);
-      const o = (imgRow * n + col) * 4;
+  const img = ctx.createImageData(bw, bh);
+
+  for (let by = 0; by < bh; by++) {
+    const fy = (rowLats[by] - grid.lat0) / gSpanY;
+    for (let bx = 0; bx < bw; bx++) {
+      const fx = (lonLeft + ((bx + 0.5) / bw) * lonSpanX - grid.lon0) / gSpanX;
+      const v = animSampleSmooth(grid, spec.field, fx, fy, hour);
+      const c = v != null ? animColour(spec.stops, v, spec) : null;
+      const o = (by * bw + bx) * 4;
       if (!c) { img.data[o + 3] = 0; continue; }
       img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = c[3];
     }
   }
   ctx.putImageData(img, 0, 0);
 
-  // Góc trên-trái trên màn hình là BẮC-TÂY, không phải nam-tây: trục y của
-  // Leaflet đi xuống khi vĩ độ tăng. Lấy nhầm góc sẽ ra chiều cao âm.
-  const nw = radarMap.latLngToContainerPoint([grid.lat0 + (n - 1) * grid.step, grid.lon0]);
-  const se = radarMap.latLngToContainerPoint([grid.lat0, grid.lon0 + (n - 1) * grid.step]);
-  // Bản đồ có thể chưa đo được (tab đang ẩn lúc khởi tạo), khiến toạ độ là NaN.
-  // Canvas không nhận kích thước NaN nên sẽ giữ nguyên 300×150 và im lặng —
-  // vì vậy phải chặn trước và báo lại thay vì vẽ sai.
-  if (!E.finite(nw.x) || !E.finite(nw.y) || !E.finite(se.x) || !E.finite(se.y)) {
-    const m = $('animMsg');
-    if (m) m.textContent = 'Chưa đo được khung bản đồ — hãy phóng to hoặc kéo bản đồ rồi thử lại.';
-    return;
-  }
-  const w = Math.max(1, Math.round(se.x - nw.x)), h = Math.max(1, Math.round(se.y - nw.y));
   const view = $('animCanvas');
   if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
+  const pc = $('animParticles');
+  if (pc && (pc.width !== w || pc.height !== h)) { pc.width = w; pc.height = h; }
+  animPlaceCanvas();
+
   const vctx = view.getContext('2d');
   vctx.globalCompositeOperation = 'source-over';
   vctx.clearRect(0, 0, w, h);
   vctx.imageSmoothingEnabled = true;
   vctx.imageSmoothingQuality = 'high';
-  // Phóng ra thêm nửa ô mỗi cạnh để mép lưới không hở khi kéo bản đồ.
-  vctx.drawImage(small, 0, 0, n, n, -1, -1, w + 2, h + 2);
-  animDrawContours(vctx, w, h, grid, spec, hour);
-  animPlaceCanvas();
+  vctx.drawImage(small, 0, 0, bw, bh, 0, 0, w, h);
+
+  const latAtPx = py => radarMap.containerPointToLatLng([0, py]).lat;
+  animDrawContours(vctx, w, h, grid, spec, hour, lonLeft, lonSpanX, latAtPx);
+  buildAnimVelTable(grid, spec, hour, w, h, lonLeft, lonSpanX, latAtPx);
+  animUpdateHud();
 }
 
 /*
- * Đường đồng mức, đường đẳng áp & mặt front (Nóng / Lạnh).
+ * Đường đồng mức cong mượt trên lưới màn hình dày + nhãn số + mặt Front gọn gàng.
  */
-function animDrawContours(ctx, w, h, grid, spec, hour) {
+function animDrawContours(ctx, w, h, grid, spec, hour, lonLeft, lonSpanX, latAtPx) {
   if (!anim.contours) return;
   if ((radarMap?.getZoom() || 0) < 3) return;
-  const n = grid.n, nh = grid.hours.length;
-  const at = (row, col) => {
-    if (row < 0 || col < 0 || row >= n || col >= n) return null;
-    const v = grid.fields[spec.field][(row * n + col) * nh + hour];
-    return E.finite(v) ? v : null;
-  };
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+  const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
+  const gSpanX = (cols - 1) * stepX, gSpanY = (rows - 1) * stepY;
+
+  const cw = 54, ch = Math.max(26, Math.round((cw * h) / w));
+  const field = new Float32Array(cw * ch).fill(NaN);
+  const cLats = new Float64Array(ch);
   let lo = Infinity, hi = -Infinity, minRow = 0, minCol = 0, maxRow = 0, maxCol = 0;
-  for (let row = 0; row < n; row++) {
-    for (let col = 0; col < n; col++) {
-      const v = at(row, col);
-      if (v != null) {
+
+  for (let row = 0; row < ch; row++) {
+    cLats[row] = latAtPx((row / (ch - 1)) * h);
+    const fy = (cLats[row] - grid.lat0) / gSpanY;
+    for (let col = 0; col < cw; col++) {
+      const fx = (lonLeft + (col / (cw - 1)) * lonSpanX - grid.lon0) / gSpanX;
+      const v = animSampleSmooth(grid, spec.field, fx, fy, hour);
+      if (v != null && E.finite(v)) {
+        field[row * cw + col] = v;
         if (v < lo) { lo = v; minRow = row; minCol = col; }
         if (v > hi) { hi = v; maxRow = row; maxCol = col; }
       }
@@ -4300,14 +4409,18 @@ function animDrawContours(ctx, w, h, grid, spec, hour) {
 
   const lv = [];
   if (spec.kind === 'airmass' || spec.kind === 'pressure') {
-    const step = (hi - lo) >= 12 ? 2 : (hi - lo) >= 5 ? 1 : (hi - lo) / 5;
+    const step = (hi - lo) >= 12 ? 2 : (hi - lo) >= 4.5 ? 1 : (hi - lo) / 5;
     for (let v = Math.ceil(lo / step) * step; v <= hi - step * 0.1; v += step) lv.push(v);
   } else {
-    for (let i = 1; i <= 6; i++) lv.push(lo + ((hi - lo) * i) / 7);
+    for (let i = 1; i <= 5; i++) lv.push(lo + ((hi - lo) * i) / 6);
   }
 
-  const px = col => (col / (n - 1)) * w;
-  const py = row => ((n - 1 - row) / (n - 1)) * h;
+  const px = col => (col / (cw - 1)) * w;
+  const py = row => (row / (ch - 1)) * h;
+  const at = (r, c) => {
+    const v = field[r * cw + c];
+    return E.finite(v) ? v : null;
+  };
   const edge = (va, vb, p0, p1, level, out) => {
     if (va == null || vb == null || va === vb) return;
     if ((va < level) === (vb < level)) return;
@@ -4315,12 +4428,13 @@ function animDrawContours(ctx, w, h, grid, spec, hour) {
     out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
   };
 
+  const labelAnchors = [];
   ctx.save();
-  ctx.strokeStyle = spec.kind === 'pressure' ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.45)';
-  ctx.lineWidth = spec.kind === 'pressure' ? 1.4 : 1.0;
+  ctx.strokeStyle = spec.kind === 'pressure' ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.34)';
+  ctx.lineWidth = spec.kind === 'pressure' ? 1.35 : 0.95;
   ctx.beginPath();
-  for (let row = 0; row < n - 1; row++) {
-    for (let col = 0; col < n - 1; col++) {
+  for (let row = 0; row < ch - 1; row++) {
+    for (let col = 0; col < cw - 1; col++) {
       const a = at(row, col), b = at(row, col + 1), c = at(row + 1, col + 1), d = at(row + 1, col);
       if (a == null || b == null || c == null || d == null) continue;
       for (const level of lv) {
@@ -4338,116 +4452,144 @@ function animDrawContours(ctx, w, h, grid, spec, hour) {
           }
         }
         if (!best || bestLen > 1.6) continue;
-        ctx.moveTo(px(best[0][0]), py(best[0][1]));
-        ctx.lineTo(px(best[1][0]), py(best[1][1]));
+        const x1 = px(best[0][0]), y1 = py(best[0][1]), x2 = px(best[1][0]), y2 = py(best[1][1]);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        if ((spec.kind === 'airmass' || spec.kind === 'pressure') && col > 3 && col < cw - 4 && row > 3 && row < ch - 4) {
+          const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+          if (labelAnchors.every(p => (p.x - mx) ** 2 + (p.y - my) ** 2 > 13500)) {
+            labelAnchors.push({ x: mx, y: my, level });
+          }
+        }
       }
     }
   }
   ctx.stroke();
 
-  // Lớp Khối khí Nóng/Lạnh 850 hPa: vẽ ranh giới mặt Front (lạnh / nóng) & tâm khối khí
+  if (labelAnchors.length) {
+    ctx.font = '700 10.5px Inter,Segoe UI,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const lb of labelAnchors.slice(0, 14)) {
+      const txt = spec.kind === 'airmass' ? `${Math.round(lb.level)}°` : `${Math.round(lb.level)}`;
+      ctx.strokeStyle = 'rgba(11,26,51,0.85)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(txt, lb.x, lb.y);
+      ctx.fillStyle = 'rgba(248,250,252,0.92)';
+      ctx.fillText(txt, lb.x, lb.y);
+    }
+  }
+
+  // Ranh giới mặt Front gọn sắc nét trên Khối khí 850 hPa
   if (spec.kind === 'airmass' && hi - lo >= 2.2) {
-    const spdArr = grid.fields.wind_speed_850hPa;
-    const dirArr = grid.fields.wind_direction_850hPa;
-    const cells = [];
+    const fw = 30, fh = Math.max(16, Math.round((fw * h) / w));
+    const frontCells = [];
     let maxGrad = 0;
-    const dyKm = grid.step * 111.2;
-    for (let row = 1; row < n - 1; row++) {
-      const latC = grid.lat0 + row * grid.step;
-      const dxKm = Math.max(8, grid.step * 111.2 * Math.cos(latC * Math.PI / 180));
-      for (let col = 1; col < n - 1; col++) {
-        const tx0 = at(row, col - 1), tx1 = at(row, col + 1);
-        const ty0 = at(row - 1, col), ty1 = at(row + 1, col);
+    for (let r = 1; r < fh - 1; r++) {
+      const latC = latAtPx((r / (fh - 1)) * h);
+      const latN = latAtPx(((r - 1) / (fh - 1)) * h), latS = latAtPx(((r + 1) / (fh - 1)) * h);
+      const dyKm = Math.max(15, Math.abs(latN - latS) * 111.2);
+      const dLon = (2 / (fw - 1)) * lonSpanX;
+      const dxKm = Math.max(15, dLon * 111.2 * Math.cos(latC * Math.PI / 180));
+      const fy = (latC - grid.lat0) / gSpanY;
+      const fyN = (latN - grid.lat0) / gSpanY, fyS = (latS - grid.lat0) / gSpanY;
+      for (let c = 1; c < fw - 1; c++) {
+        const fx = (lonLeft + (c / (fw - 1)) * lonSpanX - grid.lon0) / gSpanX;
+        const fxW = (lonLeft + ((c - 1) / (fw - 1)) * lonSpanX - grid.lon0) / gSpanX;
+        const fxE = (lonLeft + ((c + 1) / (fw - 1)) * lonSpanX - grid.lon0) / gSpanX;
+        const tx0 = animSampleSmooth(grid, spec.field, fxW, fy, hour);
+        const tx1 = animSampleSmooth(grid, spec.field, fxE, fy, hour);
+        const ty0 = animSampleSmooth(grid, spec.field, fx, fyS, hour);
+        const ty1 = animSampleSmooth(grid, spec.field, fx, fyN, hour);
         if (tx0 == null || tx1 == null || ty0 == null || ty1 == null) continue;
-        const dTdx = (tx1 - tx0) / (2 * dxKm);
-        const dTdy = (ty1 - ty0) / (2 * dyKm);
-        const grad = Math.hypot(dTdx, dTdy) * 100; // °C / 100 km
+        const dTdx = (tx1 - tx0) / dxKm;
+        const dTdy = (ty1 - ty0) / dyKm; // dương khi ấm hơn về phía Bắc
+        const grad = Math.hypot(dTdx, dTdy) * 100;
         if (grad > maxGrad) maxGrad = grad;
+        const spd = animSample(grid, 'wind_speed_850hPa', fx, fy, hour);
+        const dir = animSample(grid, 'wind_direction_850hPa', fx, fy, hour);
         let adv = 0;
-        if (spdArr && dirArr) {
-          const i = (row * n + col) * nh + hour;
-          const spd = spdArr[i], dir = dirArr[i];
-          if (E.finite(spd) && E.finite(dir)) {
-            const rad = dir * Math.PI / 180;
-            const u = -spd * Math.sin(rad);
-            const v = -spd * Math.cos(rad);
-            adv = -(u * dTdx + v * dTdy); // >0: nóng tràn tới, <0: lạnh tràn tới
-          }
+        if (E.finite(spd) && E.finite(dir)) {
+          const rad = dir * Math.PI / 180;
+          adv = -((-spd * Math.sin(rad)) * dTdx + (-spd * Math.cos(rad)) * dTdy);
         }
-        cells.push({ row, col, grad, dTdx, dTdy, adv });
+        frontCells.push({ x: (c / (fw - 1)) * w, y: (r / (fh - 1)) * h, grad, dTdx, dTdy, adv });
       }
     }
-    const frontCut = Math.max(1.0, maxGrad * 0.65);
-    const cellW = w / Math.max(1, n - 1);
-    const cellH = h / Math.max(1, n - 1);
-    const segHalf = Math.max(6, Math.min(cellW, cellH) * 0.48);
-    for (const f of cells) {
+    const frontCut = Math.max(1.25, maxGrad * 0.68);
+    const segHalf = Math.max(9, Math.min(w / fw, h / fh) * 0.56);
+    const placedPips = [];
+    for (const f of frontCells) {
       if (f.grad < frontCut) continue;
-      // Tangent vuông góc với vector gradient (trên màn hình: gx = dTdx, gy = -dTdy)
-      const gScreenX = f.dTdx, gScreenY = -f.dTdy;
-      const glen = Math.hypot(gScreenX, gScreenY) || 1;
-      const tx = -gScreenY / glen, ty = gScreenX / glen;
-      const cx = px(f.col), cy = py(f.row);
-      const isCold = f.adv <= -0.05;
-      const isWarm = f.adv >= 0.05;
+      const gx = f.dTdx, gy = -f.dTdy;
+      const glen = Math.hypot(gx, gy) || 1;
+      const tx = -gy / glen, ty = gx / glen;
+      const isCold = f.adv <= -0.04;
+      const isWarm = f.adv >= 0.04;
       const color = isCold ? '#38bdf8' : isWarm ? '#fb923c' : '#e2e8f0';
-      ctx.strokeStyle = 'rgba(15,23,42,0.7)';
+
+      ctx.strokeStyle = 'rgba(11,26,51,0.75)';
       ctx.lineWidth = 4.2;
       ctx.beginPath();
-      ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
-      ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+      ctx.moveTo(f.x - tx * segHalf, f.y - ty * segHalf);
+      ctx.lineTo(f.x + tx * segHalf, f.y + ty * segHalf);
       ctx.stroke();
 
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
-      ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+      ctx.moveTo(f.x - tx * segHalf, f.y - ty * segHalf);
+      ctx.lineTo(f.x + tx * segHalf, f.y + ty * segHalf);
       ctx.stroke();
 
-      // Ký hiệu tam giác (front lạnh hướng về phía nóng) / bán nguyệt (front nóng hướng về phía lạnh)
-      const nx = (isCold ? gScreenX : -gScreenX) / glen;
-      const ny = (isCold ? gScreenY : -gScreenY) / glen;
-      ctx.fillStyle = color;
-      if (isCold) {
-        ctx.beginPath();
-        ctx.moveTo(cx + nx * 6.5, cy + ny * 6.5);
-        ctx.lineTo(cx + tx * 4, cy + ty * 4);
-        ctx.lineTo(cx - tx * 4, cy - ty * 4);
-        ctx.closePath();
-        ctx.fill();
-      } else if (isWarm) {
-        ctx.beginPath();
-        ctx.arc(cx + nx * 2, cy + ny * 2, 3.6, 0, Math.PI * 2);
-        ctx.fill();
+      if (placedPips.every(p => (p.x - f.x) ** 2 + (p.y - f.y) ** 2 > 900)) {
+        placedPips.push({ x: f.x, y: f.y });
+        const nx = (isCold ? gx : -gx) / glen;
+        const ny = (isCold ? gy : -gy) / glen;
+        ctx.fillStyle = color;
+        if (isCold) {
+          ctx.beginPath();
+          ctx.moveTo(f.x + nx * 7, f.y + ny * 7);
+          ctx.lineTo(f.x + tx * 4, f.y + ty * 4);
+          ctx.lineTo(f.x - tx * 4, f.y - ty * 4);
+          ctx.closePath();
+          ctx.fill();
+        } else if (isWarm) {
+          ctx.beginPath();
+          ctx.arc(f.x + nx * 2.5, f.y + ny * 2.5, 3.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
     const drawCore = (row, col, txt, bg) => {
-      const x = Math.max(46, Math.min(w - 46, px(col)));
-      const y = Math.max(18, Math.min(h - 18, py(row)));
+      const x = Math.max(58, Math.min(w - 58, px(col)));
+      const y = Math.max(24, Math.min(h - 52, py(row)));
       ctx.font = '700 11px Inter,Segoe UI,sans-serif';
-      const tw = ctx.measureText(txt).width + 12;
+      const tw = ctx.measureText(txt).width + 14;
       ctx.fillStyle = bg;
       ctx.beginPath();
-      ctx.roundRect(x - tw / 2, y - 10, tw, 20, 999);
+      ctx.roundRect(x - tw / 2, y - 11, tw, 22, 999);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(txt, x, y);
     };
-    if (lo <= 16.5) drawCore(minRow, minCol, `❄ LẠNH ${E.round(lo, 1)}°`, 'rgba(29,78,216,0.88)');
-    if (hi >= 19.5) drawCore(maxRow, maxCol, `🔥 NÓNG ${E.round(hi, 1)}°`, 'rgba(220,38,38,0.88)');
+    if (lo <= 16.5) drawCore(minRow, minCol, `❄ LẠNH ${E.round(lo, 1)}°`, 'rgba(29,78,216,0.9)');
+    if (hi >= 19.0) drawCore(maxRow, maxCol, `🔥 NÓNG ${E.round(hi, 1)}°`, 'rgba(220,38,38,0.9)');
   }
 
   if (spec.kind === 'pressure' && hi - lo >= 2) {
     const drawHL = (row, col, sym, val, bg) => {
-      const x = Math.max(32, Math.min(w - 32, px(col)));
-      const y = Math.max(22, Math.min(h - 22, py(row)));
-      ctx.font = '800 13px Inter,Segoe UI,sans-serif';
+      const x = Math.max(38, Math.min(w - 38, px(col)));
+      const y = Math.max(24, Math.min(h - 52, py(row)));
+      ctx.font = '800 12.5px Inter,Segoe UI,sans-serif';
       const txt = `${sym} ${Math.round(val)}`;
-      const tw = ctx.measureText(txt).width + 12;
+      const tw = ctx.measureText(txt).width + 14;
       ctx.fillStyle = bg;
       ctx.beginPath();
       ctx.roundRect(x - tw / 2, y - 11, tw, 22, 999);
@@ -4457,74 +4599,77 @@ function animDrawContours(ctx, w, h, grid, spec, hour) {
       ctx.textBaseline = 'middle';
       ctx.fillText(txt, x, y);
     };
-    drawHL(maxRow, maxCol, 'H', hi, 'rgba(37,99,235,0.88)');
-    drawHL(minRow, minCol, 'L', lo, 'rgba(220,38,38,0.88)');
+    drawHL(maxRow, maxCol, 'H', hi, 'rgba(37,99,235,0.9)');
+    drawHL(minRow, minCol, 'L', lo, 'rgba(220,38,38,0.9)');
   }
   ctx.restore();
 }
-/*
- * Toạ độ pixel của một hạt gió. */
+
 function animParticlePoint(grid, p) {
-  const n = grid.n;
+  const cols = grid.cols || grid.n, rows = grid.rows || grid.n;
+  const stepX = grid.stepX || grid.step, stepY = grid.stepY || grid.step;
   return radarMap.latLngToContainerPoint([
-    grid.lat0 + p.y * (n - 1) * grid.step,
-    grid.lon0 + p.x * (n - 1) * grid.step,
+    grid.lat0 + p.y * (rows - 1) * stepY,
+    grid.lon0 + p.x * (cols - 1) * stepX,
   ]);
 }
 
 function animDrawParticles(grid, hour, dt) {
   const spec = ANIM_SCALES[anim.varKey];
-  if (!anim.particlesOn || !spec?.hasParticles) return;
-  const spdField = spec.windSpd || 'wind_speed_10m';
-  const dirField = spec.windDir || 'wind_direction_10m';
-  if (!grid.fields[spdField] || !grid.fields[dirField]) return;
-  const view = $('animCanvas');
+  const vel = anim.vel;
+  if (!anim.particlesOn || !spec?.hasParticles || !vel) return;
   const pc = $('animParticles');
-  if (!view.width) return;
-  const pctx = pc.getContext('2d');
-  if (pc.width !== view.width || pc.height !== view.height) {
-    pc.width = view.width; pc.height = view.height;
+  if (!pc || !vel.w || !vel.h) return;
+  if (pc.width !== vel.w || pc.height !== vel.h) {
+    pc.width = vel.w; pc.height = vel.h;
   }
-  // Xoá dần bằng chính canvas đang vẽ để hạt để lại vệt, thay vì xoá sạch mỗi
-  // khung hình. Canvas hạt nằm riêng nên không xoá lớp trường đã vẽ.
+  const pctx = pc.getContext('2d');
+  // Mờ dần nhẹ để tạo vệt dòng chảy mượt liên tục kiểu Windy
   pctx.globalCompositeOperation = 'destination-out';
-  pctx.fillStyle = 'rgba(0,0,0,0.18)';
+  pctx.fillStyle = 'rgba(0,0,0,0.065)';
   pctx.fillRect(0, 0, pc.width, pc.height);
   pctx.globalCompositeOperation = 'source-over';
+  pctx.lineCap = 'round';
 
-  const vis = animVisibleFraction(grid);
-  const step = Math.max(0.35, dt / 16);
+  const { vw, vh, w, h, uPx, vPx, spdArr } = vel;
+  const step = Math.max(0.4, Math.min(2.2, dt / 16));
+  const useColor = anim.varKey === 'wind';
   const stops = ANIM_SCALES.wind.stops;
-  const contrastStream = spec.kind === 'airmass' || spec.kind === 'pressure';
+
   for (const p of animParticles) {
-    const spd = animSample(grid, spdField, p.x, p.y, hour);
-    const dir = animSample(grid, dirField, p.x, p.y, hour);
-    p.age -= 1;
-    // Ra khỏi khung nhìn thấy hoặc hết tuổi thì sinh lại ngay trong khung.
-    if (p.age <= 0 || spd == null || dir == null
-      || p.x < vis.x0 || p.x > vis.x1 || p.y < vis.y0 || p.y > vis.y1) {
-      animSpawn(p, vis);
+    p.age -= step;
+    if (p.age <= 0 || p.x < 0 || p.x >= w || p.y < 0 || p.y >= h) {
+      animSpawnPx(p, w, h);
       continue;
     }
-    p.fade = Math.min(1, p.fade + 0.06);
-    // Hướng khí tượng là hướng gió thổi TỪ, nên vectơ chuyển động là phủ định.
-    const rad = dir * Math.PI / 180;
-    const degPerHour = spd * ((grid.step * 111) / (grid.n - 1)) / 3600;
-    p.x -= Math.sin(rad) * degPerHour * step * 5;
-    p.y -= Math.cos(rad) * degPerHour * step * 5;
+    const gx = Math.min(vw - 1.001, Math.max(0, (p.x / w) * (vw - 1)));
+    const gy = Math.min(vh - 1.001, Math.max(0, (p.y / h) * (vh - 1)));
+    const ix = Math.floor(gx), iy = Math.floor(gy);
+    const tx = gx - ix, ty = gy - iy;
+    const i00 = iy * vw + ix, i10 = i00 + 1, i01 = i00 + vw, i11 = i01 + 1;
+    const s = spdArr[i00];
+    if (s < 0) { animSpawnPx(p, w, h); continue; }
+    const vx = (uPx[i00] * (1 - tx) + uPx[i10] * tx) * (1 - ty) + (uPx[i01] * (1 - tx) + uPx[i11] * tx) * ty;
+    const vy = (vPx[i00] * (1 - tx) + vPx[i10] * tx) * (1 - ty) + (vPx[i01] * (1 - tx) + vPx[i11] * tx) * ty;
+    const nx = p.x + vx * step;
+    const ny = p.y + vy * step;
 
-    const pt = animParticlePoint(grid, p);
-    const len = 1.8 + spd * 0.14;
-    const c = animColour(stops, spd);
-    const alpha = contrastStream ? (0.45 + 0.5 * p.fade) : (0.30 + 0.55 * p.fade);
-    pctx.strokeStyle = contrastStream
-      ? `rgba(255,255,255,${alpha.toFixed(3)})`
-      : `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(3)})`;
-    pctx.lineWidth = contrastStream ? 1.35 : 1.1;
+    const life = Math.sin((p.age / p.maxAge) * Math.PI);
+    const alpha = Math.max(0.08, Math.min(0.92, life * 0.9));
+    if (useColor) {
+      const c = animColour(stops, s);
+      pctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(2)})`;
+    } else {
+      pctx.strokeStyle = `rgba(255,255,255,${alpha.toFixed(2)})`;
+    }
+    pctx.lineWidth = useColor ? 1.6 : 1.45;
     pctx.beginPath();
-    pctx.moveTo(pt.x, pt.y);
-    pctx.lineTo(pt.x + Math.sin(rad) * len, pt.y - Math.cos(rad) * len);
+    pctx.moveTo(p.x, p.y);
+    pctx.lineTo(nx, ny);
     pctx.stroke();
+
+    p.x = nx;
+    p.y = ny;
   }
 }
 
@@ -4535,23 +4680,24 @@ function animValueAt(containerPoint) {
   const g = anim.grid;
   if (!g) return null;
   const ll = radarMap.containerPointToLatLng(containerPoint);
-  const span = (g.n - 1) * g.step;
-  const fx = (ll.lng - g.lon0) / span;
-  const fy = (ll.lat - g.lat0) / span;
+  const cols = g.cols || g.n, rows = g.rows || g.n;
+  const stepX = g.stepX || g.step, stepY = g.stepY || g.step;
+  const fx = (ll.lng - g.lon0) / ((cols - 1) * stepX);
+  const fy = (ll.lat - g.lat0) / ((rows - 1) * stepY);
   if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return { outside: true, lat: ll.lat, lon: ll.lng };
   const spec = ANIM_SCALES[anim.varKey];
   const hour = anim.hour;
   const out = { outside: false, lat: ll.lat, lon: ll.lng, label: spec.label, unit: spec.unit };
   if (anim.varKey === 'airmass') {
-    const t = animSample(g, 'temperature_850hPa', fx, fy, hour);
+    const t = animSampleSmooth(g, 'temperature_850hPa', fx, fy, hour) ?? animSample(g, 'temperature_850hPa', fx, fy, hour);
     const s = animSample(g, 'wind_speed_850hPa', fx, fy, hour);
     const d = animSample(g, 'wind_direction_850hPa', fx, fy, hour);
     if (t == null) return null;
-    const tag = t <= 12 ? 'Khối khí lạnh' : t <= 16 ? 'Khối mát' : t <= 20 ? 'Ôn hòa' : 'Khối khí nóng';
+    const tag = t <= 12.5 ? 'Khối khí lạnh' : t <= 16 ? 'Khối mát' : t <= 19 ? 'Chuyển tiếp / ôn hòa' : 'Khối khí nóng';
     out.value = `${E.round(t, 1)} °C (${tag})` + (s != null && d != null ? ` · gió 850 hPa ${E.round(s, 0)} km/h hướng ${compass(d)} (${E.round(d, 0)}°)` : '');
     out.color = animColour(spec.stops, t);
   } else if (anim.varKey === 'pressure') {
-    const p = animSample(g, 'pressure_msl', fx, fy, hour);
+    const p = animSampleSmooth(g, 'pressure_msl', fx, fy, hour) ?? animSample(g, 'pressure_msl', fx, fy, hour);
     const s = animSample(g, 'wind_speed_10m', fx, fy, hour);
     const d = animSample(g, 'wind_direction_10m', fx, fy, hour);
     if (p == null) return null;
@@ -4565,7 +4711,7 @@ function animValueAt(containerPoint) {
     out.color = animColour(ANIM_SCALES.wind.stops, s);
   } else {
     if (!g.fields[spec.field]) return null;
-    const v = animSample(g, spec.field, fx, fy, hour);
+    const v = animSampleSmooth(g, spec.field, fx, fy, hour) ?? animSample(g, spec.field, fx, fy, hour);
     if (v == null) return null;
     out.value = anim.varKey === 'storm'
       ? `${E.round(v, 2)} (0–1) — mức ${esc((stormLevel(v, (stormReference() || {}).loc?.bands)?.name || '—').toLowerCase())}`
@@ -4585,11 +4731,31 @@ function animShowReadout(containerPoint) {
     box.innerHTML = `<span class="tiny">Ngoài phạm vi lưới đã tải (${E.round(r.lat, 2)}°, ${E.round(r.lon, 2)}°). Kéo bản đồ để lưới tải theo vùng đang xem.</span>`;
     return;
   }
-  const [cr, cg, cb] = r.color;
+  const [cr, cg, cb] = r.color || [100, 150, 220];
   box.hidden = false;
   box.innerHTML = `<i style="background:rgb(${cr},${cg},${cb})"></i><strong>${esc(r.label)}:</strong> ${esc(r.value)}`
     + `<span class="tiny"> @ ${E.round(r.lat, 2)}°, ${E.round(r.lon, 2)}° · ô lưới ${anim.grid.km} km</span>`;
 }
+
+function animUpdateHud() {
+  const hud = $('animHud');
+  if (!hud) return;
+  if (!anim.on || !anim.grid) { hud.hidden = true; return; }
+  const spec = ANIM_SCALES[anim.varKey];
+  const s = spec.stops;
+  const bar = s.map((st, i) => `${st[1]} ${(i / (s.length - 1)) * 100}%`).join(', ');
+  const d = new Date(anim.grid.hours[anim.hour] + ':00+07:00');
+  const timeTxt = d.toLocaleString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+  const first = s[0][0], mid = s[Math.floor(s.length / 2)][0], last = s[s.length - 1][0];
+  hud.hidden = false;
+  hud.innerHTML =
+    `<div class="anim-hud-head"><span>${esc(spec.label)} (${esc(spec.unit)})</span><span class="anim-hud-time">${esc(timeTxt)}</span></div>` +
+    `<div class="anim-hud-bar" style="background:linear-gradient(90deg,${bar})"></div>` +
+    `<div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>`;
+}
+
 function animTick(now) {
   if (!anim.on || !anim.grid) return;
   const dt = anim.last ? Math.min(90, now - anim.last) : 16;
@@ -4627,8 +4793,9 @@ function animLegendHtml() {
   const ticks = s.map((st, i) => (i % 2 === 0 || i === s.length - 1
     ? `<span style="left:${(i / (s.length - 1)) * 100}%">${st[0]}</span>` : '')).join('');
   const g = anim.grid;
-  const gridMeta = `Lưới ${g ? g.n + '×' + g.n : '—'} điểm, mỗi ô ${g ? g.km : '—'} km`
-    + `${g && g.step <= 0.25 ? ' — độ phân giải gốc 0,25°' : ' — ô thưa hơn cho vùng rộng'}. `
+  const dim = g ? ((g.cols || g.n) + '×' + (g.rows || g.n)) : '—';
+  const gridMeta = `Lưới ${dim} điểm, mỗi ô ${g ? g.km : '—'} km`
+    + `${g && g.step <= 0.25 ? ' — độ phân giải gốc 0,25°' : ' — phủ kín khung nhìn hiện tại'}. `
     + (g && g.fallbackFrom ? `Hạn mức lượt gọi buộc phải dùng ô thưa hơn mức mong muốn. ` : '');
 
   if (anim.varKey === 'storm') {
@@ -4641,30 +4808,27 @@ function animLegendHtml() {
   if (anim.varKey === 'airmass') {
     return `<strong>${spec.label} (${spec.unit}) · Hạt gió 850 hPa &amp; Mặt Front</strong>`
       + `<span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span>`
-      + `<div class="tiny" style="margin-top:16px">🔵 Ranh giới xanh + tam giác: <strong>Front lạnh</strong> (không khí lạnh tràn tới) · 🟠 Ranh giới cam: <strong>Front nóng</strong> · Hạt trắng: hướng dịch chuyển tầng 850 hPa.</div>`
-      + `<details class="info-collapse compact"><summary>Thông số lưới (${g ? g.n + '×' + g.n + ' · mỗi ô ' + g.km + ' km.' : 'mỗi ô — km.'})</summary>`
-      + `<span class="tiny">${gridMeta}Ảnh được nội suy mượt theo lưới mô hình, không thay thế phân tích đồng bộ của cơ quan khí tượng.</span></details>`;
+      + `<div class="tiny" style="margin-top:16px">🔵 Ranh giới xanh + tam giác: <strong>Front lạnh</strong> (không khí lạnh tràn tới) · 🟠 Ranh giới cam: <strong>Front nóng</strong> · Hạt trắng: dòng chảy tầng 850 hPa.</div>`
+      + `<details class="info-collapse compact"><summary>Thông số lưới (${dim} · mỗi ô ${g ? g.km : '—'} km.)</summary>`
+      + `<span class="tiny">${gridMeta}Ảnh được nội suy Catmull-Rom mượt theo lưới mô hình.</span></details>`;
   }
   return `<strong>${spec.label} (${spec.unit})</strong>`
     + `<span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span>`
-    + `<details class="info-collapse compact"><summary>Thông số lưới (${g ? g.n + '×' + g.n + ' · mỗi ô ' + g.km + ' km.' : 'mỗi ô — km.'})</summary>`
-    + `<span class="tiny">${gridMeta}Ảnh phẳng được nội suy bằng trình duyệt cho mượt; cùng dữ liệu này được đối chiếu ở tab Phương pháp.</span></details>`;
+    + `<details class="info-collapse compact"><summary>Thông số lưới (${dim} · mỗi ô ${g ? g.km : '—'} km.)</summary>`
+    + `<span class="tiny">${gridMeta}Ảnh phẳng được nội suy Catmull-Rom cho mượt; cùng dữ liệu này được đối chiếu ở tab Phương pháp.</span></details>`;
 }
 
 function animPlaceCanvas() {
-  if (!anim.grid || !radarMap) return;
-  const g = anim.grid;
-  const nw = radarMap.latLngToContainerPoint([g.lat0 + (g.n - 1) * g.step, g.lon0]);
   for (const id of ['animCanvas', 'animParticles']) {
     const c = $(id);
-    if (c) { c.style.left = nw.x + 'px'; c.style.top = nw.y + 'px'; }
+    if (c) { c.style.left = '0px'; c.style.top = '0px'; }
   }
 }
 
 function animRefreshSoon() {
   if (!anim.on) return;
   if (anim.refreshTimer) clearTimeout(anim.refreshTimer);
-  anim.refreshTimer = setTimeout(() => animRefreshNow(), 1200);
+  anim.refreshTimer = setTimeout(() => animRefreshNow(), 900);
 }
 
 let animRefreshBusy = false;
@@ -4678,7 +4842,7 @@ async function animRefreshNow(force) {
   if (!force && hasAll && animGridCoversView(cur)) return;
   animRefreshBusy = true;
   const msg = $('animMsg');
-  if (msg) msg.textContent = 'Đang tải lưới cho vùng đang xem…';
+  if (msg) msg.textContent = 'Đang cập nhật lưới cho khung bản đồ…';
   try {
     const g = await fetchAnimGridWithFallback(anim.varKey, tier, center, (done, total) => {
       if (msg) msg.textContent = `Đang tải lưới cho vùng đang xem… ${done}/${total} phần`;
@@ -4688,8 +4852,8 @@ async function animRefreshNow(force) {
     anim.dirty = true;
     const lg = $('animLegend');
     if (lg) lg.innerHTML = animLegendHtml();
+    clearParticlesCanvas();
     animSeedParticles(anim.grid);
-    animPlaceCanvas();
     animDrawField(anim.grid, anim.hour);
     anim.drawnAt = performance.now();
     anim.dirty = false;
@@ -4700,7 +4864,7 @@ async function animRefreshNow(force) {
     animRefreshBusy = false;
   }
 }
-const g0 = tier => tier.n * tier.n;
+const g0 = tier => (tier.cols || tier.n) * (tier.rows || tier.n);
 
 function syncAnimUiSelection() {
   const key = anim.varKey;
@@ -4730,14 +4894,16 @@ async function setAnimLayer(on) {
       const c = $(id);
       if (c) c.style.display = 'none';
     }
+    if ($('animHud')) $('animHud').hidden = true;
     if ($('animControls')) $('animControls').hidden = true;
+    if (radarLayer && !radarPlaying) radarLayer.setOpacity(RADAR_OPACITY);
     if (btn) { btn.textContent = 'Bật bản đồ dự báo động'; btn.classList.add('primary'); btn.classList.remove('secondary'); }
     return;
   }
   if (!radarMap) { if (msg) msg.textContent = 'Hãy mở bản đồ radar trước khi bật lớp động.'; return; }
   const tier = animTierForView();
   const spec = ANIM_SCALES[anim.varKey];
-  if (msg) msg.textContent = `Đang tải ${spec.label.toLowerCase()} trên lưới ${tier.n * tier.n} điểm, mỗi ô ${Math.round(tier.step * 111)} km…`;
+  if (msg) msg.textContent = `Đang tải ${spec.label.toLowerCase()} phủ toàn khung nhìn (${tier.cols}×${tier.rows} điểm)…`;
   try {
     anim.grid = await fetchAnimGridWithFallback(anim.varKey, tier, animCenterForView(), (done, total) => {
       if (msg) msg.textContent = `Đang tải lưới… ${done}/${total} phần`;
@@ -4758,6 +4924,7 @@ async function setAnimLayer(on) {
   anim.dirty = true;
   anim.particlesOn = !!spec.hasParticles;
   if (spec.kind === 'airmass' || spec.kind === 'pressure') anim.contours = true;
+  if (radarLayer && !radarPlaying) radarLayer.setOpacity(0.15);
 
   for (const id of ['animCanvas', 'animParticles']) {
     const c = $(id);
@@ -4777,20 +4944,32 @@ async function setAnimLayer(on) {
   }
   if (!anim.bound) {
     anim.bound = true;
-    radarMap.on('move zoom resize', () => { anim.dirty = true; animPlaceCanvas(); animRefreshSoon(); });
+    radarMap.on('moveend zoomend resize', () => {
+      clearParticlesCanvas();
+      anim.dirty = true;
+      animPlaceCanvas();
+      animRefreshSoon();
+    });
+    radarMap.on('move', () => {
+      if (anim.on && anim.grid) {
+        anim.dirty = true;
+        clearParticlesCanvas();
+      }
+    });
     radarMap.on('click', e => animShowReadout(e.containerPoint));
     radarMap.on('mousemove', e => {
       if (anim.dragging) return;
       animShowReadout(e.containerPoint);
     });
-    radarMap.on('dragstart', () => { anim.dragging = true; });
+    radarMap.on('dragstart', () => { anim.dragging = true; clearParticlesCanvas(); });
     radarMap.on('dragend', () => { anim.dragging = false; });
   }
+  clearParticlesCanvas();
   animSeedParticles(anim.grid);
   if (anim.raf) cancelAnimationFrame(anim.raf);
   anim.last = 0;
   animDrawField(anim.grid, anim.hour);
-  for (let i = 0; i < 40; i++) animDrawParticles(anim.grid, anim.hour, 16);
+  for (let i = 0; i < 18; i++) animDrawParticles(anim.grid, anim.hour, 16);
   anim.raf = requestAnimationFrame(animTick);
 }
 
@@ -4814,21 +4993,19 @@ function animSetVar(key) {
   anim.dirty = true;
   anim.particlesOn = !!spec.hasParticles;
   if (spec.kind === 'airmass' || spec.kind === 'pressure') anim.contours = true;
-  const pc = $('animParticles');
-  if (pc) pc.getContext('2d').clearRect(0, 0, pc.width, pc.height);
+  clearParticlesCanvas();
   syncAnimUiSelection();
   if ($('animLegend')) $('animLegend').innerHTML = animLegendHtml();
   if (!anim.on) { setAnimLayer(true); return; }
   const needs = ANIM_NEEDS[key] || [spec.field];
-  if (!anim.grid || !needs.every(f => anim.grid.fields[f])) {
+  if (!anim.grid || !needs.every(f => anim.grid.fields[f]) || !animGridCoversView(anim.grid)) {
     animRefreshNow(true);
     return;
   }
   animDrawField(anim.grid, anim.hour);
   if (anim.particlesOn && anim.grid) {
-    for (let i = 0; i < 40; i++) animDrawParticles(anim.grid, anim.hour, 16);
+    for (let i = 0; i < 18; i++) animDrawParticles(anim.grid, anim.hour, 16);
   }
-  animPlaceCanvas();
 }
 
 /** Bật/tắt đường đồng mức / mặt front và hạt gió. */
@@ -4839,10 +5016,7 @@ function animToggleLayer(name, on) {
     if (anim.on && anim.grid) animDrawField(anim.grid, anim.hour);
   } else if (name === 'particles') {
     anim.particlesOn = on && !!ANIM_SCALES[anim.varKey]?.hasParticles;
-    if (!anim.particlesOn) {
-      const pc = $('animParticles');
-      if (pc) pc.getContext('2d').clearRect(0, 0, pc.width, pc.height);
-    }
+    if (!anim.particlesOn) clearParticlesCanvas();
   }
 }
 /* ---------- tropical cyclones (GDACS positions, not our track forecast) ---------- */
@@ -4971,14 +5145,15 @@ function initDisasterTab() {
   $('disasterRefreshRadar').onclick = () => {
     radarStop(false);
     if (radarMap) { try { radarMap.remove(); } catch (e) { /* bỏ qua */ } radarMap = null; }
-    radarLayer = null; radarFadeLayer = null;
-    // Phải dựng lại đúng cấu trúc như lúc đầu: hai canvas của lớp động nằm
-    // trong khung bản đồ, và innerHTML = '' sẽ xoá mất chúng.
+    radarLayer = null; radarFadeLayer = null; radarBaseLayer = null; radarLabelLayer = null;
+    // Phải dựng lại đúng cấu trúc như lúc đầu: hai canvas của lớp động + HUD nằm trong khung bản đồ.
     document.getElementById('radarMap').innerHTML = '<div id="radarMsg" class="notice">Đang tải lại radar…</div>'
       + '<canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>'
-      + '<canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>';
+      + '<canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>'
+      + '<div id="mapTopTools" class="map-top-tools"><button type="button" id="mapBasemapToggle" class="map-pill-btn" title="Chuyển giữa nền tối tương phản cao và ảnh vệ tinh">' + (radarDarkMode ? '🛰️ Vệ tinh' : '🌙 Nền tối') + '</button></div>'
+      + '<div id="animHud" class="anim-hud" hidden></div>';
     radarInitialized = false;
-    anim.grid = null; anim.cache.clear();
+    anim.grid = null; anim.vel = null; anim.cache.clear();
     const wantAnim = anim.on;
     anim.bound = false;
     initRadar();
@@ -5015,6 +5190,8 @@ function initAnimControls() {
   if (p) p.onclick = () => animPlay(!anim.playing);
   const v = $('animVar');
   if (v) v.onchange = () => animSetVar(v.value);
+  const bm = $('mapBasemapToggle');
+  if (bm) bm.onclick = () => applyRadarBasemap(!radarDarkMode);
   document.querySelectorAll('#animQuickModes [data-anim-var]').forEach(btn => {
     btn.onclick = () => animSetVar(btn.dataset.animVar);
   });

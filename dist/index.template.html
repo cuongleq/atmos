@@ -172,6 +172,8 @@
 <div id="radarMsg" class="notice">Đang tải bản đồ radar…</div>
 <canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>
 <canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>
+<div id="mapTopTools" class="map-top-tools"><button type="button" id="mapBasemapToggle" class="map-pill-btn" title="Chuyển giữa nền tối tương phản cao và ảnh vệ tinh">🛰️ Vệ tinh</button></div>
+<div id="animHud" class="anim-hud" hidden></div>
 </div>
 <div class="anim-bar">
   <button type="button" id="animToggle" class="secondary">Bật bản đồ dự báo động</button>
@@ -206,7 +208,7 @@
     <label><input type="checkbox" id="animContours" checked> Đường đồng mức / Mặt front</label>
     <label><input type="checkbox" id="animParticlesToggle" checked> Hạt gió</label>
     <label for="animOpacity">Độ phủ</label>
-    <input type="range" id="animOpacity" min="10" max="100" value="72" step="2" aria-label="Độ phủ lớp dự báo">
+    <input type="range" id="animOpacity" min="10" max="100" value="62" step="2" aria-label="Độ phủ lớp dự báo">
     <span id="animParticlesNote" class="tiny">Hạt gió hiện ở Khối khí 850 hPa, Gió 10 m và Áp suất.</span>
   </div>
   <div id="animReadout" class="anim-readout" hidden></div>

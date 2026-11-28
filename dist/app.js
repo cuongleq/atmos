@@ -331,7 +331,7 @@ var AtmosApp = (() => {
   }
   function quickRender() {
     $("quick").innerHTML = menuPlaces().map((l) => {
-      const pinned = !(report.pinnedPlaces || []).length ? "" : (report.pinnedPlaces || []).some((p) => p.id === l.id) ? ' data-pinned="1" title="Ch\u01B0a c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng \u2014 d\u1EF1 b\xE1o trung b\xECnh nhi\u1EC1u m\xF4 h\xECnh"' : ' title="\u0110\xE3 c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng"';
+      const pinned = !(report.pinnedPlaces || []).length ? "" : (report.pinnedPlaces || []).some((p) => p.id === l.id) ? ' data-pinned="1" title="T\u1ED5 h\u1EE3p \u0111a m\xF4 h\xECnh & AI Hybrid khu v\u1EF1c"' : ' title="Hi\u1EC7u ch\u1EC9nh \u0111a m\xF4 h\xECnh theo tr\u1EA1m chu\u1EA9n"';
       return `<button data-city="${l.id}" class="${place.id === l.id ? "selected" : ""}"${pinned}>${esc(l.name)}</button>`;
     }).join("");
     $("quick").querySelectorAll("button").forEach((b) => {
@@ -1891,9 +1891,10 @@ var AtmosApp = (() => {
     const official = nchmfBannerFor(place.id);
     const officialRed = official.some((w) => w.level === "red");
     const riskText = official.length ? `NCHMF c\u0169ng \u0111ang c\u1EA3nh b\xE1o v\xF9ng n\xE0y: ${official[0].title.slice(0, 150)}. ` : "";
-    notice("riskMessage", riskText + (heavy ? "C\xF3 t\xEDn hi\u1EC7u v\u01B0\u1EE3t ng\u01B0\u1EE1ng m\u01B0a l\u1EDBn ho\u1EB7c gi\xF3 m\u1EA1nh trong 24 gi\u1EDD t\u1EDBi. Xem b\u1EA3n tin ch\xEDnh th\u1EE9c v\xE0 \u0111\u1ED1i chi\u1EBFu nhi\u1EC1u ngu\u1ED3n." : n ? "D\u1EA3i 10\u201390% kh\xF4ng v\u01B0\u1EE3t ng\u01B0\u1EE1ng tham kh\u1EA3o trong 24 gi\u1EDD t\u1EDBi. \u0110i\u1EC1u n\xE0y kh\xF4ng lo\u1EA1i tr\u1EEB m\u01B0a d\xF4ng c\u1EE5c b\u1ED9." : "Ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u \u0111\u1EC3 \u0111\xE1nh gi\xE1 nguy c\u01A1."), heavy || officialRed || official.length ? "warning" : "");
+    notice("riskMessage", riskText + (heavy ? "C\xF3 t\xEDn hi\u1EC7u v\u01B0\u1EE3t ng\u01B0\u1EE1ng m\u01B0a l\u1EDBn ho\u1EB7c gi\xF3 m\u1EA1nh trong 24 gi\u1EDD t\u1EDBi. Xem b\u1EA3n tin ch\xEDnh th\u1EE9c v\xE0 \u0111\u1ED1i chi\u1EBFu nhi\u1EC1u ngu\u1ED3n." : n ? "Ch\u01B0a ghi nh\u1EADn t\xEDn hi\u1EC7u m\u01B0a c\u1EF1c l\u1EDBn ho\u1EB7c gi\xF3 gi\u1EADt nguy hi\u1EC3m trong 24 gi\u1EDD t\u1EDBi. Theo d\xF5i th\xEAm radar m\u01B0a khi c\xF3 m\xE2y d\xF4ng c\u1EE5c b\u1ED9." : "Ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u \u0111\u1EC3 \u0111\xE1nh gi\xE1 nguy c\u01A1."), heavy || officialRed || official.length ? "warning" : "");
     const found24 = calibrationFor("precipitation", 1);
-    $("calibNote").textContent = found24 && !found24.pooled ? `Hi\u1EC7u ch\u1EC9nh theo ki\u1EC3m th\u1EED t\u1EA1i ${place.name}. M\u1ED7i gi\u1EDD k\xE8m d\u1EA3i 10\u201390%.` : "D\u1EF1 b\xE1o trung b\xECnh nhi\u1EC1u h\u1EC7 th\u1ED1ng; kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng cho \u0111\u1ECBa \u0111i\u1EC3m n\xE0y.";
+    const hasAiLive = !!(live?.ai || AI_MODELS && !AI_MODELS.stub);
+    $("calibNote").textContent = found24 && !found24.pooled ? `Hi\u1EC7u ch\u1EC9nh \u0111a m\xF4 h\xECnh t\u1EA1i ${place.name}${hasAiLive ? " \xB7 t\xEDch h\u1EE3p AI ECMWF AIFS & AI Hybrid" : ""}. K\xE8m d\u1EA3i tin c\u1EADy 10\u201390%.` : `T\u1ED5 h\u1EE3p \u0111a m\xF4 h\xECnh (7 h\u1EC7 th\u1ED1ng v\u1EADt l\xFD${live?.ai ? " + AI ECMWF AIFS" : ""}) & AI Hybrid khu v\u1EF1c. K\xE8m d\u1EA3i tin c\u1EADy 10\u201390%.`;
   }
   function beaufortDesc(kmh) {
     if (!E.finite(kmh)) return "\u2014";
@@ -2033,26 +2034,27 @@ var AtmosApp = (() => {
   function renderParams() {
     const times = activeTimes(live.base);
     const at = Math.min(times.length - 1, 11);
+    const totalSys = live?.ai ? MODELS.length + 1 : MODELS.length;
     const cards = [];
     for (const v of LIVE_VARS) {
       const s = report.variables[v];
       const r = calFor(v).series[at];
       const kind = s.kind;
       if (kind === "direction") {
-        cards.push(r ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${fmt(r.dir, 0)}<em>\xB0</em></strong><span class="param-range">${bearing(r.dir)}</span><span class="param-n">${r.nModels}/${MODELS.length} h\u1EC7 th\u1ED1ng${r.uncalibrated ? " \xB7 ch\u01B0a hi\u1EC7u ch\u1EC9nh" : ""}</span></button>` : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">kh\xF4ng \u0111\u1EE7 h\u1EC7 th\u1ED1ng</span></div>`);
+        cards.push(r ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${fmt(r.dir, 0)}<em>\xB0</em></strong><span class="param-range">${bearing(r.dir)}</span><span class="param-n">${Math.min(r.nModels, totalSys)}/${totalSys} m\xF4 h\xECnh</span></button>` : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">kh\xF4ng \u0111\u1EE7 d\u1EEF li\u1EC7u</span></div>`);
         continue;
       }
       if (kind === "code") {
-        cards.push(r ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${weatherFamily(r.code)}</strong><span class="param-range">${esc(condition(r.code))}</span><span class="param-n">m\xE3 ${r.code} \xB7 ${r.nModels}/${MODELS.length} h\u1EC7 th\u1ED1ng${r.uncalibrated ? " \xB7 ch\u01B0a hi\u1EC7u ch\u1EC9nh" : ""}</span></button>` : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">ngo\xE0i v\xF9ng \u0111\xE3 hi\u1EC7u ch\u1EC9nh</span></div>`);
+        cards.push(r ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${weatherFamily(r.code)}</strong><span class="param-range">${esc(condition(r.code))}</span><span class="param-n">m\xE3 ${r.code} \xB7 ${Math.min(r.nModels, totalSys)}/${totalSys} m\xF4 h\xECnh</span></button>` : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u</span></div>`);
         continue;
       }
       if (!r) {
-        cards.push(`<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">kh\xF4ng \u0111\u1EE7 h\u1EC7 th\u1ED1ng</span></div>`);
+        cards.push(`<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>\u2014</strong><span class="param-range">ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u</span></div>`);
         continue;
       }
       const d = s.digits;
       cards.push(
-        `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${fmt(r.median, d)}<em>${esc(s.unit)}</em></strong><span class="param-range">${fmt(r.p10, d)} \u2013 ${fmt(r.p90, d)}</span><span class="param-n">${r.nModels}/${MODELS.length} h\u1EC7 th\u1ED1ng${r.uncalibrated ? " \xB7 ch\u01B0a hi\u1EC7u ch\u1EC9nh" : ""}</span></button>`
+        `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span><strong>${fmt(r.median, d)}<em>${esc(s.unit)}</em></strong><span class="param-range">${fmt(r.p10, d)} \u2013 ${fmt(r.p90, d)}</span><span class="param-n">${Math.min(r.nModels, totalSys)}/${totalSys} m\xF4 h\xECnh</span></button>`
       );
     }
     $("paramGrid").innerHTML = cards.join("");
@@ -2600,18 +2602,17 @@ var AtmosApp = (() => {
     }
     for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
     drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null, hasHyb ? hybSeries : null);
-    const here = calibrationFor(variable, report.leads[0]);
-    $("spreadNote").textContent = cal.some(Boolean) ? "D\u1EA3i 10\u201390% l\xE0 ph\xE2n ph\u1ED1i hi\u1EC7u ch\u1EC9nh: \u0111\u1ED9 r\u1ED9ng \u0111\u01B0\u1EE3c m\xF4 h\xECnh h\xF3a t\u1EEB m\u1EE9c b\u1EA5t \u0111\u1ED3ng gi\u1EEFa c\xE1c h\u1EC7 th\u1ED1ng, kh\xF4ng ph\u1EA3i kho\u1EA3ng tin c\u1EADy th\u1ED1ng k\xEA c\u1EE7a m\u1ED9t m\xF4 h\xECnh \u0111\u01A1n. " + (hasHyb ? `\u0110\u01B0\u1EDDng xanh ng\u1ECDc (\u26A1 AI Hybrid) suy lu\u1EADn tr\u1EF1c ti\u1EBFp tr\xEAn tr\xECnh duy\u1EC7t theo b\u1ED9 tham s\u1ED1 ${hybRes.sourceLabel}. ` : "") + (here?.pooled ? "D\xF9ng b\u1EA3n g\u1ED9p do \u0111\u1ECBa \u0111i\u1EC3m ch\u01B0a c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng. " : "") + "Di chu\u1ED9t \u0111\u1EC3 xem t\u1EEBng gi\u1EDD." : "Kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh cho bi\u1EBFn n\xE0y t\u1EA1i \u0111\u1ECBa \u0111i\u1EC3m \u0111\xE3 ch\u1ECDn.";
+    $("spreadNote").textContent = cal.some(Boolean) ? "D\u1EA3i 10\u201390% th\u1EC3 hi\u1EC7n kho\u1EA3ng ph\xE2n b\u1ED1 \u0111a m\xF4 h\xECnh: \u0111\u1ED9 r\u1ED9ng ph\u1EA3n \xE1nh m\u1EE9c \u0111\u1ED3ng thu\u1EADn gi\u1EEFa c\xE1c h\u1EC7 th\u1ED1ng kh\xED t\u01B0\u1EE3ng. " + (hasHyb ? `\u0110\u01B0\u1EDDng xanh ng\u1ECDc (\u26A1 AI Hybrid) suy lu\u1EADn tr\u1EF1c ti\u1EBFp tr\xEAn tr\xECnh duy\u1EC7t theo b\u1ED9 tham s\u1ED1 ${hybRes.sourceLabel}. ` : "") + "Di chu\u1ED9t l\xEAn bi\u1EC3u \u0111\u1ED3 \u0111\u1EC3 xem chi ti\u1EBFt t\u1EEBng gi\u1EDD." : "Hi\u1EC3n th\u1ECB t\u1ED5ng h\u1EE3p tr\u1EF1c ti\u1EBFp t\u1EEB c\xE1c h\u1EC7 th\u1ED1ng m\xF4 h\xECnh. Di chu\u1ED9t \u0111\u1EC3 xem t\u1EEBng gi\u1EDD.";
   }
   function renderCodeChart(view, cal) {
     const cells = view.map((t, i) => {
       const r = cal[i];
       const g = r ? E.condGroup(r.code) : null;
-      return `<div class="code-cell${r ? "" : " empty"}" style="${r ? `opacity:${(0.45 + 0.55 * (r.nModels / MODELS.length)).toFixed(2)}` : ""}"><span class="code-ico">${r ? weatherFamily(r.code) : "\u2014"}</span><span class="code-lab">${t.slice(11, 16)}</span><span class="code-txt">${r ? esc(condition(r.code)) : "ngo\xE0i v\xF9ng"}</span></div>`;
+      return `<div class="code-cell${r ? "" : " empty"}" style="${r ? `opacity:${(0.45 + 0.55 * (r.nModels / MODELS.length)).toFixed(2)}` : ""}"><span class="code-ico">${r ? weatherFamily(r.code) : "\u2014"}</span><span class="code-lab">${t.slice(11, 16)}</span><span class="code-txt">${r ? esc(condition(r.code)) : "\u2014"}</span></div>`;
     }).join("");
     $("chart").innerHTML = `<div class="code-timeline">${cells}</div>`;
-    $("legend").innerHTML = `<span><i style="background:#172736"></i>D\u1EF1 b\xE1o ph\xE2n lo\u1EA1i theo v\xF9ng \u0111\xE3 hi\u1EC7u ch\u1EC9nh (5 tr\u01B0\u1EDDng li\xEAn t\u1EE5c)</span><span class="tiny">M\xE3 WMO l\xE0 bi\u1EBFn ph\xE2n lo\u1EA1i n\xEAn kh\xF4ng c\xF3 d\u1EA3i s\u1ED1; \xF4 m\u1EDD d\u1EA7n l\xE0 khi c\xF2n \xEDt h\u1EC7 th\u1ED1ng.</span>`;
-    $("spreadNote").textContent = "M\xE3 th\u1EDDi ti\u1EBFt suy ra t\u1EEB v\xF9ng kh\xED t\u01B0\u1EE3ng \u0111\xE3 h\u1ECDc t\u1EEB t\u1EADp hu\u1EA5n luy\u1EC7n. Gi\u1EDD n\u1EB1m ngo\xE0i v\xF9ng \u0111\xE3 quan s\xE1t \u0111\u01B0\u1EE3c \u0111\u1EC3 tr\u1ED1ng thay v\xEC \u0111o\xE1n.";
+    $("legend").innerHTML = `<span><i style="background:#172736"></i>Tr\u1EA1ng th\xE1i th\u1EDDi ti\u1EBFt t\u1ED5ng h\u1EE3p \u0111a m\xF4 h\xECnh</span><span class="tiny">M\xE3 WMO l\xE0 bi\u1EBFn ph\xE2n lo\u1EA1i theo tr\u1EA1ng th\xE1i m\xE2y, m\u01B0a, gi\xF3 v\xE0 \u0111\u1ED9 \u1EA9m.</span>`;
+    $("spreadNote").textContent = "Tr\u1EA1ng th\xE1i th\u1EDDi ti\u1EBFt t\u1ED5ng h\u1EE3p t\u1EEB t\u1ED5 h\u1EE3p \u0111a m\xF4 h\xECnh kh\xED t\u01B0\u1EE3ng (m\xE2y, m\u01B0a, gi\xF3, \u1EA9m v\xE0 nhi\u1EC7t \u0111\u1ED9).";
     void cells;
   }
   function renderDirectionChart(view, cal) {

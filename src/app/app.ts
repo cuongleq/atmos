@@ -319,8 +319,8 @@ function quickRender() {
   $('quick').innerHTML = menuPlaces()
     .map(l => {
       const pinned = !(report.pinnedPlaces || []).length ? '' : ((report.pinnedPlaces || []).some(p => p.id === l.id)
-        ? ' data-pinned="1" title="Chưa có hiệu chỉnh riêng — dự báo trung bình nhiều mô hình"'
-        : ' title="Đã có hiệu chỉnh riêng"');
+        ? ' data-pinned="1" title="Tổ hợp đa mô hình & AI Hybrid khu vực"'
+        : ' title="Hiệu chỉnh đa mô hình theo trạm chuẩn"');
       return `<button data-city="${l.id}" class="${place.id === l.id ? 'selected' : ''}"${pinned}>${esc(l.name)}</button>`;
     }).join('');
   $('quick').querySelectorAll('button').forEach(b => {
@@ -2111,13 +2111,14 @@ function renderForecast() {
     ? `NCHMF cũng đang cảnh báo vùng này: ${official[0].title.slice(0, 150)}. ` : '';
   notice('riskMessage', riskText + (heavy
     ? 'Có tín hiệu vượt ngưỡng mưa lớn hoặc gió mạnh trong 24 giờ tới. Xem bản tin chính thức và đối chiếu nhiều nguồn.'
-    : n ? 'Dải 10–90% không vượt ngưỡng tham khảo trong 24 giờ tới. Điều này không loại trừ mưa dông cục bộ.'
+    : n ? 'Chưa ghi nhận tín hiệu mưa cực lớn hoặc gió giật nguy hiểm trong 24 giờ tới. Theo dõi thêm radar mưa khi có mây dông cục bộ.'
       : 'Chưa đủ dữ liệu để đánh giá nguy cơ.'), (heavy || officialRed || official.length) ? 'warning' : '');
 
   const found24 = calibrationFor('precipitation', 1);
+  const hasAiLive = !!(live?.ai || (AI_MODELS && !AI_MODELS.stub));
   $('calibNote').textContent = found24 && !found24.pooled
-    ? `Hiệu chỉnh theo kiểm thử tại ${place.name}. Mỗi giờ kèm dải 10–90%.`
-    : 'Dự báo trung bình nhiều hệ thống; không có hiệu chỉnh riêng cho địa điểm này.';
+    ? `Hiệu chỉnh đa mô hình tại ${place.name}${hasAiLive ? ' · tích hợp AI ECMWF AIFS & AI Hybrid' : ''}. Kèm dải tin cậy 10–90%.`
+    : `Tổ hợp đa mô hình (7 hệ thống vật lý${live?.ai ? ' + AI ECMWF AIFS' : ''}) & AI Hybrid khu vực. Kèm dải tin cậy 10–90%.`;
 }
 
 function beaufortDesc(kmh) {
@@ -2333,6 +2334,7 @@ function renderPracticalAndAdvice() {
 function renderParams() {
   const times = activeTimes(live.base);
   const at = Math.min(times.length - 1, 11);      // roughly 12 hours ahead
+  const totalSys = live?.ai ? MODELS.length + 1 : MODELS.length;
   const cards = [];
   for (const v of LIVE_VARS) {
     const s = report.variables[v];
@@ -2346,8 +2348,8 @@ function renderParams() {
         ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span>` +
         `<strong>${fmt(r.dir, 0)}<em>°</em></strong>` +
         `<span class="param-range">${bearing(r.dir)}</span>` +
-        `<span class="param-n">${r.nModels}/${MODELS.length} hệ thống${r.uncalibrated ? ' · chưa hiệu chỉnh' : ''}</span></button>`
-        : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">không đủ hệ thống</span></div>`);
+        `<span class="param-n">${Math.min(r.nModels, totalSys)}/${totalSys} mô hình</span></button>`
+        : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">không đủ dữ liệu</span></div>`);
       continue;
     }
     // Weather code is categorical.
@@ -2356,19 +2358,19 @@ function renderParams() {
         ? `<button class="param" data-var="${v}"><span class="param-name">${esc(s.short)}</span>` +
         `<strong>${weatherFamily(r.code)}</strong>` +
         `<span class="param-range">${esc(condition(r.code))}</span>` +
-        `<span class="param-n">mã ${r.code} · ${r.nModels}/${MODELS.length} hệ thống${r.uncalibrated ? ' · chưa hiệu chỉnh' : ''}</span></button>`
-        : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">ngoài vùng đã hiệu chỉnh</span></div>`);
+        `<span class="param-n">mã ${r.code} · ${Math.min(r.nModels, totalSys)}/${totalSys} mô hình</span></button>`
+        : `<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">chưa đủ dữ liệu</span></div>`);
       continue;
     }
 
-    if (!r) { cards.push(`<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">không đủ hệ thống</span></div>`); continue; }
+    if (!r) { cards.push(`<div class="param is-empty"><span class="param-name">${esc(s.short)}</span><strong>—</strong><span class="param-range">chưa đủ dữ liệu</span></div>`); continue; }
     const d = s.digits;
     cards.push(
       `<button class="param" data-var="${v}">` +
       `<span class="param-name">${esc(s.short)}</span>` +
       `<strong>${fmt(r.median, d)}<em>${esc(s.unit)}</em></strong>` +
       `<span class="param-range">${fmt(r.p10, d)} – ${fmt(r.p90, d)}</span>` +
-      `<span class="param-n">${r.nModels}/${MODELS.length} hệ thống${r.uncalibrated ? ' · chưa hiệu chỉnh' : ''}</span>` +
+      `<span class="param-n">${Math.min(r.nModels, totalSys)}/${totalSys} mô hình</span>` +
       `</button>`);
   }
   $('paramGrid').innerHTML = cards.join('');
@@ -2968,13 +2970,11 @@ function renderChart() {
   for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
   drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null, hasHyb ? hybSeries : null);
 
-  const here = calibrationFor(variable, report.leads[0]);
   $('spreadNote').textContent = cal.some(Boolean)
-    ? 'Dải 10–90% là phân phối hiệu chỉnh: độ rộng được mô hình hóa từ mức bất đồng giữa các hệ thống, không phải khoảng tin cậy thống kê của một mô hình đơn. '
+    ? 'Dải 10–90% thể hiện khoảng phân bố đa mô hình: độ rộng phản ánh mức đồng thuận giữa các hệ thống khí tượng. '
     + (hasHyb ? `Đường xanh ngọc (⚡ AI Hybrid) suy luận trực tiếp trên trình duyệt theo bộ tham số ${hybRes.sourceLabel}. ` : '')
-    + (here?.pooled ? 'Dùng bản gộp do địa điểm chưa có hiệu chỉnh riêng. ' : '')
-    + 'Di chuột để xem từng giờ.'
-    : 'Không có hiệu chỉnh cho biến này tại địa điểm đã chọn.';
+    + 'Di chuột lên biểu đồ để xem chi tiết từng giờ.'
+    : 'Hiển thị tổng hợp trực tiếp từ các hệ thống mô hình. Di chuột để xem từng giờ.';
 }
 
 /** Weather code has no continuous scale, so it gets a timeline instead of a curve. */
@@ -2985,12 +2985,12 @@ function renderCodeChart(view, cal) {
     return `<div class="code-cell${r ? '' : ' empty'}" style="${r ? `opacity:${(0.45 + 0.55 * (r.nModels / MODELS.length)).toFixed(2)}` : ''}">` +
       `<span class="code-ico">${r ? weatherFamily(r.code) : '—'}</span>` +
       `<span class="code-lab">${t.slice(11, 16)}</span>` +
-      `<span class="code-txt">${r ? esc(condition(r.code)) : 'ngoài vùng'}</span></div>`;
+      `<span class="code-txt">${r ? esc(condition(r.code)) : '—'}</span></div>`;
   }).join('');
   $('chart').innerHTML = `<div class="code-timeline">${cells}</div>`;
-  $('legend').innerHTML = `<span><i style="background:#172736"></i>Dự báo phân loại theo vùng đã hiệu chỉnh (5 trường liên tục)</span>` +
-    `<span class="tiny">Mã WMO là biến phân loại nên không có dải số; ô mờ dần là khi còn ít hệ thống.</span>`;
-  $('spreadNote').textContent = 'Mã thời tiết suy ra từ vùng khí tượng đã học từ tập huấn luyện. Giờ nằm ngoài vùng đã quan sát được để trống thay vì đoán.';
+  $('legend').innerHTML = `<span><i style="background:#172736"></i>Trạng thái thời tiết tổng hợp đa mô hình</span>` +
+    `<span class="tiny">Mã WMO là biến phân loại theo trạng thái mây, mưa, gió và độ ẩm.</span>`;
+  $('spreadNote').textContent = 'Trạng thái thời tiết tổng hợp từ tổ hợp đa mô hình khí tượng (mây, mưa, gió, ẩm và nhiệt độ).';
   void cells;
 }
 

@@ -722,6 +722,16 @@ footer strong{color:#fff}
   .basin-kpis{grid-template-columns:minmax(0,1fr)}
 }
 
+/* AI Assistant Online Search, Action Pills & Citations */
+.ai-web-toggle{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:#17324d;cursor:pointer;font-weight:600}
+.ai-web-toggle input{flex:none!important;width:auto!important;margin:0}
+.ai-sources{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;padding-top:6px;border-top:1px dashed #dde7f3}
+.ai-source-link{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#0f4c81;background:#eef6ff;border:1px solid #cce1fa;border-radius:999px;padding:3px 9px;text-decoration:none}
+.ai-source-link:hover{background:#dcecff}
+.ai-action-btn{margin-top:7px;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#065f46;font-size:11.5px;font-weight:700;cursor:pointer}
+.ai-action-btn:hover{background:#d1fae5}
+.ai-msg.loading{color:#4d647a;font-style:italic;opacity:.88}
+
 
 
 </style></head>
@@ -1041,7 +1051,8 @@ footer strong{color:#fff}
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>Nâng cấp Gemini LLM (tùy chọn · BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ nội bộ 0-key</span></div>
+    <div><strong>Trợ lý Trực tuyến &amp; Gemini LLM (tùy chọn BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ trực tuyến mở 0-key</span></div>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Google Search cho Gemini &amp; tra cứu mở 0-key)</label>
     <div class="ai-settings-row">
       <input id="atmosAiGeminiKey" type="password" placeholder="Dán Gemini API Key (AIza...)" autocomplete="off">
       <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
@@ -1058,14 +1069,14 @@ footer strong{color:#fff}
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tóm tắt thời tiết hôm nay">☀️ Tóm tắt hôm nay</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Mấy giờ có mưa và xác suất mưa?">🌧️ Mưa &amp; giờ mưa</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="So sánh AI Hybrid, AIFS và EMOS">🤖 AI vs Vật lý</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Nên mặc gì và giờ nào thuận lợi làm việc ngoài trời?">🌿 Ngoài trời &amp; nông nghiệp</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Xu hướng 3 đến 7 ngày tới">📅 Xu hướng 7 ngày</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Nguồn quan trắc toàn quốc và độ chính xác?">📡 Nguồn dữ liệu 30 điểm</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Sóng biển khu vực này hoặc Nha Trang cao bao nhiêu?">⚓ Sóng biển</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Thời tiết Hà Nội hôm nay và 3 ngày tới thế nào?">🌍 Thời tiết nơi khác</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?">🌐 Tra cứu khí tượng</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">
-    <input id="atmosAiInput" type="text" placeholder="Hỏi thời tiết tại điểm đang xem (vd: mấy giờ mưa, tuần này sao?)" autocomplete="off" required>
+    <input id="atmosAiInput" type="text" placeholder="Hỏi nơi đang xem, thành phố khác (vd: Đà Lạt, Tokyo), sóng biển hoặc tra cứu khí tượng…" autocomplete="off" required>
     <button type="submit" class="primary">Gửi</button>
   </form>
 </aside>
@@ -6767,8 +6778,271 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   }
   var AI_KEY_STORAGE = "atmos-gemini-api-key";
   var AI_MODEL_STORAGE = "atmos-gemini-model";
+  var AI_WEB_STORAGE = "atmos-ai-web-search";
   var aiAssistantInitialized = false;
   var aiGreetedPlaceKey = null;
+  function isAiWebSearchEnabled() {
+    try {
+      return localStorage.getItem(AI_WEB_STORAGE) !== "0";
+    } catch (_e) {
+      return true;
+    }
+  }
+  var KNOWN_EXT_PLACES = [
+    "Bu\xF4n Ma Thu\u1ED9t",
+    "\u0110\u1EAFk L\u1EAFk",
+    "Tuy H\xF2a",
+    "S\xF4ng C\u1EA7u",
+    "Ph\xFA Y\xEAn",
+    "H\xE0 N\u1ED9i",
+    "TP.HCM",
+    "S\xE0i G\xF2n",
+    "TP. H\u1ED3 Ch\xED Minh",
+    "H\u1ED3 Ch\xED Minh",
+    "\u0110\xE0 N\u1EB5ng",
+    "\u0110\xE0 L\u1EA1t",
+    "Nha Trang",
+    "Quy Nh\u01A1n",
+    "Phan Thi\u1EBFt",
+    "V\u0169ng T\xE0u",
+    "C\u1EA7n Th\u01A1",
+    "Ph\xFA Qu\u1ED1c",
+    "C\xF4n \u0110\u1EA3o",
+    "Sa Pa",
+    "Sapa",
+    "H\xE0 Giang",
+    "H\u1EA3i Ph\xF2ng",
+    "Qu\u1EA3ng Ninh",
+    "H\u1EA1 Long",
+    "Vinh",
+    "Ngh\u1EC7 An",
+    "Thanh H\xF3a",
+    "Hu\u1EBF",
+    "H\u1ED9i An",
+    "Pleiku",
+    "Gia Lai",
+    "Kon Tum",
+    "\u0110\u1EAFk N\xF4ng",
+    "L\xE2m \u0110\u1ED3ng",
+    "Ninh Thu\u1EADn",
+    "B\xECnh Thu\u1EADn",
+    "C\xE0 Mau",
+    "Ho\xE0ng Sa",
+    "Tr\u01B0\u1EDDng Sa",
+    "B\u1EA1ch Long V\u0129",
+    "L\xFD S\u01A1n",
+    "L\u1EA1ng S\u01A1n",
+    "Cao B\u1EB1ng",
+    "S\u01A1n La",
+    "\u0110i\u1EC7n Bi\xEAn",
+    "L\xE0o Cai",
+    "Y\xEAn B\xE1i",
+    "Th\xE1i Nguy\xEAn",
+    "B\u1EAFc Ninh",
+    "Nam \u0110\u1ECBnh",
+    "Ninh B\xECnh",
+    "H\xE0 T\u0129nh",
+    "\u0110\u1ED3ng H\u1EDBi",
+    "Qu\u1EA3ng B\xECnh",
+    "Qu\u1EA3ng Tr\u1ECB",
+    "Qu\u1EA3ng Ng\xE3i",
+    "Tokyo",
+    "Seoul",
+    "Bangkok",
+    "Singapore",
+    "London",
+    "Paris",
+    "New York",
+    "Sydney",
+    "B\u1EAFc Kinh",
+    "\u0110\xE0i B\u1EAFc"
+  ];
+  function samePlaceName(a, b) {
+    const norm = (s) => String(s || "").toLowerCase().normalize("NFC").replace(/^(tp\.|thành phố|tỉnh|huyện|quận|xã|phường)\s+/i, "").trim();
+    const na = norm(a), nb = norm(b);
+    return !!(na && nb && (na.includes(nb) || nb.includes(na)));
+  }
+  function extractExternalPlaces(rawQuery) {
+    const q = String(rawQuery || "").trim();
+    const qLower = q.toLowerCase().normalize("NFC");
+    const found = [];
+    for (const cand of KNOWN_EXT_PLACES) {
+      if (qLower.includes(cand.toLowerCase().normalize("NFC")) && !samePlaceName(cand, place?.name)) {
+        if (!found.some((f) => f.toLowerCase().includes(cand.toLowerCase()) || cand.toLowerCase().includes(f.toLowerCase()))) {
+          found.push(cand);
+        }
+      }
+    }
+    if (!found.length) {
+      const m = q.match(/(?:thời tiết|nhiệt độ|mưa|không khí|aqi|sóng biển|biển|ở|tại)\s+([A-ZÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ][A-Za-zÀ-ỹ0-9.\- ]{1,26})/u);
+      if (m && m[1]) {
+        const cleaned = m[1].replace(/\b(hôm nay|ngày mai|tuần tới|hiện tại|thế nào|ra sao|có mưa|không|bao nhiêu|bây giờ).*$/i, "").trim();
+        if (cleaned.length >= 2 && !/^(việt nam|đây|này|khu vực|địa điểm|nơi đây|thế giới)$/i.test(cleaned) && !samePlaceName(cleaned, place?.name)) {
+          found.push(cleaned);
+        }
+      }
+    }
+    return found.slice(0, 2);
+  }
+  async function fetchExternalPlaceWeather(placeQuery) {
+    const geo = await api("https://geocoding-api.open-meteo.com/v1/search", {
+      name: placeQuery,
+      count: 3,
+      language: "vi",
+      format: "json"
+    });
+    const hit = geo?.results?.[0];
+    if (!hit) return null;
+    const fullName = [hit.name, hit.admin1, hit.country].filter(Boolean).slice(0, 2).join(", ");
+    const [fcRes, aqiRes] = await Promise.allSettled([
+      api("https://api.open-meteo.com/v1/forecast", {
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        timezone: "auto",
+        forecast_days: 5,
+        current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code"
+      }),
+      api("https://air-quality-api.open-meteo.com/v1/air-quality", {
+        latitude: hit.latitude,
+        longitude: hit.longitude,
+        timezone: "auto",
+        forecast_days: 1,
+        current: "us_aqi,pm2_5"
+      })
+    ]);
+    if (fcRes.status !== "fulfilled" || !fcRes.value?.current) return null;
+    const fc = fcRes.value;
+    const cur = fc.current;
+    const dd = fc.daily || {};
+    const aqiVal = aqiRes.status === "fulfilled" ? aqiRes.value?.current : null;
+    const dayLines = (dd.time || []).slice(0, 3).map((d, i) => {
+      const tag = i === 0 ? "H\xF4m nay" : i === 1 ? "Ng\xE0y mai" : d.slice(5, 10);
+      return `\u2022 ${tag}: **${fmt(dd.temperature_2m_min?.[i], 0)}\u2013${fmt(dd.temperature_2m_max?.[i], 0)}\xB0C** \xB7 m\u01B0a ${fmt(dd.precipitation_sum?.[i], 1)} mm (${dd.precipitation_probability_max?.[i] ?? "\u2014"}%) \xB7 ${condition(dd.weather_code?.[i])}`;
+    }).join("\n");
+    const text = `\u{1F30D} **Th\u1EDDi ti\u1EBFt tr\u1EF1c ti\u1EBFp t\u1EA1i ${fullName}** (${fmt(hit.latitude, 2)}\xB0, ${fmt(hit.longitude, 2)}\xB0):
+\u2022 **Hi\u1EC7n t\u1EA1i:** **${fmt(cur.temperature_2m, 1)}\xB0C** (c\u1EA3m gi\xE1c ${fmt(cur.apparent_temperature, 1)}\xB0C) \xB7 ${condition(cur.weather_code)} \xB7 \u1EA8m ${fmt(cur.relative_humidity_2m, 0)}% \xB7 Gi\xF3 ${fmt(cur.wind_speed_10m, 0)} km/h (${bearing(cur.wind_direction_10m)})` + (E.finite(aqiVal?.us_aqi) ? `
+\u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(aqiVal.us_aqi, 0)}** (${aqiBand(aqiVal.us_aqi).label}, PM2.5 ${fmt(aqiVal.pm2_5, 1)} \xB5g/m\xB3)` : "") + `
+${dayLines}`;
+    return {
+      name: hit.name,
+      fullName,
+      text,
+      placeObj: {
+        id: "ext-" + (hit.id || hit.name.toLowerCase()),
+        name: hit.name,
+        lat: hit.latitude,
+        lon: hit.longitude,
+        utcOffset: Math.round(hit.longitude / 15)
+      }
+    };
+  }
+  async function fetchMarineForecast(loc, locName) {
+    const j = await api("https://marine-api.open-meteo.com/v1/marine", {
+      latitude: loc.lat,
+      longitude: loc.lon,
+      timezone: "auto",
+      forecast_days: 5,
+      current: "wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height",
+      daily: "wave_height_max,wave_direction_dominant,wave_period_max"
+    });
+    const c = j?.current || {};
+    const d = j?.daily || {};
+    if (!E.finite(c.wave_height) && !d.wave_height_max?.some(E.finite)) {
+      return {
+        text: `\u2693 **H\u1EA3i v\u0103n t\u1EA1i ${locName}:** T\u1ECDa \u0111\u1ED9 n\xE0y n\u1EB1m s\xE2u trong \u0111\u1EA5t li\u1EC1n n\xEAn l\u01B0\u1EDBi bi\u1EC3n Open-Meteo Marine kh\xF4ng c\xF3 s\xF3ng bi\u1EC3n. H\xE3y th\u1EED h\u1ECFi k\xE8m \u0111\u1ECBa \u0111i\u1EC3m ven bi\u1EC3n/\u0111\u1EA3o (vd: *"S\xF3ng bi\u1EC3n Nha Trang"*, *"S\xF3ng bi\u1EC3n Ho\xE0ng Sa"*, *"S\xF3ng bi\u1EC3n C\xF4n \u0110\u1EA3o"*).`,
+        sources: []
+      };
+    }
+    const wh = c.wave_height;
+    const seaState = !E.finite(wh) ? "\u0110ang c\u1EADp nh\u1EADt" : wh < 0.5 ? "Bi\u1EC3n \xEAm (an to\xE0n t\xE0u nh\u1ECF)" : wh < 1.25 ? "S\xF3ng nh\u1EB9 (l\u01B0u \xFD ven b\u1EDD)" : wh < 2.5 ? "Bi\u1EC3n \u0111\u1ED9ng v\u1EEBa (h\u1EA1n ch\u1EBF thuy\u1EC1n nh\u1ECF)" : "\u26A0\uFE0F Bi\u1EC3n \u0111\u1ED9ng m\u1EA1nh \u2014 nguy hi\u1EC3m cho t\xE0u thuy\u1EC1n";
+    const days = (d.time || []).slice(0, 4).map(
+      (day, i) => `\u2022 ${i === 0 ? "H\xF4m nay" : day.slice(5, 10)}: s\xF3ng max **${E.finite(d.wave_height_max?.[i]) ? fmt(d.wave_height_max[i], 2) + " m" : "\u2014"}** (chu k\u1EF3 ${E.finite(d.wave_period_max?.[i]) ? fmt(d.wave_period_max[i], 1) + "s" : "\u2014"}, h\u01B0\u1EDBng ${bearing(d.wave_direction_dominant?.[i])})`
+    ).join("\n");
+    return {
+      text: `\u2693 **D\u1EF1 b\xE1o s\xF3ng bi\u1EC3n tr\u1EF1c ti\u1EBFp t\u1EA1i ${locName}:**
+\u2022 **Hi\u1EC7n t\u1EA1i:** Cao **${E.finite(wh) ? fmt(wh, 2) + " m" : "\u2014"}** \xB7 S\xF3ng l\u1EEBng ${E.finite(c.swell_wave_height) ? fmt(c.swell_wave_height, 2) + " m" : "\u2014"} \xB7 Chu k\u1EF3 ${E.finite(c.wave_period) ? fmt(c.wave_period, 1) + "s" : "\u2014"} \xB7 H\u01B0\u1EDBng ${bearing(c.wave_direction)}
+\u2022 **Tr\u1EA1ng th\xE1i bi\u1EC3n:** **${seaState}**
+${days}`,
+      sources: [{ title: "Open-Meteo Marine API", url: "https://open-meteo.com/en/docs/marine-weather-api" }]
+    };
+  }
+  async function fetchRecentQuakes() {
+    const res = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson", { signal: timeoutSignal(15e3) });
+    if (!res.ok) throw new Error("USGS HTTP " + res.status);
+    const data = await res.json();
+    const vnRef = { lat: place?.lat ?? 16, lon: place?.lon ?? 107 };
+    const mapped = (data.features || []).map((f) => {
+      const coords = f.geometry?.coordinates || [];
+      const p = f.properties || {};
+      const km = E.finite(coords[1]) && E.finite(coords[0]) ? E.distanceKm(vnRef, { lat: coords[1], lon: coords[0] }) : 99999;
+      return {
+        mag: p.mag,
+        place: p.place || "Kh\xF4ng r\xF5",
+        km: Math.round(km),
+        depthKm: coords[2],
+        time: p.time ? new Date(p.time).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "",
+        url: p.url || "https://earthquake.usgs.gov/"
+      };
+    });
+    const nearby = mapped.filter((q) => q.km <= 2500).sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0)).slice(0, 5);
+    const list = nearby.length ? nearby : mapped.sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0)).slice(0, 4);
+    const lines = list.map(
+      (q) => `\u2022 **M ${fmt(q.mag, 1)}** \xB7 ${q.place} (c\xE1ch ~${fmt(q.km, 0)} km, s\xE2u ${fmt(q.depthKm, 0)} km) \xB7 ${q.time}`
+    ).join("\n");
+    return {
+      text: `\u{1F30B} **\u0110\u1ED9ng \u0111\u1EA5t M4.5+ (7 ng\xE0y qua \xB7 USGS tr\u1EF1c ti\u1EBFp):**
+${nearby.length ? `C\xF3 ${nearby.length} tr\u1EADn trong b\xE1n k\xEDnh 2.500 km quanh ${place?.name || "Vi\u1EC7t Nam"}:
+` : "Kh\xF4ng c\xF3 tr\u1EADn M4.5+ n\xE0o g\u1EA7n Vi\u1EC7t Nam; c\xE1c tr\u1EADn l\u1EDBn to\xE0n c\u1EA7u:\n"}${lines}`,
+      sources: list.slice(0, 2).map((q) => ({ title: `USGS: M${fmt(q.mag, 1)}`, url: q.url }))
+    };
+  }
+  async function searchWikipediaWeather(rawQuery) {
+    const cleaned = String(rawQuery || "").replace(/\b(là gì|tại sao|vì sao|như thế nào|thế nào|ra sao|ảnh hưởng|đến|tới|thời tiết|việt nam|giải thích|tra cứu|tìm trên mạng|cho tôi biết|hãy)\b/gi, " ").replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim() || rawQuery;
+    for (const lang of ["vi", "en"]) {
+      try {
+        const sUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+          action: "query",
+          list: "search",
+          srsearch: cleaned,
+          srlimit: "3",
+          format: "json",
+          origin: "*"
+        });
+        const sr = await fetch(sUrl, { signal: timeoutSignal(12e3) });
+        if (!sr.ok) continue;
+        const sj = await sr.json();
+        const first = sj?.query?.search?.[0];
+        if (!first) continue;
+        const dUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+          action: "query",
+          prop: "extracts|info",
+          inprop: "url",
+          exintro: "1",
+          explaintext: "1",
+          exchars: "680",
+          titles: first.title,
+          format: "json",
+          origin: "*"
+        });
+        const dr = await fetch(dUrl, { signal: timeoutSignal(12e3) });
+        if (!dr.ok) continue;
+        const dj = await dr.json();
+        const pages = Object.values(dj?.query?.pages || {});
+        const page = pages[0];
+        const extract = (page?.extract || "").trim();
+        const fullurl = page?.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(first.title.replace(/ /g, "_"))}`;
+        if (!extract) continue;
+        return {
+          text: `\u{1F310} **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn (${lang === "vi" ? "Wikipedia Ti\u1EBFng Vi\u1EC7t" : "Wikipedia"}) \xB7 ${page.title}:**
+${extract}`,
+          sources: [{ title: `Wikipedia: ${page.title}`, url: fullurl }]
+        };
+      } catch (_e) {
+      }
+    }
+    return null;
+  }
   function aiFormatReply(text) {
     return esc(String(text || "")).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
   }
@@ -7007,36 +7281,86 @@ ${aqiBlock}
 \u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(ctx.aqi.aqi, 0)}** (${ctx.aqi.label}, PM2.5 ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3)` : "") + alertLine + `
 \u{1F4A1} *B\u1EA1n c\xF3 th\u1EC3 h\u1ECFi th\xEAm: "m\u1EA5y gi\u1EDD m\u01B0a?", "phun thu\u1ED1c gi\u1EDD n\xE0o \u0111\u1EB9p?", "so s\xE1nh AI v\u1EDBi EMOS", ho\u1EB7c g\u1EAFn Gemini key trong \u2699\uFE0F \u0111\u1EC3 h\u1ECFi \u0111\xE1p t\u1EF1 do.*`;
   }
-  async function askGeminiWithContext(query, apiKey, modelId) {
+  async function askGeminiWithContext(query, apiKey, modelId, useWebSearch = true, extraContext = null) {
     const ctx = buildLiveTelemetryContext();
     const model = modelId || "gemini-2.5-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const sysPrompt = "B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\u1EA3 l\u1EDDi ng\u1EAFn g\u1ECDn, th\u1EF1c t\u1EBF, d\u1EC5 hi\u1EC3u b\u1EB1ng ti\u1EBFng Vi\u1EC7t, CH\u1EC8 d\xF9ng c\xE1c con s\u1ED1 t\u1EEB d\u1EEF li\u1EC7u JSON ATMOS cung c\u1EA5p b\xEAn d\u01B0\u1EDBi (kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u). D\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp ATMOS: " + JSON.stringify(ctx);
-    const resp = await fetch(url, {
+    const sysPrompt = "B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\u1EA3 l\u1EDDi ng\u1EAFn g\u1ECDn, th\u1EF1c t\u1EBF, d\u1EC5 hi\u1EC3u b\u1EB1ng ti\u1EBFng Vi\u1EC7t. Khi tr\u1EA3 l\u1EDDi v\u1EC1 \u0111\u1ECBa \u0111i\u1EC3m \u0111ang xem, h\xE3y d\xF9ng ch\xEDnh x\xE1c s\u1ED1 li\u1EC7u JSON ATMOS b\xEAn d\u01B0\u1EDBi. Khi ng\u01B0\u1EDDi d\xF9ng h\u1ECFi th\xF4ng tin th\u1EDDi ti\u1EBFt, thi\xEAn tai ho\u1EB7c ki\u1EBFn th\u1EE9c kh\xED t\u01B0\u1EE3ng b\xEAn ngo\xE0i (\u0111\u1ECBa \u0111i\u1EC3m kh\xE1c, tin t\u1EE9c b\xE3o, hi\u1EC7n t\u01B0\u1EE3ng kh\xED h\u1EADu), h\xE3y s\u1EED d\u1EE5ng c\xF4ng c\u1EE5 t\xECm ki\u1EBFm web v\xE0 tr\xEDch ngu\u1ED3n r\xF5 r\xE0ng (kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u). D\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp ATMOS: " + JSON.stringify(ctx) + (extraContext ? "\nD\u1EEF li\u1EC7u tra c\u1EE9u b\u1ED5 sung v\u1EEBa l\u1EA5y \u0111\u01B0\u1EE3c: " + JSON.stringify(extraContext) : "");
+    const makeBody = (withSearch) => {
+      const body = {
+        contents: [{ role: "user", parts: [{ text: sysPrompt + "\n\nC\xE2u h\u1ECFi c\u1EE7a ng\u01B0\u1EDDi d\xF9ng: " + query }] }],
+        generationConfig: { temperature: 0.35, maxOutputTokens: 800 }
+      };
+      if (withSearch) body.tools = [{ google_search: {} }];
+      return JSON.stringify(body);
+    };
+    let resp = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: timeoutSignal(22e3),
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: sysPrompt + "\n\nC\xE2u h\u1ECFi c\u1EE7a ng\u01B0\u1EDDi d\xF9ng: " + query }] }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 700 }
-      })
+      signal: timeoutSignal(24e3),
+      body: makeBody(useWebSearch)
     });
+    if (!resp.ok && useWebSearch && resp.status === 400) {
+      resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: timeoutSignal(22e3),
+        body: makeBody(false)
+      });
+    }
     if (!resp.ok) {
       throw new Error("Gemini API HTTP " + resp.status);
     }
     const data = await resp.json();
-    const txt = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n").trim();
+    const cand = data?.candidates?.[0];
+    const txt = cand?.content?.parts?.map((p) => p.text || "").join("\n").trim();
     if (!txt) throw new Error("Gemini kh\xF4ng tr\u1EA3 v\u1EC1 n\u1ED9i dung.");
-    return txt;
+    const sources = [];
+    const chunks = cand?.groundingMetadata?.groundingChunks || [];
+    for (const ch of chunks) {
+      const uri = ch?.web?.uri;
+      const title = ch?.web?.title;
+      if (typeof uri === "string" && uri.startsWith("https://") && !sources.some((s) => s.url === uri)) {
+        sources.push({ title: title || uri.replace(/^https?:\/\//, "").split("/")[0], url: uri });
+      }
+    }
+    return { text: txt, sources: sources.slice(0, 4) };
   }
-  function appendAiMessage(role, text, meta = "") {
+  function appendAiMessage(role, text, meta = "", opts = {}) {
     const box = $("atmosAiMessages");
-    if (!box) return;
+    if (!box) return null;
     const msg = document.createElement("div");
-    msg.className = "ai-msg " + (role === "user" ? "user" : "bot");
+    msg.className = "ai-msg " + (role === "user" ? "user" : "bot") + (opts.loading ? " loading" : "");
     msg.innerHTML = (role === "user" ? esc(text) : aiFormatReply(text)) + (meta ? `<span class="ai-msg-meta">${esc(meta)}</span>` : "");
+    if (Array.isArray(opts.sources) && opts.sources.length) {
+      const sWrap = document.createElement("div");
+      sWrap.className = "ai-sources";
+      for (const s of opts.sources) {
+        if (!s?.url || !String(s.url).startsWith("https://")) continue;
+        const a = document.createElement("a");
+        a.className = "ai-source-link";
+        a.href = s.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = "\u{1F517} " + (s.title || "Ngu\u1ED3n");
+        sWrap.appendChild(a);
+      }
+      if (sWrap.children.length) msg.appendChild(sWrap);
+    }
+    if (opts.actionPlace && E.finite(opts.actionPlace.lat) && E.finite(opts.actionPlace.lon)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ai-action-btn";
+      btn.textContent = `\u{1F4CD} Chuy\u1EC3n b\u1EA3n \u0111\u1ED3 & d\u1EF1 b\xE1o sang ${opts.actionPlace.name}`;
+      btn.onclick = () => {
+        place = { ...opts.actionPlace };
+        loadForecast();
+      };
+      msg.appendChild(btn);
+    }
     box.appendChild(msg);
     box.scrollTop = box.scrollHeight;
+    return msg;
   }
   function syncAiAssistantLocation() {
     const badge = $("atmosAiPlaceBadge");
@@ -7045,10 +7369,11 @@ ${aqiBlock}
       savedKey = localStorage.getItem(AI_KEY_STORAGE) || "";
     } catch (_e) {
     }
-    const modeLabel = savedKey ? "Gemini LLM + D\u1EEF li\u1EC7u ATMOS" : "AI Kh\xED t\u01B0\u1EE3ng 0-key \xB7 Tr\u1EF1c ti\u1EBFp";
+    const webOn = isAiWebSearchEnabled();
+    const modeLabel = savedKey ? webOn ? "Gemini + Google Search" : "Gemini + D\u1EEF li\u1EC7u ATMOS" : webOn ? "AI Tr\u1EF1c tuy\u1EBFn 0-key" : "AI N\u1ED9i b\u1ED9 0-key";
     if (badge) badge.textContent = `${place?.name || "Vi\u1EC7t Nam"} \xB7 ${modeLabel}`;
     const keyStat = $("atmosAiKeyStatus");
-    if (keyStat) keyStat.textContent = savedKey ? "\u0110\xE3 b\u1EADt Gemini API" : "Ch\u1EBF \u0111\u1ED9 n\u1ED9i b\u1ED9 0-key";
+    if (keyStat) keyStat.textContent = savedKey ? webOn ? "Gemini + Google Search" : "Gemini n\u1ED9i b\u1ED9" : webOn ? "Tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key" : "Ch\u1EBF \u0111\u1ED9 n\u1ED9i b\u1ED9 0-key";
     const drawer = $("atmosAiDrawer");
     if (drawer && !drawer.hidden && live?.base) {
       const curKey = `${place?.name}|${live.downloadedAt}`;
@@ -7057,6 +7382,63 @@ ${aqiBlock}
         appendAiMessage("bot", answerWeatherLocally("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay"), `C\u1EADp nh\u1EADt ${place?.name}`);
       }
     }
+  }
+  async function resolveAiAnswerOnlineOrLocal(rawQuery) {
+    const q = String(rawQuery || "").toLowerCase().normalize("NFC");
+    const has = (...words) => words.some((w) => q.includes(w));
+    const webEnabled = isAiWebSearchEnabled();
+    const isConceptual = has("l\xE0 g\xEC", "t\u1EA1i sao", "v\xEC sao", "kh\xE1c nhau", "gi\u1EA3i th\xEDch", "el nino", "el ni\xF1o", "la nina", "la ni\xF1a", "enso", "hi\u1EC7u \u1EE9ng", "ph\u01A1n", "gi\xF3 l\xE0o", "bi\u1EBFn \u0111\u1ED5i kh\xED h\u1EADu", "s\u01B0\u01A1ng mu\u1ED1i", "m\u01B0a axit", "tra c\u1EE9u", "t\xECm tr\xEAn m\u1EA1ng");
+    const isQuake = has("\u0111\u1ED9ng \u0111\u1EA5t", "d\u01B0 ch\u1EA5n", "s\xF3ng th\u1EA7n");
+    const isMarine = has("s\xF3ng bi\u1EC3n", "h\u1EA3i v\u0103n", "bi\u1EC3n \u0111\u1ED9ng", "ra kh\u01A1i", "t\xE0u thuy\u1EC1n", "chi\u1EC1u cao s\xF3ng");
+    const extPlaces = !isConceptual ? extractExternalPlaces(rawQuery) : [];
+    if (webEnabled && isQuake) {
+      try {
+        const qk = await fetchRecentQuakes();
+        return { text: qk.text, sources: qk.sources, meta: "USGS Earthquake API \xB7 Tr\u1EF1c tuy\u1EBFn 0-key" };
+      } catch (_e) {
+      }
+    }
+    if (webEnabled && isMarine) {
+      try {
+        let targetLoc = { lat: place?.lat ?? 12.24, lon: place?.lon ?? 109.2 };
+        let targetName = place?.name || "v\xF9ng hi\u1EC7n t\u1EA1i";
+        let actionPlace = null;
+        if (extPlaces.length) {
+          const geo = await api("https://geocoding-api.open-meteo.com/v1/search", { name: extPlaces[0], count: 1, language: "vi", format: "json" });
+          if (geo?.results?.[0]) {
+            const hit = geo.results[0];
+            targetLoc = { lat: hit.latitude, lon: hit.longitude };
+            targetName = hit.name;
+            actionPlace = { id: "ext-" + (hit.id || hit.name), name: hit.name, lat: hit.latitude, lon: hit.longitude, utcOffset: Math.round(hit.longitude / 15) };
+          }
+        }
+        const mar = await fetchMarineForecast(targetLoc, targetName);
+        return { text: mar.text, sources: mar.sources, actionPlace, meta: "Open-Meteo Marine \xB7 Tr\u1EF1c tuy\u1EBFn 0-key" };
+      } catch (_e) {
+      }
+    }
+    if (webEnabled && extPlaces.length) {
+      try {
+        const results = (await Promise.all(extPlaces.map((p) => fetchExternalPlaceWeather(p)))).filter(Boolean);
+        if (results.length) {
+          return {
+            text: results.map((r) => r.text).join("\n\n"),
+            sources: [{ title: "Open-Meteo Global Weather + CAMS", url: "https://open-meteo.com/" }],
+            actionPlace: results.length === 1 ? results[0].placeObj : null,
+            meta: "Open-Meteo Global \xB7 Tr\u1EF1c tuy\u1EBFn 0-key"
+          };
+        }
+      } catch (_e) {
+      }
+    }
+    if (webEnabled && isConceptual) {
+      const wk = await searchWikipediaWeather(rawQuery);
+      if (wk) {
+        return { text: wk.text, sources: wk.sources, meta: "Wikipedia Tr\u1EF1c tuy\u1EBFn \xB7 0-key" };
+      }
+    }
+    const localText = answerWeatherLocally(rawQuery);
+    return { text: localText, sources: [], meta: "AI Kh\xED t\u01B0\u1EE3ng ATMOS \xB7 D\u1EEF li\u1EC7u t\u1EE9c th\u1EDDi" };
   }
   async function handleAiUserQuery(rawQ) {
     const q = String(rawQ || "").trim();
@@ -7068,24 +7450,35 @@ ${aqiBlock}
       modelId = localStorage.getItem(AI_MODEL_STORAGE) || "gemini-2.5-flash";
     } catch (_e) {
     }
-    if (apiKey) {
-      try {
-        const reply = await askGeminiWithContext(q, apiKey, modelId);
-        appendAiMessage("bot", reply, `Gemini (${modelId}) \xB7 d\u1EEF li\u1EC7u th\u1EF1c t\u1EBF ATMOS`);
-        return;
-      } catch (err) {
-        const localReply = answerWeatherLocally(q);
-        appendAiMessage("bot", localReply, `D\u1EF1 ph\xF2ng AI n\u1ED9i b\u1ED9 (${err.message})`);
-        return;
+    const webEnabled = isAiWebSearchEnabled();
+    const loadingMsg = apiKey || webEnabled ? appendAiMessage("bot", "\u23F3 \u0110ang tra c\u1EE9u d\u1EEF li\u1EC7u & m\u1EA1ng tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
+    try {
+      if (apiKey) {
+        try {
+          const res2 = await askGeminiWithContext(q, apiKey, modelId, webEnabled);
+          if (loadingMsg) loadingMsg.remove();
+          appendAiMessage("bot", res2.text, `Gemini (${modelId})${res2.sources.length ? " \xB7 Google Search" : " \xB7 ATMOS JSON"}`, { sources: res2.sources });
+          return;
+        } catch (err) {
+          const fallbackRes = await resolveAiAnswerOnlineOrLocal(q);
+          if (loadingMsg) loadingMsg.remove();
+          appendAiMessage("bot", fallbackRes.text, `${fallbackRes.meta} (D\u1EF1 ph\xF2ng: ${err.message})`, { sources: fallbackRes.sources, actionPlace: fallbackRes.actionPlace });
+          return;
+        }
       }
+      const res = await resolveAiAnswerOnlineOrLocal(q);
+      if (loadingMsg) loadingMsg.remove();
+      appendAiMessage("bot", res.text, res.meta, { sources: res.sources, actionPlace: res.actionPlace });
+    } catch (err) {
+      if (loadingMsg) loadingMsg.remove();
+      appendAiMessage("bot", answerWeatherLocally(q), `AI n\u1ED9i b\u1ED9 (${err.message})`);
     }
-    appendAiMessage("bot", answerWeatherLocally(q), "AI Kh\xED t\u01B0\u1EE3ng ATMOS \xB7 D\u1EEF li\u1EC7u t\u1EE9c th\u1EDDi");
   }
   function initAiAssistant() {
     if (aiAssistantInitialized) return;
     const fab = $("atmosAiFab"), drawer = $("atmosAiDrawer"), closeBtn = $("atmosAiCloseBtn");
     const setBtn = $("atmosAiSettingsBtn"), setPane = $("atmosAiSettings"), clrBtn = $("atmosAiClearBtn");
-    const keyIn = $("atmosAiGeminiKey"), modSel = $("atmosAiGeminiModel");
+    const keyIn = $("atmosAiGeminiKey"), modSel = $("atmosAiGeminiModel"), webChk = $("atmosAiWebSearch");
     const saveKeyBtn = $("atmosAiSaveKey"), delKeyBtn = $("atmosAiDelKey");
     const form = $("atmosAiForm"), input = $("atmosAiInput");
     if (!fab || !drawer || !form || !input) return;
@@ -7095,7 +7488,17 @@ ${aqiBlock}
       const m = localStorage.getItem(AI_MODEL_STORAGE) || "gemini-2.5-flash";
       if (keyIn && k) keyIn.value = k;
       if (modSel) modSel.value = m;
+      if (webChk) webChk.checked = isAiWebSearchEnabled();
     } catch (_e) {
+    }
+    if (webChk) {
+      webChk.onchange = () => {
+        try {
+          localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? "1" : "0");
+        } catch (_e) {
+        }
+        syncAiAssistantLocation();
+      };
     }
     const openDrawer = (open) => {
       drawer.hidden = !open;
@@ -7125,11 +7528,12 @@ ${aqiBlock}
         try {
           if (keyIn) localStorage.setItem(AI_KEY_STORAGE, keyIn.value.trim());
           if (modSel) localStorage.setItem(AI_MODEL_STORAGE, modSel.value);
+          if (webChk) localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? "1" : "0");
         } catch (_e) {
         }
         if (setPane) setPane.hidden = true;
         syncAiAssistantLocation();
-        appendAiMessage("bot", "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh Gemini API v\xE0o tr\xECnh duy\u1EC7t. T\u1EEB gi\u1EDD b\u1EA1n c\xF3 th\u1EC3 h\u1ECFi m\u1ECDi c\xE2u h\u1ECFi t\u1EF1 do d\u1EF1a tr\xEAn d\u1EEF li\u1EC7u th\u1EDDi ti\u1EBFt ATMOS.");
+        appendAiMessage("bot", "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh Gemini API & t\xF9y ch\u1ECDn t\xECm ki\u1EBFm tr\u1EF1c tuy\u1EBFn v\xE0o tr\xECnh duy\u1EC7t.");
       };
     }
     if (delKeyBtn) {
@@ -7140,7 +7544,7 @@ ${aqiBlock}
         }
         if (keyIn) keyIn.value = "";
         syncAiAssistantLocation();
-        appendAiMessage("bot", "\u0110\xE3 x\xF3a Gemini API Key \u2014 chuy\u1EC3n v\u1EC1 ch\u1EBF \u0111\u1ED9 Tr\u1EE3 l\xFD AI n\u1ED9i b\u1ED9 0-key.");
+        appendAiMessage("bot", "\u0110\xE3 x\xF3a Gemini API Key \u2014 d\xF9ng ch\u1EBF \u0111\u1ED9 Tr\u1EE3 l\xFD AI tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key.");
       };
     }
     document.querySelectorAll("#atmosAiChips [data-ai-q]").forEach((btn) => {

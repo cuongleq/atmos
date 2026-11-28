@@ -316,7 +316,8 @@
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>Nâng cấp Gemini LLM (tùy chọn · BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ nội bộ 0-key</span></div>
+    <div><strong>Trợ lý Trực tuyến &amp; Gemini LLM (tùy chọn BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ trực tuyến mở 0-key</span></div>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Google Search cho Gemini &amp; tra cứu mở 0-key)</label>
     <div class="ai-settings-row">
       <input id="atmosAiGeminiKey" type="password" placeholder="Dán Gemini API Key (AIza...)" autocomplete="off">
       <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
@@ -333,14 +334,14 @@
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tóm tắt thời tiết hôm nay">☀️ Tóm tắt hôm nay</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Mấy giờ có mưa và xác suất mưa?">🌧️ Mưa &amp; giờ mưa</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="So sánh AI Hybrid, AIFS và EMOS">🤖 AI vs Vật lý</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Nên mặc gì và giờ nào thuận lợi làm việc ngoài trời?">🌿 Ngoài trời &amp; nông nghiệp</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Xu hướng 3 đến 7 ngày tới">📅 Xu hướng 7 ngày</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Nguồn quan trắc toàn quốc và độ chính xác?">📡 Nguồn dữ liệu 30 điểm</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Sóng biển khu vực này hoặc Nha Trang cao bao nhiêu?">⚓ Sóng biển</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Thời tiết Hà Nội hôm nay và 3 ngày tới thế nào?">🌍 Thời tiết nơi khác</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?">🌐 Tra cứu khí tượng</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">
-    <input id="atmosAiInput" type="text" placeholder="Hỏi thời tiết tại điểm đang xem (vd: mấy giờ mưa, tuần này sao?)" autocomplete="off" required>
+    <input id="atmosAiInput" type="text" placeholder="Hỏi nơi đang xem, thành phố khác (vd: Đà Lạt, Tokyo), sóng biển hoặc tra cứu khí tượng…" autocomplete="off" required>
     <button type="submit" class="primary">Gửi</button>
   </form>
 </aside>

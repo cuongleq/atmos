@@ -6179,8 +6179,202 @@ if (typeof window !== 'undefined') {
 
 const AI_KEY_STORAGE = 'atmos-gemini-api-key';
 const AI_MODEL_STORAGE = 'atmos-gemini-model';
+const AI_WEB_STORAGE = 'atmos-ai-web-search';
 let aiAssistantInitialized = false;
 let aiGreetedPlaceKey = null;
+
+function isAiWebSearchEnabled() {
+  try { return localStorage.getItem(AI_WEB_STORAGE) !== '0'; } catch (_e) { return true; }
+}
+
+const KNOWN_EXT_PLACES = [
+  'Buôn Ma Thuột', 'Đắk Lắk', 'Tuy Hòa', 'Sông Cầu', 'Phú Yên',
+  'Hà Nội', 'TP.HCM', 'Sài Gòn', 'TP. Hồ Chí Minh', 'Hồ Chí Minh',
+  'Đà Nẵng', 'Đà Lạt', 'Nha Trang', 'Quy Nhơn', 'Phan Thiết', 'Vũng Tàu',
+  'Cần Thơ', 'Phú Quốc', 'Côn Đảo', 'Sa Pa', 'Sapa', 'Hà Giang', 'Hải Phòng',
+  'Quảng Ninh', 'Hạ Long', 'Vinh', 'Nghệ An', 'Thanh Hóa', 'Huế', 'Hội An',
+  'Pleiku', 'Gia Lai', 'Kon Tum', 'Đắk Nông', 'Lâm Đồng', 'Ninh Thuận', 'Bình Thuận',
+  'Cà Mau', 'Hoàng Sa', 'Trường Sa', 'Bạch Long Vĩ', 'Lý Sơn', 'Lạng Sơn', 'Cao Bằng',
+  'Sơn La', 'Điện Biên', 'Lào Cai', 'Yên Bái', 'Thái Nguyên', 'Bắc Ninh', 'Nam Định',
+  'Ninh Bình', 'Hà Tĩnh', 'Đồng Hới', 'Quảng Bình', 'Quảng Trị', 'Quảng Ngãi',
+  'Tokyo', 'Seoul', 'Bangkok', 'Singapore', 'London', 'Paris', 'New York', 'Sydney', 'Bắc Kinh', 'Đài Bắc',
+];
+
+function samePlaceName(a, b) {
+  const norm = s => String(s || '').toLowerCase().normalize('NFC').replace(/^(tp\.|thành phố|tỉnh|huyện|quận|xã|phường)\s+/i, '').trim();
+  const na = norm(a), nb = norm(b);
+  return !!(na && nb && (na.includes(nb) || nb.includes(na)));
+}
+
+function extractExternalPlaces(rawQuery) {
+  const q = String(rawQuery || '').trim();
+  const qLower = q.toLowerCase().normalize('NFC');
+  const found = [];
+
+  for (const cand of KNOWN_EXT_PLACES) {
+    if (qLower.includes(cand.toLowerCase().normalize('NFC')) && !samePlaceName(cand, place?.name)) {
+      if (!found.some(f => f.toLowerCase().includes(cand.toLowerCase()) || cand.toLowerCase().includes(f.toLowerCase()))) {
+        found.push(cand);
+      }
+    }
+  }
+  if (!found.length) {
+    const m = q.match(/(?:thời tiết|nhiệt độ|mưa|không khí|aqi|sóng biển|biển|ở|tại)\s+([A-ZÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ][A-Za-zÀ-ỹ0-9.\- ]{1,26})/u);
+    if (m && m[1]) {
+      const cleaned = m[1].replace(/\b(hôm nay|ngày mai|tuần tới|hiện tại|thế nào|ra sao|có mưa|không|bao nhiêu|bây giờ).*$/i, '').trim();
+      if (cleaned.length >= 2 && !/^(việt nam|đây|này|khu vực|địa điểm|nơi đây|thế giới)$/i.test(cleaned) && !samePlaceName(cleaned, place?.name)) {
+        found.push(cleaned);
+      }
+    }
+  }
+  return found.slice(0, 2);
+}
+
+async function fetchExternalPlaceWeather(placeQuery) {
+  const geo = await api('https://geocoding-api.open-meteo.com/v1/search', {
+    name: placeQuery, count: 3, language: 'vi', format: 'json',
+  });
+  const hit = geo?.results?.[0];
+  if (!hit) return null;
+  const fullName = [hit.name, hit.admin1, hit.country].filter(Boolean).slice(0, 2).join(', ');
+  const [fcRes, aqiRes] = await Promise.allSettled([
+    api('https://api.open-meteo.com/v1/forecast', {
+      latitude: hit.latitude, longitude: hit.longitude, timezone: 'auto', forecast_days: 5,
+      current: 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+      daily: 'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,weather_code',
+    }),
+    api('https://air-quality-api.open-meteo.com/v1/air-quality', {
+      latitude: hit.latitude, longitude: hit.longitude, timezone: 'auto', forecast_days: 1,
+      current: 'us_aqi,pm2_5',
+    }),
+  ]);
+  if (fcRes.status !== 'fulfilled' || !fcRes.value?.current) return null;
+  const fc = fcRes.value;
+  const cur = fc.current;
+  const dd = fc.daily || {};
+  const aqiVal = aqiRes.status === 'fulfilled' ? aqiRes.value?.current : null;
+
+  const dayLines = (dd.time || []).slice(0, 3).map((d, i) => {
+    const tag = i === 0 ? 'Hôm nay' : (i === 1 ? 'Ngày mai' : d.slice(5, 10));
+    return `• ${tag}: **${fmt(dd.temperature_2m_min?.[i], 0)}–${fmt(dd.temperature_2m_max?.[i], 0)}°C** · mưa ${fmt(dd.precipitation_sum?.[i], 1)} mm (${dd.precipitation_probability_max?.[i] ?? '—'}%) · ${condition(dd.weather_code?.[i])}`;
+  }).join('\n');
+
+  const text = `🌍 **Thời tiết trực tiếp tại ${fullName}** (${fmt(hit.latitude, 2)}°, ${fmt(hit.longitude, 2)}°):\n` +
+    `• **Hiện tại:** **${fmt(cur.temperature_2m, 1)}°C** (cảm giác ${fmt(cur.apparent_temperature, 1)}°C) · ${condition(cur.weather_code)} · Ẩm ${fmt(cur.relative_humidity_2m, 0)}% · Gió ${fmt(cur.wind_speed_10m, 0)} km/h (${bearing(cur.wind_direction_10m)})` +
+    (E.finite(aqiVal?.us_aqi) ? `\n• **Không khí:** US AQI **${fmt(aqiVal.us_aqi, 0)}** (${aqiBand(aqiVal.us_aqi).label}, PM2.5 ${fmt(aqiVal.pm2_5, 1)} µg/m³)` : '') +
+    `\n${dayLines}`;
+
+  return {
+    name: hit.name,
+    fullName,
+    text,
+    placeObj: {
+      id: 'ext-' + (hit.id || hit.name.toLowerCase()),
+      name: hit.name,
+      lat: hit.latitude,
+      lon: hit.longitude,
+      utcOffset: Math.round(hit.longitude / 15),
+    },
+  };
+}
+
+async function fetchMarineForecast(loc, locName) {
+  const j = await api('https://marine-api.open-meteo.com/v1/marine', {
+    latitude: loc.lat, longitude: loc.lon, timezone: 'auto', forecast_days: 5,
+    current: 'wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height',
+    daily: 'wave_height_max,wave_direction_dominant,wave_period_max',
+  });
+  const c = j?.current || {};
+  const d = j?.daily || {};
+  if (!E.finite(c.wave_height) && !d.wave_height_max?.some(E.finite)) {
+    return {
+      text: `⚓ **Hải văn tại ${locName}:** Tọa độ này nằm sâu trong đất liền nên lưới biển Open-Meteo Marine không có sóng biển. Hãy thử hỏi kèm địa điểm ven biển/đảo (vd: *"Sóng biển Nha Trang"*, *"Sóng biển Hoàng Sa"*, *"Sóng biển Côn Đảo"*).`,
+      sources: [],
+    };
+  }
+  const wh = c.wave_height;
+  const seaState = !E.finite(wh) ? 'Đang cập nhật'
+    : wh < 0.5 ? 'Biển êm (an toàn tàu nhỏ)'
+      : wh < 1.25 ? 'Sóng nhẹ (lưu ý ven bờ)'
+        : wh < 2.5 ? 'Biển động vừa (hạn chế thuyền nhỏ)'
+          : '⚠️ Biển động mạnh — nguy hiểm cho tàu thuyền';
+  const days = (d.time || []).slice(0, 4).map((day, i) =>
+    `• ${i === 0 ? 'Hôm nay' : day.slice(5, 10)}: sóng max **${E.finite(d.wave_height_max?.[i]) ? fmt(d.wave_height_max[i], 2) + ' m' : '—'}** (chu kỳ ${E.finite(d.wave_period_max?.[i]) ? fmt(d.wave_period_max[i], 1) + 's' : '—'}, hướng ${bearing(d.wave_direction_dominant?.[i])})`
+  ).join('\n');
+
+  return {
+    text: `⚓ **Dự báo sóng biển trực tiếp tại ${locName}:**\n` +
+      `• **Hiện tại:** Cao **${E.finite(wh) ? fmt(wh, 2) + ' m' : '—'}** · Sóng lừng ${E.finite(c.swell_wave_height) ? fmt(c.swell_wave_height, 2) + ' m' : '—'} · Chu kỳ ${E.finite(c.wave_period) ? fmt(c.wave_period, 1) + 's' : '—'} · Hướng ${bearing(c.wave_direction)}\n` +
+      `• **Trạng thái biển:** **${seaState}**\n${days}`,
+    sources: [{ title: 'Open-Meteo Marine API', url: 'https://open-meteo.com/en/docs/marine-weather-api' }],
+  };
+}
+
+async function fetchRecentQuakes() {
+  const res = await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson', { signal: timeoutSignal(15000) });
+  if (!res.ok) throw new Error('USGS HTTP ' + res.status);
+  const data = await res.json();
+  const vnRef = { lat: place?.lat ?? 16.0, lon: place?.lon ?? 107.0 };
+  const mapped = (data.features || []).map(f => {
+    const coords = f.geometry?.coordinates || [];
+    const p = f.properties || {};
+    const km = (E.finite(coords[1]) && E.finite(coords[0])) ? E.distanceKm(vnRef, { lat: coords[1], lon: coords[0] }) : 99999;
+    return {
+      mag: p.mag, place: p.place || 'Không rõ', km: Math.round(km),
+      depthKm: coords[2], time: p.time ? new Date(p.time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '',
+      url: p.url || 'https://earthquake.usgs.gov/',
+    };
+  });
+  const nearby = mapped.filter(q => q.km <= 2500).sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0)).slice(0, 5);
+  const list = nearby.length ? nearby : mapped.sort((a, b) => (b.mag ?? 0) - (a.mag ?? 0)).slice(0, 4);
+  const lines = list.map(q =>
+    `• **M ${fmt(q.mag, 1)}** · ${q.place} (cách ~${fmt(q.km, 0)} km, sâu ${fmt(q.depthKm, 0)} km) · ${q.time}`
+  ).join('\n');
+  return {
+    text: `🌋 **Động đất M4.5+ (7 ngày qua · USGS trực tiếp):**\n` +
+      `${nearby.length ? `Có ${nearby.length} trận trong bán kính 2.500 km quanh ${place?.name || 'Việt Nam'}:\n` : 'Không có trận M4.5+ nào gần Việt Nam; các trận lớn toàn cầu:\n'}${lines}`,
+    sources: list.slice(0, 2).map(q => ({ title: `USGS: M${fmt(q.mag, 1)}`, url: q.url })),
+  };
+}
+
+async function searchWikipediaWeather(rawQuery) {
+  const cleaned = String(rawQuery || '')
+    .replace(/\b(là gì|tại sao|vì sao|như thế nào|thế nào|ra sao|ảnh hưởng|đến|tới|thời tiết|việt nam|giải thích|tra cứu|tìm trên mạng|cho tôi biết|hãy)\b/gi, ' ')
+    .replace(/[?!.,]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || rawQuery;
+
+  for (const lang of ['vi', 'en']) {
+    try {
+      const sUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+        action: 'query', list: 'search', srsearch: cleaned, srlimit: '3', format: 'json', origin: '*',
+      });
+      const sr = await fetch(sUrl, { signal: timeoutSignal(12000) });
+      if (!sr.ok) continue;
+      const sj = await sr.json();
+      const first = sj?.query?.search?.[0];
+      if (!first) continue;
+
+      const dUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
+        action: 'query', prop: 'extracts|info', inprop: 'url', exintro: '1', explaintext: '1',
+        exchars: '680', titles: first.title, format: 'json', origin: '*',
+      });
+      const dr = await fetch(dUrl, { signal: timeoutSignal(12000) });
+      if (!dr.ok) continue;
+      const dj = await dr.json();
+      const pages = Object.values(dj?.query?.pages || {});
+      const page = pages[0];
+      const extract = (page?.extract || '').trim();
+      const fullurl = page?.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(first.title.replace(/ /g, '_'))}`;
+      if (!extract) continue;
+      return {
+        text: `🌐 **Tra cứu trực tuyến (${lang === 'vi' ? 'Wikipedia Tiếng Việt' : 'Wikipedia'}) · ${page.title}:**\n${extract}`,
+        sources: [{ title: `Wikipedia: ${page.title}`, url: fullurl }],
+      };
+    } catch (_e) {}
+  }
+  return null;
+}
 
 function aiFormatReply(text) {
   return esc(String(text || ''))
@@ -6461,53 +6655,112 @@ function answerWeatherLocally(rawQuery) {
     `\n💡 *Bạn có thể hỏi thêm: "mấy giờ mưa?", "phun thuốc giờ nào đẹp?", "so sánh AI với EMOS", hoặc gắn Gemini key trong ⚙️ để hỏi đáp tự do.*`;
 }
 
-async function askGeminiWithContext(query, apiKey, modelId) {
+async function askGeminiWithContext(query, apiKey, modelId, useWebSearch = true, extraContext = null) {
   const ctx = buildLiveTelemetryContext();
   const model = modelId || 'gemini-2.5-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const sysPrompt =
-    'Bạn là Trợ lý AI Khí tượng của hệ thống ATMOS Việt Nam. Hãy trả lời ngắn gọn, thực tế, dễ hiểu bằng tiếng Việt, ' +
-    'CHỈ dùng các con số từ dữ liệu JSON ATMOS cung cấp bên dưới (không tự bịa số liệu). ' +
-    'Dữ liệu trực tiếp ATMOS: ' + JSON.stringify(ctx);
+    'Bạn là Trợ lý AI Khí tượng của hệ thống ATMOS Việt Nam. Hãy trả lời ngắn gọn, thực tế, dễ hiểu bằng tiếng Việt. ' +
+    'Khi trả lời về địa điểm đang xem, hãy dùng chính xác số liệu JSON ATMOS bên dưới. Khi người dùng hỏi thông tin thời tiết, thiên tai hoặc kiến thức khí tượng bên ngoài (địa điểm khác, tin tức bão, hiện tượng khí hậu), hãy sử dụng công cụ tìm kiếm web và trích nguồn rõ ràng (không tự bịa số liệu). ' +
+    'Dữ liệu trực tiếp ATMOS: ' + JSON.stringify(ctx) +
+    (extraContext ? '\nDữ liệu tra cứu bổ sung vừa lấy được: ' + JSON.stringify(extraContext) : '');
 
-  const resp = await fetch(url, {
+  const makeBody = (withSearch) => {
+    const body = {
+      contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nCâu hỏi của người dùng: ' + query }] }],
+      generationConfig: { temperature: 0.35, maxOutputTokens: 800 },
+    };
+    if (withSearch) body.tools = [{ google_search: {} }];
+    return JSON.stringify(body);
+  };
+
+  let resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    signal: timeoutSignal(22000),
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nCâu hỏi của người dùng: ' + query }] }],
-      generationConfig: { temperature: 0.35, maxOutputTokens: 700 },
-    }),
+    signal: timeoutSignal(24000),
+    body: makeBody(useWebSearch),
   });
+  if (!resp.ok && useWebSearch && resp.status === 400) {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: timeoutSignal(22000),
+      body: makeBody(false),
+    });
+  }
   if (!resp.ok) {
     throw new Error('Gemini API HTTP ' + resp.status);
   }
   const data = await resp.json();
-  const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim();
+  const cand = data?.candidates?.[0];
+  const txt = cand?.content?.parts?.map(p => p.text || '').join('\n').trim();
   if (!txt) throw new Error('Gemini không trả về nội dung.');
-  return txt;
+
+  const sources = [];
+  const chunks = cand?.groundingMetadata?.groundingChunks || [];
+  for (const ch of chunks) {
+    const uri = ch?.web?.uri;
+    const title = ch?.web?.title;
+    if (typeof uri === 'string' && uri.startsWith('https://') && !sources.some(s => s.url === uri)) {
+      sources.push({ title: title || uri.replace(/^https?:\/\//, '').split('/')[0], url: uri });
+    }
+  }
+  return { text: txt, sources: sources.slice(0, 4) };
 }
 
-function appendAiMessage(role, text, meta = '') {
+function appendAiMessage(role, text, meta = '', opts = {}) {
   const box = $('atmosAiMessages');
-  if (!box) return;
+  if (!box) return null;
   const msg = document.createElement('div');
-  msg.className = 'ai-msg ' + (role === 'user' ? 'user' : 'bot');
+  msg.className = 'ai-msg ' + (role === 'user' ? 'user' : 'bot') + (opts.loading ? ' loading' : '');
   msg.innerHTML = (role === 'user' ? esc(text) : aiFormatReply(text)) +
     (meta ? `<span class="ai-msg-meta">${esc(meta)}</span>` : '');
+
+  if (Array.isArray(opts.sources) && opts.sources.length) {
+    const sWrap = document.createElement('div');
+    sWrap.className = 'ai-sources';
+    for (const s of opts.sources) {
+      if (!s?.url || !String(s.url).startsWith('https://')) continue;
+      const a = document.createElement('a');
+      a.className = 'ai-source-link';
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = '🔗 ' + (s.title || 'Nguồn');
+      sWrap.appendChild(a);
+    }
+    if (sWrap.children.length) msg.appendChild(sWrap);
+  }
+
+  if (opts.actionPlace && E.finite(opts.actionPlace.lat) && E.finite(opts.actionPlace.lon)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ai-action-btn';
+    btn.textContent = `📍 Chuyển bản đồ & dự báo sang ${opts.actionPlace.name}`;
+    btn.onclick = () => {
+      place = { ...opts.actionPlace };
+      loadForecast();
+    };
+    msg.appendChild(btn);
+  }
+
   box.appendChild(msg);
   box.scrollTop = box.scrollHeight;
+  return msg;
 }
 
 function syncAiAssistantLocation() {
   const badge = $('atmosAiPlaceBadge');
   let savedKey = '';
   try { savedKey = localStorage.getItem(AI_KEY_STORAGE) || ''; } catch (_e) {}
-  const modeLabel = savedKey ? 'Gemini LLM + Dữ liệu ATMOS' : 'AI Khí tượng 0-key · Trực tiếp';
+  const webOn = isAiWebSearchEnabled();
+  const modeLabel = savedKey
+    ? (webOn ? 'Gemini + Google Search' : 'Gemini + Dữ liệu ATMOS')
+    : (webOn ? 'AI Trực tuyến 0-key' : 'AI Nội bộ 0-key');
   if (badge) badge.textContent = `${place?.name || 'Việt Nam'} · ${modeLabel}`;
 
   const keyStat = $('atmosAiKeyStatus');
-  if (keyStat) keyStat.textContent = savedKey ? 'Đã bật Gemini API' : 'Chế độ nội bộ 0-key';
+  if (keyStat) keyStat.textContent = savedKey ? (webOn ? 'Gemini + Google Search' : 'Gemini nội bộ') : (webOn ? 'Trực tuyến mở 0-key' : 'Chế độ nội bộ 0-key');
 
   const drawer = $('atmosAiDrawer');
   if (drawer && !drawer.hidden && live?.base) {
@@ -6519,6 +6772,72 @@ function syncAiAssistantLocation() {
   }
 }
 
+async function resolveAiAnswerOnlineOrLocal(rawQuery) {
+  const q = String(rawQuery || '').toLowerCase().normalize('NFC');
+  const has = (...words) => words.some(w => q.includes(w));
+  const webEnabled = isAiWebSearchEnabled();
+
+  const isConceptual = has('là gì', 'tại sao', 'vì sao', 'khác nhau', 'giải thích', 'el nino', 'el niño', 'la nina', 'la niña', 'enso', 'hiệu ứng', 'phơn', 'gió lào', 'biến đổi khí hậu', 'sương muối', 'mưa axit', 'tra cứu', 'tìm trên mạng');
+  const isQuake = has('động đất', 'dư chấn', 'sóng thần');
+  const isMarine = has('sóng biển', 'hải văn', 'biển động', 'ra khơi', 'tàu thuyền', 'chiều cao sóng');
+  const extPlaces = !isConceptual ? extractExternalPlaces(rawQuery) : [];
+
+  // 1. Live earthquake query (USGS)
+  if (webEnabled && isQuake) {
+    try {
+      const qk = await fetchRecentQuakes();
+      return { text: qk.text, sources: qk.sources, meta: 'USGS Earthquake API · Trực tuyến 0-key' };
+    } catch (_e) {}
+  }
+
+  // 2. Live marine wave query (Open-Meteo Marine)
+  if (webEnabled && isMarine) {
+    try {
+      let targetLoc = { lat: place?.lat ?? 12.24, lon: place?.lon ?? 109.20 };
+      let targetName = place?.name || 'vùng hiện tại';
+      let actionPlace = null;
+      if (extPlaces.length) {
+        const geo = await api('https://geocoding-api.open-meteo.com/v1/search', { name: extPlaces[0], count: 1, language: 'vi', format: 'json' });
+        if (geo?.results?.[0]) {
+          const hit = geo.results[0];
+          targetLoc = { lat: hit.latitude, lon: hit.longitude };
+          targetName = hit.name;
+          actionPlace = { id: 'ext-' + (hit.id || hit.name), name: hit.name, lat: hit.latitude, lon: hit.longitude, utcOffset: Math.round(hit.longitude / 15) };
+        }
+      }
+      const mar = await fetchMarineForecast(targetLoc, targetName);
+      return { text: mar.text, sources: mar.sources, actionPlace, meta: 'Open-Meteo Marine · Trực tuyến 0-key' };
+    } catch (_e) {}
+  }
+
+  // 3. External global/domestic city weather lookup (including 2-place comparison)
+  if (webEnabled && extPlaces.length) {
+    try {
+      const results = (await Promise.all(extPlaces.map(p => fetchExternalPlaceWeather(p)))).filter(Boolean);
+      if (results.length) {
+        return {
+          text: results.map(r => r.text).join('\n\n'),
+          sources: [{ title: 'Open-Meteo Global Weather + CAMS', url: 'https://open-meteo.com/' }],
+          actionPlace: results.length === 1 ? results[0].placeObj : null,
+          meta: 'Open-Meteo Global · Trực tuyến 0-key',
+        };
+      }
+    } catch (_e) {}
+  }
+
+  // 4. Online Wikipedia meteorology knowledge search for conceptual questions
+  if (webEnabled && isConceptual) {
+    const wk = await searchWikipediaWeather(rawQuery);
+    if (wk) {
+      return { text: wk.text, sources: wk.sources, meta: 'Wikipedia Trực tuyến · 0-key' };
+    }
+  }
+
+  // 5. Default: local calibrated + AI Hybrid + rivers + NCHMF telemetry
+  const localText = answerWeatherLocally(rawQuery);
+  return { text: localText, sources: [], meta: 'AI Khí tượng ATMOS · Dữ liệu tức thời' };
+}
+
 async function handleAiUserQuery(rawQ) {
   const q = String(rawQ || '').trim();
   if (!q) return;
@@ -6528,26 +6847,38 @@ async function handleAiUserQuery(rawQ) {
     apiKey = localStorage.getItem(AI_KEY_STORAGE) || '';
     modelId = localStorage.getItem(AI_MODEL_STORAGE) || 'gemini-2.5-flash';
   } catch (_e) {}
+  const webEnabled = isAiWebSearchEnabled();
+  const loadingMsg = (apiKey || webEnabled) ? appendAiMessage('bot', '⏳ Đang tra cứu dữ liệu & mạng trực tuyến…', '', { loading: true }) : null;
 
-  if (apiKey) {
-    try {
-      const reply = await askGeminiWithContext(q, apiKey, modelId);
-      appendAiMessage('bot', reply, `Gemini (${modelId}) · dữ liệu thực tế ATMOS`);
-      return;
-    } catch (err) {
-      const localReply = answerWeatherLocally(q);
-      appendAiMessage('bot', localReply, `Dự phòng AI nội bộ (${err.message})`);
-      return;
+  try {
+    if (apiKey) {
+      try {
+        const res = await askGeminiWithContext(q, apiKey, modelId, webEnabled);
+        if (loadingMsg) loadingMsg.remove();
+        appendAiMessage('bot', res.text, `Gemini (${modelId})${res.sources.length ? ' · Google Search' : ' · ATMOS JSON'}`, { sources: res.sources });
+        return;
+      } catch (err) {
+        const fallbackRes = await resolveAiAnswerOnlineOrLocal(q);
+        if (loadingMsg) loadingMsg.remove();
+        appendAiMessage('bot', fallbackRes.text, `${fallbackRes.meta} (Dự phòng: ${err.message})`, { sources: fallbackRes.sources, actionPlace: fallbackRes.actionPlace });
+        return;
+      }
     }
+
+    const res = await resolveAiAnswerOnlineOrLocal(q);
+    if (loadingMsg) loadingMsg.remove();
+    appendAiMessage('bot', res.text, res.meta, { sources: res.sources, actionPlace: res.actionPlace });
+  } catch (err) {
+    if (loadingMsg) loadingMsg.remove();
+    appendAiMessage('bot', answerWeatherLocally(q), `AI nội bộ (${err.message})`);
   }
-  appendAiMessage('bot', answerWeatherLocally(q), 'AI Khí tượng ATMOS · Dữ liệu tức thời');
 }
 
 function initAiAssistant() {
   if (aiAssistantInitialized) return;
   const fab = $('atmosAiFab'), drawer = $('atmosAiDrawer'), closeBtn = $('atmosAiCloseBtn');
   const setBtn = $('atmosAiSettingsBtn'), setPane = $('atmosAiSettings'), clrBtn = $('atmosAiClearBtn');
-  const keyIn = $('atmosAiGeminiKey'), modSel = $('atmosAiGeminiModel');
+  const keyIn = $('atmosAiGeminiKey'), modSel = $('atmosAiGeminiModel'), webChk = $('atmosAiWebSearch');
   const saveKeyBtn = $('atmosAiSaveKey'), delKeyBtn = $('atmosAiDelKey');
   const form = $('atmosAiForm'), input = $('atmosAiInput');
   if (!fab || !drawer || !form || !input) return;
@@ -6558,7 +6889,15 @@ function initAiAssistant() {
     const m = localStorage.getItem(AI_MODEL_STORAGE) || 'gemini-2.5-flash';
     if (keyIn && k) keyIn.value = k;
     if (modSel) modSel.value = m;
+    if (webChk) webChk.checked = isAiWebSearchEnabled();
   } catch (_e) {}
+
+  if (webChk) {
+    webChk.onchange = () => {
+      try { localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? '1' : '0'); } catch (_e) {}
+      syncAiAssistantLocation();
+    };
+  }
 
   const openDrawer = (open) => {
     drawer.hidden = !open;
@@ -6587,10 +6926,11 @@ function initAiAssistant() {
       try {
         if (keyIn) localStorage.setItem(AI_KEY_STORAGE, keyIn.value.trim());
         if (modSel) localStorage.setItem(AI_MODEL_STORAGE, modSel.value);
+        if (webChk) localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? '1' : '0');
       } catch (_e) {}
       if (setPane) setPane.hidden = true;
       syncAiAssistantLocation();
-      appendAiMessage('bot', 'Đã lưu cấu hình Gemini API vào trình duyệt. Từ giờ bạn có thể hỏi mọi câu hỏi tự do dựa trên dữ liệu thời tiết ATMOS.');
+      appendAiMessage('bot', 'Đã lưu cấu hình Gemini API & tùy chọn tìm kiếm trực tuyến vào trình duyệt.');
     };
   }
   if (delKeyBtn) {
@@ -6598,7 +6938,7 @@ function initAiAssistant() {
       try { localStorage.removeItem(AI_KEY_STORAGE); } catch (_e) {}
       if (keyIn) keyIn.value = '';
       syncAiAssistantLocation();
-      appendAiMessage('bot', 'Đã xóa Gemini API Key — chuyển về chế độ Trợ lý AI nội bộ 0-key.');
+      appendAiMessage('bot', 'Đã xóa Gemini API Key — dùng chế độ Trợ lý AI trực tuyến mở 0-key.');
     };
   }
   document.querySelectorAll('#atmosAiChips [data-ai-q]').forEach(btn => {

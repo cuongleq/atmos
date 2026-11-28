@@ -307,13 +307,23 @@ var AtmosApp = (() => {
       timezone: "auto",
       forecast_days: 16
     };
-    const hourlyVars = [.../* @__PURE__ */ new Set([...LIVE_VARS, "weather_code", "wind_gusts_10m", "precipitation_probability"])].join(",");
+    const hourlyVars = [.../* @__PURE__ */ new Set([
+      ...LIVE_VARS,
+      "weather_code",
+      "wind_gusts_10m",
+      "precipitation_probability",
+      "uv_index",
+      "visibility",
+      "dew_point_2m",
+      "pressure_msl",
+      "shortwave_radiation"
+    ])].join(",");
     const results = await Promise.allSettled([
       api("https://api.open-meteo.com/v1/forecast", {
         ...base,
-        current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m",
+        current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility,dew_point_2m,pressure_msl,surface_pressure,cloud_cover",
         hourly: hourlyVars,
-        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,weather_code,sunrise,sunset"
+        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,wind_speed_10m_max,wind_direction_10m_dominant,uv_index_max,daylight_duration,weather_code,sunrise,sunset"
       }),
       ...MODELS.map((m) => api("https://api.open-meteo.com/v1/forecast", {
         ...base,
@@ -386,6 +396,9 @@ var AtmosApp = (() => {
     $("chart").textContent = "\u0110ang l\u1EA5y d\u1EF1 b\xE1o\u2026";
     $("days").textContent = "\u0110ang t\u1EA3i\u2026";
     $("paramGrid").innerHTML = '<p class="muted">\u0110ang t\u1EA3i\u2026</p>';
+    if ($("hourly24Strip")) $("hourly24Strip").innerHTML = '<p class="muted">\u0110ang t\u1EA3i di\u1EC5n bi\u1EBFn 24 gi\u1EDD\u2026</p>';
+    if ($("practicalGrid")) $("practicalGrid").innerHTML = '<p class="muted">\u0110ang t\u1EA3i ch\u1EC9 s\u1ED1\u2026</p>';
+    if ($("dailyAdvice")) $("dailyAdvice").innerHTML = "";
     $("exportForecast").disabled = true;
     notice("riskMessage", "Ch\u1EDD d\u1EEF li\u1EC7u \u0111\u1EC3 \u0111\xE1nh gi\xE1.");
     notice("liveStatus", "\u0110ang l\u1EA5y d\u1EF1 li\u1EC7u cho " + place.name + "\u2026");
@@ -406,11 +419,15 @@ var AtmosApp = (() => {
       $("chart").textContent = "Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp.";
       $("days").textContent = "Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u.";
       $("paramGrid").innerHTML = '<p class="muted">Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp.</p>';
+      if ($("hourly24Strip")) $("hourly24Strip").innerHTML = '<p class="muted">Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp.</p>';
+      if ($("practicalGrid")) $("practicalGrid").innerHTML = '<p class="muted">Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp.</p>';
       return;
     }
     calCache.clear();
     try {
       renderForecast();
+      renderHourly24();
+      renderPracticalAndAdvice();
       const failed = live.models.filter((m) => !m).length;
       notice(
         "liveStatus",
@@ -574,7 +591,7 @@ var AtmosApp = (() => {
          <span class="small">${E.finite(dir850[now]) ? "t\u1EEB ph\xEDa " + compass(dir850[now]) + (am?.advection ? " \xB7 " + am.advection : "") : "\u2014"}</span></div>
        <div class="metric"><span class="small">\u0110\u1ED9 \u1EA9m 850 hPa</span><strong>${E.finite(rh850[now]) ? fmt(rh850[now], 0) + "<em>%</em>" : "\u2014"}</strong>
          <span class="small">${am?.moisture || "\u2014"}</span></div>
-     </div><p class="small" style="margin-top:12px">${ids.length ? "\u0110\u1ED9 l\u1EC7ch gi\u1EEFa " + ids.length + " h\u1EC7 th\u1ED1ng \u1EDF 850 hPa: <strong>" + fmt(spreadT, 2) + "\xB0C</strong>. " : ""}` + (front ? `Phat hien <strong>${front.kind.toLowerCase()}</strong>: gio 850 hPa xoay ${fmt(front.windShift, 0)}\xB0 so voi 12 gio truoc, nhiet do thay doi ${fmt(front.dT, 1)}\xB0C.` : "Kh\xF4ng ph\xE1t hi\u1EC7n m\u1EB7t l\u1EA1nh hay m\u1EB7t \u1EA5m trong 12 gi\u1EDD v\u1EEBa r\u1ED3i.") + ` \u0110\u1ED9 d\xE0y c\u1ED9t l\xE0 \u0111\u1EA1i l\u01B0\u1EE3ng ph\u1ED5 th\xF4ng cho nhi\u1EC7t \u0111\u1ED9 c\u0103n b\u1EA3n c\u1EE7a c\u1ED9t kh\xF4ng kh\xED: th\u1EA5p h\u01A1n l\xE0 l\u1EA1nh h\u01A1n, cao h\u01A1n l\xE0 n\xF3ng h\u01A1n.</p>`;
+     </div><p class="small" style="margin-top:12px">${ids.length ? "\u0110\u1ED9 l\u1EC7ch gi\u1EEFa " + ids.length + " h\u1EC7 th\u1ED1ng \u1EDF 850 hPa: <strong>" + fmt(spreadT, 2) + "\xB0C</strong>. " : ""}` + (front ? `Ph\xE1t hi\u1EC7n <strong>${front.kind.toLowerCase()}</strong>: gi\xF3 850 hPa xoay ${fmt(front.windShift, 0)}\xB0 so v\u1EDBi 12 gi\u1EDD tr\u01B0\u1EDBc, nhi\u1EC7t \u0111\u1ED9 thay \u0111\u1ED5i ${fmt(front.dT, 1)}\xB0C.` : "Ch\u01B0a ghi nh\u1EADn m\u1EB7t front l\u1EA1nh hay m\u1EB7t front \u1EA5m trong 12 gi\u1EDD v\u1EEBa qua.") + `</p>`;
   }
   function renderTrajectory() {
     const host = $("trajectory");
@@ -901,7 +918,7 @@ var AtmosApp = (() => {
     <path d="${hist}" fill="none" stroke="#2a5f96" stroke-width="2"/>
     <path d="${fc}" fill="none" stroke="#2a5f96" stroke-width="2" stroke-dasharray="5 4"/>
     ${ticks.join("")}</svg>
-    <p class="small">\u0110\u01B0\u1EDDng \u0111\u1EADm l\xE0 l\u01B0u l\u01B0\u1EE3ng trung v\u1ECB quan s\xE1t, \u0111\u01B0\u1EDDng \u0111\u1EE9t l\xE0 7 ng\xE0y d\u1EF1 b\xE1o; d\u1EA3i xanh nh\u1EA1t l\xE0 kho\u1EA3ng p25\u2013p75 c\u1EE7a b\u1ED9 th\xE0nh vi\xEAn t\u1ED5 h\u1EE3p GloFAS, ph\u1EA3n \xE1nh m\u1EE9c ch\u1EAFc ch\u1EAFn c\u1EE7a d\xF2ng ch\u1EA3y ch\u1EE9 kh\xF4ng ph\u1EA3i m\u1EF1c n\u01B0\u1EDBc t\xEDnh b\u1EB1ng m\xE9t. C\xE1c \u0111\u01B0\u1EDDng ngang l\xE0 ng\u01B0\u1EE1ng <strong>tham chi\u1EBFu</strong> l\u1EA5y t\u1EEB ph\xE2n v\u1ECB l\u1ECBch s\u1EED 12 th\xE1ng c\u1EE7a ch\xEDnh tuy\u1EBFn n\xE0y, kh\xF4ng ph\u1EA3i b\xE1o \u0111\u1ED9ng ch\xEDnh th\u1EE9c. Ngu\u1ED3n: Global Flood Awareness System (GloFAS v4) qua Open-Meteo.</p>`;
+    <details class="info-collapse compact"><summary>Ch\xFA th\xEDch bi\u1EC3u \u0111\u1ED3 l\u01B0u l\u01B0\u1EE3ng (GloFAS v4)</summary><p class="small">\u0110\u01B0\u1EDDng \u0111\u1EADm l\xE0 l\u01B0u l\u01B0\u1EE3ng trung v\u1ECB quan s\xE1t, \u0111\u01B0\u1EDDng \u0111\u1EE9t l\xE0 7 ng\xE0y d\u1EF1 b\xE1o; d\u1EA3i xanh nh\u1EA1t l\xE0 kho\u1EA3ng p25\u2013p75 c\u1EE7a b\u1ED9 th\xE0nh vi\xEAn t\u1ED5 h\u1EE3p GloFAS, ph\u1EA3n \xE1nh m\u1EE9c ch\u1EAFc ch\u1EAFn c\u1EE7a d\xF2ng ch\u1EA3y ch\u1EE9 kh\xF4ng ph\u1EA3i m\u1EF1c n\u01B0\u1EDBc t\xEDnh b\u1EB1ng m\xE9t. C\xE1c \u0111\u01B0\u1EDDng ngang l\xE0 ng\u01B0\u1EE1ng <strong>tham chi\u1EBFu</strong> l\u1EA5y t\u1EEB ph\xE2n v\u1ECB l\u1ECBch s\u1EED 12 th\xE1ng c\u1EE7a ch\xEDnh tuy\u1EBFn n\xE0y, kh\xF4ng ph\u1EA3i b\xE1o \u0111\u1ED9ng ch\xEDnh th\u1EE9c. Ngu\u1ED3n: Global Flood Awareness System (GloFAS v4) qua Open-Meteo.</p></details>`;
   }
   var STORM = (() => {
     try {
@@ -1035,7 +1052,7 @@ var AtmosApp = (() => {
     </div>
     <div class="storm-chart">${bars}</div>
     ${windows.length ? `<p class="small"><strong>Khung gi\u1EDD n\u1ED5i b\u1EADt:</strong> ${windows.map((w) => `${esc(fmtHour(w.t0))}\u2013${esc(fmtHour(w.t1))}`).join(" \xB7 ")}</p>` : `<p class="small">${stormHoursText(rows, bands)}</p>`}
-    ${skill}`;
+    ${skill ? `<details class="info-collapse compact"><summary>\u0110\xE1nh gi\xE1 \u0111\u1ED9 tin c\u1EADy ki\u1EC3m th\u1EED (12 th\xE1ng)</summary>${skill}</details>` : ""}`;
     const m = $("stormMeta");
     if (m) m.textContent = `${hours} gi\u1EDD \xB7 ${ingredients}`;
     const lim = $("stormLimits");
@@ -1764,6 +1781,139 @@ var AtmosApp = (() => {
     notice("riskMessage", riskText + (heavy ? "C\xF3 t\xEDn hi\u1EC7u v\u01B0\u1EE3t ng\u01B0\u1EE1ng m\u01B0a l\u1EDBn ho\u1EB7c gi\xF3 m\u1EA1nh trong 24 gi\u1EDD t\u1EDBi. Xem b\u1EA3n tin ch\xEDnh th\u1EE9c v\xE0 \u0111\u1ED1i chi\u1EBFu nhi\u1EC1u ngu\u1ED3n." : n ? "D\u1EA3i 10\u201390% kh\xF4ng v\u01B0\u1EE3t ng\u01B0\u1EE1ng tham kh\u1EA3o trong 24 gi\u1EDD t\u1EDBi. \u0110i\u1EC1u n\xE0y kh\xF4ng lo\u1EA1i tr\u1EEB m\u01B0a d\xF4ng c\u1EE5c b\u1ED9." : "Ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u \u0111\u1EC3 \u0111\xE1nh gi\xE1 nguy c\u01A1."), heavy || officialRed || official.length ? "warning" : "");
     const found24 = calibrationFor("precipitation", 1);
     $("calibNote").textContent = found24 && !found24.pooled ? `Hi\u1EC7u ch\u1EC9nh theo ki\u1EC3m th\u1EED t\u1EA1i ${place.name}. M\u1ED7i gi\u1EDD k\xE8m d\u1EA3i 10\u201390%.` : "D\u1EF1 b\xE1o trung b\xECnh nhi\u1EC1u h\u1EC7 th\u1ED1ng; kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng cho \u0111\u1ECBa \u0111i\u1EC3m n\xE0y.";
+  }
+  function beaufortDesc(kmh) {
+    if (!E.finite(kmh)) return "\u2014";
+    if (kmh < 2) return "C\u1EA5p 0 \xB7 L\u1EB7ng gi\xF3";
+    if (kmh < 6) return "C\u1EA5p 1 \xB7 Gi\xF3 r\u1EA5t nh\u1EB9";
+    if (kmh < 12) return "C\u1EA5p 2 \xB7 Gi\xF3 nh\u1EB9";
+    if (kmh < 20) return "C\u1EA5p 3 \xB7 Gi\xF3 y\u1EBFu";
+    if (kmh < 29) return "C\u1EA5p 4 \xB7 Gi\xF3 v\u1EEBa";
+    if (kmh < 39) return "C\u1EA5p 5 \xB7 Gi\xF3 kh\xE1 m\u1EA1nh";
+    if (kmh < 50) return "C\u1EA5p 6 \xB7 Gi\xF3 m\u1EA1nh";
+    if (kmh < 62) return "C\u1EA5p 7 \xB7 Gi\xF3 r\u1EA5t m\u1EA1nh";
+    if (kmh < 75) return "C\u1EA5p 8 \xB7 Gi\xF3 gi\u1EADt m\u1EA1nh";
+    return "C\u1EA5p 9+ \xB7 Gi\xF3 b\xE3o";
+  }
+  function uvLevelInfo(uv) {
+    if (!E.finite(uv)) return { label: "\u2014", cls: "info", tip: "Kh\xF4ng c\xF3 s\u1ED1 li\u1EC7u UV." };
+    if (uv < 3) return { label: "Th\u1EA5p", cls: "good", tip: "An to\xE0n, kh\xF4ng c\u1EA7n che ch\u1EAFn \u0111\u1EB7c bi\u1EC7t." };
+    if (uv < 6) return { label: "Trung b\xECnh", cls: "mod", tip: "\u0110\u1ED9i m\u0169, \u0111eo k\xEDnh r\xE2m khi ra n\u1EAFng l\xE2u." };
+    if (uv < 8) return { label: "Cao", cls: "high", tip: "D\xF9ng kem ch\u1ED1ng n\u1EAFng SPF 30+, h\u1EA1n ch\u1EBF n\u1EAFng tr\u01B0a." };
+    if (uv < 11) return { label: "R\u1EA5t cao", cls: "vhigh", tip: "Tr\xE1nh ph\u01A1i n\u1EAFng 10h\u201315h, che ch\u1EAFn k\u1EF9." };
+    return { label: "C\u1EF1c h\u1EA1i", cls: "ext", tip: "Nguy c\u01A1 b\u1ECFng n\u1EAFng nhanh \u2014 tr\xE1nh n\u1EAFng tr\u1EF1c ti\u1EBFp." };
+  }
+  function dewComfortInfo(td) {
+    if (!E.finite(td)) return { label: "\u2014", cls: "info", tip: "Kh\xF4ng c\xF3 s\u1ED1 li\u1EC7u \u0111i\u1EC3m s\u01B0\u01A1ng." };
+    if (td < 15) return { label: "Kh\xF4 r\xE1o", cls: "good", tip: "Kh\xF4ng kh\xED kh\xF4 tho\xE1ng, r\u1EA5t d\u1EC5 ch\u1ECBu." };
+    if (td < 19) return { label: "D\u1EC5 ch\u1ECBu", cls: "good", tip: "\u0110\u1ED9 \u1EA9m c\xE2n b\u1EB1ng, sinh ho\u1EA1t tho\u1EA3i m\xE1i." };
+    if (td < 22) return { label: "H\u01A1i \u1EA9m", cls: "mod", tip: "H\u01A1i b\xED khi v\u1EADn \u0111\u1ED9ng m\u1EA1nh ngo\xE0i tr\u1EDDi." };
+    if (td < 25) return { label: "Oi b\u1EE9c", cls: "high", tip: "Tho\xE1t m\u1ED3 h\xF4i ch\u1EADm, d\u1EC5 m\u1EC7t khi n\u1EAFng n\xF3ng." };
+    return { label: "R\u1EA5t oi b\u1EE9c", cls: "vhigh", tip: "Ng\u1ED9t ng\u1EA1t cao, ch\xFA \xFD b\xF9 n\u01B0\u1EDBc v\xE0 ngh\u1EC9 ng\u01A1i." };
+  }
+  function formatDaylight(sec) {
+    if (!E.finite(sec) || sec <= 0) return "\u2014";
+    const mins = Math.round(sec / 60);
+    return `${Math.floor(mins / 60)}g ${String(mins % 60).padStart(2, "0")}p`;
+  }
+  function renderHourly24() {
+    const host = $("hourly24Strip");
+    if (!host || !live?.base?.hourly) return;
+    const b = live.base;
+    const h = b.hourly;
+    const times = activeTimes(b).slice(0, 24);
+    if (!times.length) {
+      host.innerHTML = '<p class="muted">Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u t\u1EEBng gi\u1EDD.</p>';
+      return;
+    }
+    const timeIdx = new Map((h.time || []).map((t, i) => [t, i]));
+    const calT = calFor("temperature_2m")?.series || [];
+    const calR = calFor("precipitation")?.series || [];
+    const cards = times.map((t, i) => {
+      const k = timeIdx.get(t);
+      const tRaw = k != null ? h.temperature_2m?.[k] : null;
+      const temp = E.finite(calT[i]?.median) ? calT[i].median : tRaw;
+      const feel = k != null ? h.apparent_temperature?.[k] : null;
+      const code = k != null ? h.weather_code?.[k] : null;
+      const prob = k != null ? h.precipitation_probability?.[k] : null;
+      const rainRaw = k != null ? h.precipitation?.[k] : null;
+      const rain = E.finite(calR[i]?.median) ? calR[i].median : rainRaw;
+      const spd = k != null ? h.wind_speed_10m?.[k] : null;
+      const dir = k != null ? h.wind_direction_10m?.[k] : null;
+      const gust = k != null ? h.wind_gusts_10m?.[k] : null;
+      const hasRain = E.finite(rain) && rain >= 0.4 || E.finite(prob) && prob >= 50;
+      const rot = E.finite(dir) ? Math.round((dir + 180) % 360) : 0;
+      const rainTxt = E.finite(prob) && prob >= 15 || E.finite(rain) && rain >= 0.1 ? `\u{1F4A7} ${E.finite(prob) ? Math.round(prob) + "%" : ""}${E.finite(rain) && rain >= 0.1 ? " \xB7 " + fmt(rain, 1) + "mm" : ""}` : "\u2014";
+      const windTitle = E.finite(gust) && gust >= 35 ? ` \xB7 gi\u1EADt ${fmt(gust, 0)}` : "";
+      return `<div class="h24-card${i === 0 ? " h24-now" : ""}${hasRain ? " h24-rain" : ""}" title="${esc(t.replace("T", " "))} \xB7 ${esc(condition(code))}${windTitle}"><span class="h24-time">${i === 0 ? "B\xE2y gi\u1EDD" : t.slice(11, 16)}</span><span class="h24-ico">${weatherFamily(code)}</span><strong class="h24-temp">${E.finite(temp) ? fmt(temp, 0) + "\xB0" : "\u2014"}</strong><span class="h24-feel">CG ${E.finite(feel) ? fmt(feel, 0) + "\xB0" : "\u2014"}</span><span class="h24-rain-row">${rainTxt}</span><span class="h24-wind-row"><span class="h24-wind-arrow" style="transform:rotate(${rot}deg)">\u2191</span>${E.finite(spd) ? fmt(spd, 0) : "\u2014"} km/h</span></div>`;
+    });
+    host.innerHTML = cards.join("");
+  }
+  function renderPracticalAndAdvice() {
+    const grid = $("practicalGrid");
+    const adv = $("dailyAdvice");
+    const meta = $("practicalMeta");
+    if (!grid || !adv || !live?.base) return;
+    const b = live.base, c = b.current || {}, h = b.hourly || {}, d = b.daily || {};
+    const times = activeTimes(b);
+    const t0 = times[0];
+    const idxMap = new Map((h.time || []).map((t, i) => [t, i]));
+    const i0 = t0 != null ? idxMap.get(t0) ?? 0 : 0;
+    const uvNow = E.finite(c.uv_index) ? c.uv_index : h.uv_index?.[i0];
+    const uvMax = E.finite(d.uv_index_max?.[0]) ? d.uv_index_max[0] : Math.max(...times.slice(0, 24).map((t) => h.uv_index?.[idxMap.get(t)] ?? -1).filter((v) => v >= 0), NaN);
+    const radNow = h.shortwave_radiation?.[i0];
+    let uvPeakTime = "";
+    if (times.length) {
+      let bestU = -1, bestT = "";
+      for (const t of times.slice(0, 24)) {
+        const u = h.uv_index?.[idxMap.get(t)];
+        if (E.finite(u) && u > bestU) {
+          bestU = u;
+          bestT = t.slice(11, 16);
+        }
+      }
+      if (bestU >= 3 && bestT) uvPeakTime = ` \xB7 \u0111\u1EC9nh l\xFAc ${bestT}`;
+    }
+    const uvInfo = uvLevelInfo(E.finite(uvNow) && uvNow > 0 ? uvNow : uvMax);
+    const dew = E.finite(c.dew_point_2m) ? c.dew_point_2m : h.dew_point_2m?.[i0];
+    const dewInfo = dewComfortInfo(dew);
+    const visM = E.finite(c.visibility) ? c.visibility : h.visibility?.[i0];
+    const visKm = E.finite(visM) ? visM / 1e3 : null;
+    const visInfo = visKm == null ? { label: "\u2014", cls: "info", tip: "Kh\xF4ng c\xF3 s\u1ED1 li\u1EC7u t\u1EA7m nh\xECn." } : visKm >= 10 ? { label: "Quang \u0111\xE3ng", cls: "good", tip: "Quan s\xE1t v\xE0 l\u01B0u th\xF4ng r\u1EA5t thu\u1EADn l\u1EE3i." } : visKm >= 5 ? { label: "T\u1ED1t", cls: "info", tip: "T\u1EA7m nh\xECn b\xECnh th\u01B0\u1EDDng." } : visKm >= 2 ? { label: "H\u01A1i m\u1EDD", cls: "mod", tip: "C\xF3 th\u1EC3 c\xF3 m\xF9 nh\u1EB9 ho\u1EB7c m\u01B0a b\u1EE5i." } : { label: "H\u1EA1n ch\u1EBF", cls: "vhigh", tip: "S\u01B0\u01A1ng m\xF9 ho\u1EB7c m\u01B0a d\xE0y \u2014 gi\u1EA3m t\u1ED1c \u0111\u1ED9 khi l\xE1i xe." };
+    const pNow = E.finite(c.pressure_msl) ? c.pressure_msl : h.pressure_msl?.[i0];
+    const i3 = times[3] != null ? idxMap.get(times[3]) : null;
+    const i6 = times[6] != null ? idxMap.get(times[6]) : null;
+    const pNext = i6 != null && E.finite(h.pressure_msl?.[i6]) ? h.pressure_msl[i6] : i3 != null && E.finite(h.pressure_msl?.[i3]) ? h.pressure_msl[i3] : null;
+    const dp = E.finite(pNow) && E.finite(pNext) ? pNext - pNow : null;
+    const pTrend = dp == null ? { label: "\u2014", cls: "info", tip: "Theo d\xF5i bi\u1EBFn thi\xEAn \xE1p su\u1EA5t." } : dp >= 1.5 ? { label: "\u2197 \u0110ang t\u0103ng", cls: "good", tip: "\xC1p su\u1EA5t t\u0103ng (+" + fmt(dp, 1) + " hPa/6h) \u2014 th\u1EDDi ti\u1EBFt \u1ED5n \u0111\u1ECBnh d\u1EA7n ho\u1EB7c c\xF3 kh\xF4ng kh\xED l\u1EA1nh." } : dp <= -1.5 ? { label: "\u2198 \u0110ang gi\u1EA3m", cls: "high", tip: "\xC1p su\u1EA5t gi\u1EA3m (" + fmt(dp, 1) + " hPa/6h) \u2014 ch\xFA \xFD chuy\u1EC3n m\xE2y, gi\xF3 ho\u1EB7c m\u01B0a d\xF4ng." } : { label: "\u2192 \u1ED4n \u0111\u1ECBnh", cls: "info", tip: "\xC1p su\u1EA5t \xEDt bi\u1EBFn \u0111\u1ED9ng trong 6 gi\u1EDD t\u1EDBi." };
+    const sunrise = (d.sunrise?.[0] || "").slice(11, 16) || "\u2014";
+    const sunset = (d.sunset?.[0] || "").slice(11, 16) || "\u2014";
+    const daylight = formatDaylight(d.daylight_duration?.[0]);
+    const windNow = c.wind_speed_10m;
+    const dirNow = c.wind_direction_10m;
+    const gustNow = E.finite(c.wind_gusts_10m) ? c.wind_gusts_10m : h.wind_gusts_10m?.[i0];
+    let maxGust24 = 0, maxGustHour = "";
+    for (const t of times.slice(0, 24)) {
+      const g = h.wind_gusts_10m?.[idxMap.get(t)];
+      if (E.finite(g) && g > maxGust24) {
+        maxGust24 = g;
+        maxGustHour = t.slice(11, 16);
+      }
+    }
+    const windInfo = maxGust24 >= 50 ? { label: "Gi\u1EADt m\u1EA1nh", cls: "vhigh" } : maxGust24 >= 35 ? { label: "Kh\xE1 m\u1EA1nh", cls: "high" } : { label: "\xCAm d\u1ECBu", cls: "good" };
+    if (meta) meta.textContent = `C\u1EADp nh\u1EADt ${(c.time || t0 || "").replace("T", " ")}`;
+    grid.innerHTML = `<div class="p-card"><div class="p-top"><span class="p-label">Ch\u1EC9 s\u1ED1 UV &amp; B\u1EE9c x\u1EA1</span><span class="p-badge ${uvInfo.cls}">${uvInfo.label}</span></div><div class="p-val">${E.finite(uvNow) ? fmt(uvNow, 1) : "\u2014"} <span class="tiny">/ \u0111\u1EC9nh ng\xE0y ${E.finite(uvMax) ? fmt(uvMax, 1) : "\u2014"}</span></div><div class="p-sub">${E.finite(radNow) ? "B\u1EE9c x\u1EA1 " + fmt(radNow, 0) + " W/m\xB2" + uvPeakTime + ". " : ""}${uvInfo.tip}</div></div><div class="p-card"><div class="p-top"><span class="p-label">\u0110i\u1EC3m s\u01B0\u01A1ng &amp; Oi b\u1EE9c</span><span class="p-badge ${dewInfo.cls}">${dewInfo.label}</span></div><div class="p-val">${E.finite(dew) ? fmt(dew, 1) + " \xB0C" : "\u2014"}</div><div class="p-sub">\u0110\u1ED9 \u1EA9m ${fmt(c.relative_humidity_2m, 0)}%. ${dewInfo.tip}</div></div><div class="p-card"><div class="p-top"><span class="p-label">T\u1EA7m nh\xECn xa</span><span class="p-badge ${visInfo.cls}">${visInfo.label}</span></div><div class="p-val">${visKm != null ? fmt(visKm, 1) + " km" : "\u2014"}</div><div class="p-sub">${E.finite(c.cloud_cover) ? "\u0110\u1ED9 ph\u1EE7 m\xE2y " + fmt(c.cloud_cover, 0) + "%. " : ""}${visInfo.tip}</div></div><div class="p-card"><div class="p-top"><span class="p-label">\xC1p su\u1EA5t kh\xED quy\u1EC3n</span><span class="p-badge ${pTrend.cls}">${pTrend.label}</span></div><div class="p-val">${E.finite(pNow) ? fmt(pNow, 1) + " hPa" : "\u2014"}</div><div class="p-sub">${pTrend.tip}</div></div><div class="p-card"><div class="p-top"><span class="p-label">M\u1EB7t tr\u1EDDi m\u1ECDc / l\u1EB7n</span><span class="p-badge info">${daylight}</span></div><div class="p-val">${sunrise} \u2013 ${sunset}</div><div class="p-sub">Th\u1EDDi l\u01B0\u1EE3ng chi\u1EBFu s\xE1ng trong ng\xE0y h\xF4m nay t\u1EA1i ${esc(place.name)}.</div></div><div class="p-card"><div class="p-top"><span class="p-label">Gi\xF3 &amp; Gi\xF3 gi\u1EADt 24h</span><span class="p-badge ${windInfo.cls}">${windInfo.label}</span></div><div class="p-val">${fmt(windNow, 0)} km/h <span class="tiny">${bearing(dirNow)}</span></div><div class="p-sub">${beaufortDesc(windNow)}${E.finite(gustNow) ? " \xB7 gi\u1EADt hi\u1EC7n t\u1EA1i " + fmt(gustNow, 0) : ""}${maxGust24 > 0 ? " \xB7 c\u1EF1c \u0111\u1EA1i 24h: " + fmt(maxGust24, 0) + " km/h (" + maxGustHour + ")" : ""}.</div></div>`;
+    const rain24 = calFor("precipitation")?.series?.slice(0, 24).filter(Boolean).reduce((s, r) => s + (r.median ?? 0), 0) ?? 0;
+    const maxProb24 = Math.max(...times.slice(0, 24).map((t) => h.precipitation_probability?.[idxMap.get(t)] ?? 0), 0);
+    const t24 = times.slice(0, 24).map((t) => h.temperature_2m?.[idxMap.get(t)]).filter(E.finite);
+    const tMin24 = t24.length ? Math.min(...t24) : c.temperature_2m;
+    const tMax24 = t24.length ? Math.max(...t24) : c.temperature_2m;
+    const clothAdv = tMin24 < 16 ? `Tr\u1EDDi l\u1EA1nh (${fmt(tMin24, 0)}\u2013${fmt(tMax24, 0)}\xB0C): m\u1EB7c \xE1o kho\xE1c \u1EA5m, gi\u1EEF \u1EA5m c\u1ED5 khi ra \u0111\u01B0\u1EDDng s\xE1ng s\u1EDBm v\xE0 \u0111\xEAm.` : tMax24 >= 34 ? `N\u1EAFng n\xF3ng (${fmt(tMin24, 0)}\u2013${fmt(tMax24, 0)}\xB0C): m\u1EB7c \u0111\u1ED3 tho\xE1ng nh\u1EB9, th\u1EA5m h\xFAt m\u1ED3 h\xF4i v\xE0 u\u1ED1ng \u0111\u1EE7 n\u01B0\u1EDBc.` : tMax24 - tMin24 >= 8 ? `Bi\xEAn \u0111\u1ED9 nhi\u1EC7t ng\xE0y-\u0111\xEAm l\u1EDBn (${fmt(tMin24, 0)}\u2013${fmt(tMax24, 0)}\xB0C): n\xEAn mang th\xEAm \xE1o kho\xE1c m\u1ECFng cho s\xE1ng s\u1EDBm/t\u1ED1i.` : `Nhi\u1EC7t \u0111\u1ED9 \xF4n h\xF2a (${fmt(tMin24, 0)}\u2013${fmt(tMax24, 0)}\xB0C): trang ph\u1EE5c th\u01B0\u1EDDng ng\xE0y tho\u1EA3i m\xE1i.`;
+    const sunAdv = E.finite(uvMax) && uvMax >= 8 ? `UV \u0111\u1EC9nh ${fmt(uvMax, 1)} (r\u1EA5t cao): b\xF4i kem SPF 30+, \u0111eo k\xEDnh r\xE2m v\xE0 h\u1EA1n ch\u1EBF ho\u1EA1t \u0111\u1ED9ng ngo\xE0i tr\u1EDDi l\xFAc 10h\u201315h.` : E.finite(uvMax) && uvMax >= 6 ? `UV \u0111\u1EC9nh ${fmt(uvMax, 1)} (cao): \u0111\u1ED9i m\u0169 r\u1ED9ng v\xE0nh v\xE0 ch\u1ED1ng n\u1EAFng khi ra ngo\xE0i gi\u1EEFa tr\u01B0a.` : `B\u1EE9c x\u1EA1 UV m\u1EE9c an to\xE0n\u2013trung b\xECnh (\u0111\u1EC9nh ${E.finite(uvMax) ? fmt(uvMax, 1) : "\u2014"}), thu\u1EADn l\u1EE3i di chuy\u1EC3n ban ng\xE0y.`;
+    const travelWarn = rain24 >= 15 || maxProb24 >= 65 || maxGust24 >= 45 || visKm != null && visKm < 3;
+    const travelAdv = travelWarn ? `Ch\xFA \xFD giao th\xF4ng: ${maxProb24 >= 50 || rain24 >= 5 ? "kh\u1EA3 n\u0103ng m\u01B0a " + Math.round(maxProb24) + "% (~" + fmt(rain24, 1) + " mm/24h), mang \xE1o m\u01B0a v\xE0 tr\xE1nh \u0111i\u1EC3m ng\u1EADp" : "gi\xF3 gi\u1EADt t\u1EDBi " + fmt(maxGust24, 0) + " km/h"}${visKm != null && visKm < 5 ? ", t\u1EA7m nh\xECn gi\u1EA3m c\xF2n " + fmt(visKm, 1) + " km" : ""}.` : `\u0110\u01B0\u1EDDng s\xE1 kh\xF4 r\xE1o, gi\xF3 nh\u1EB9 (${fmt(maxGust24, 0)} km/h), t\u1EA7m nh\xECn t\u1ED1t (${visKm != null ? fmt(visKm, 1) + " km" : "\u2014"}) \u2014 thu\u1EADn l\u1EE3i di chuy\u1EC3n.`;
+    const outdoorAdv = rain24 < 3 && maxProb24 < 40 && maxGust24 < 35 ? `Th\u1EDDi ti\u1EBFt 24h t\u1EDBi kh\xE1 \u1ED5n \u0111\u1ECBnh (${dewInfo.label.toLowerCase()}): ph\xF9 h\u1EE3p th\u1EC3 thao ngo\xE0i tr\u1EDDi, ph\u01A1i ph\xF3ng ho\u1EB7c l\u1ECBch tr\xECnh ngo\xE0i tr\u1EDDi.` : `C\xF3 kh\u1EA3 n\u0103ng m\u01B0a d\xF4ng ho\u1EB7c gi\xF3 m\u1EA1nh trong 24h t\u1EDBi \u2014 ki\u1EC3m tra d\u1EA3i t\u1EEBng gi\u1EDD \u1EDF tr\xEAn tr\u01B0\u1EDBc khi s\u1EAFp x\u1EBFp ho\u1EA1t \u0111\u1ED9ng ngo\xE0i tr\u1EDDi.`;
+    adv.innerHTML = `<div class="advice-card"><span class="advice-ico">\u{1F455}</span><div><strong>Trang ph\u1EE5c</strong><span>${clothAdv}</span></div></div><div class="advice-card${E.finite(uvMax) && uvMax >= 8 ? " warn" : ""}"><span class="advice-ico">\u{1F576}\uFE0F</span><div><strong>Ch\u1ED1ng n\u1EAFng &amp; UV</strong><span>${sunAdv}</span></div></div><div class="advice-card${travelWarn ? " warn" : ""}"><span class="advice-ico">\u{1F6F5}</span><div><strong>Di chuy\u1EC3n &amp; Giao th\xF4ng</strong><span>${travelAdv}</span></div></div><div class="advice-card"><span class="advice-ico">\u{1F33F}</span><div><strong>Sinh ho\u1EA1t ngo\xE0i tr\u1EDDi</strong><span>${outdoorAdv}</span></div></div>`;
   }
   function renderParams() {
     const times = activeTimes(live.base);
@@ -3136,20 +3286,45 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var ANIM_HOURS = 36;
   var ANIM_CHUNK = 140;
   var ANIM_NEEDS = {
+    airmass: ["temperature_850hPa", "wind_speed_850hPa", "wind_direction_850hPa"],
     wind: ["wind_speed_10m", "wind_direction_10m"],
     temp: ["temperature_2m"],
-    cloud: ["cloud_cover"],
     rain: ["precipitation"],
+    pressure: ["pressure_msl", "wind_speed_10m", "wind_direction_10m"],
+    cloud: ["cloud_cover"],
     // Ba trường cho một chỉ số ghép. Cần đủ cả ba vì thiếu một thành phần thì
     // cách hiệu chuẩn khác nhau, và so sánh giữa các mức màu sẽ vô nghĩa.
     storm: ["cape", "lifted_index", "convective_inhibition"]
   };
   var ANIM_SCALES = {
+    airmass: {
+      label: "Kh\u1ED1i kh\xED N\xF3ng/L\u1EA1nh 850 hPa",
+      unit: "\xB0C",
+      kind: "airmass",
+      field: "temperature_850hPa",
+      windSpd: "wind_speed_850hPa",
+      windDir: "wind_direction_850hPa",
+      hasParticles: true,
+      stops: [
+        [2, "#1e3a8a"],
+        [8, "#1d4ed8"],
+        [12, "#0284c7"],
+        [15, "#22d3ee"],
+        [18, "#34d399"],
+        [21, "#facc15"],
+        [24, "#f97316"],
+        [28, "#dc2626"],
+        [32, "#991b1b"]
+      ]
+    },
     wind: {
       label: "Gi\xF3 10 m",
       unit: "km/h",
       kind: "wind",
       field: "wind_speed_10m",
+      windSpd: "wind_speed_10m",
+      windDir: "wind_direction_10m",
+      hasParticles: true,
       stops: [
         [0, "#2f6f9f"],
         [10, "#4fa3c7"],
@@ -3174,6 +3349,24 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         [33, "#ef8a3c"],
         [38, "#d93838"],
         [42, "#a01f5a"]
+      ]
+    },
+    pressure: {
+      label: "\xC1p su\u1EA5t m\u1EF1c bi\u1EC3n (MSL)",
+      unit: "hPa",
+      kind: "pressure",
+      field: "pressure_msl",
+      windSpd: "wind_speed_10m",
+      windDir: "wind_direction_10m",
+      hasParticles: true,
+      stops: [
+        [994, "#7c3aed"],
+        [1002, "#2563eb"],
+        [1008, "#06b6d4"],
+        [1012, "#34d399"],
+        [1016, "#facc15"],
+        [1022, "#f97316"],
+        [1030, "#dc2626"]
       ]
     },
     cloud: {
@@ -3241,7 +3434,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var anim = {
     on: false,
     playing: false,
-    varKey: "wind",
+    varKey: "airmass",
     hour: 0,
     grid: null,
     cache: /* @__PURE__ */ new Map(),
@@ -3249,9 +3442,10 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     raf: 0,
     last: 0,
     particlesOn: true,
-    contours: false,
+    contours: true,
     dragging: false
   };
+  var animAutoStarted = false;
   var ANIM_MARGIN = 1.25;
   var ANIM_TIERS = [
     { maxSpan: 1e9, step: 1, n: 15 },
@@ -3457,10 +3651,11 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const ctx = small.getContext("2d");
     const img = ctx.createImageData(n, n);
     for (let row = 0; row < n; row++) {
+      const imgRow = n - 1 - row;
       for (let col = 0; col < n; col++) {
         const v = grid.fields[spec.field][(row * n + col) * nh + hour];
         const c = animColour(spec.stops, v);
-        const o = (row * n + col) * 4;
+        const o = (imgRow * n + col) * 4;
         if (!c) {
           img.data[o + 3] = 0;
           continue;
@@ -3491,52 +3686,66 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     vctx.imageSmoothingEnabled = true;
     vctx.imageSmoothingQuality = "high";
     vctx.drawImage(small, 0, 0, n, n, -1, -1, w + 2, h + 2);
-    animDrawContours(ctx, small, grid, spec, hour);
+    animDrawContours(vctx, w, h, grid, spec, hour);
     animPlaceCanvas();
   }
-  function animDrawContours(ctx, small, grid, spec, hour) {
-    if (anim.contours) return;
-    if ((radarMap?.getZoom() || 0) < 5) return;
+  function animDrawContours(ctx, w, h, grid, spec, hour) {
+    if (!anim.contours) return;
+    if ((radarMap?.getZoom() || 0) < 3) return;
     const n = grid.n, nh = grid.hours.length;
     const at = (row, col) => {
       if (row < 0 || col < 0 || row >= n || col >= n) return null;
       const v = grid.fields[spec.field][(row * n + col) * nh + hour];
       return E.finite(v) ? v : null;
     };
-    let lo = Infinity, hi = -Infinity;
+    let lo = Infinity, hi = -Infinity, minRow = 0, minCol = 0, maxRow = 0, maxCol = 0;
     for (let row = 0; row < n; row++) {
       for (let col = 0; col < n; col++) {
         const v = at(row, col);
         if (v != null) {
-          if (v < lo) lo = v;
-          if (v > hi) hi = v;
+          if (v < lo) {
+            lo = v;
+            minRow = row;
+            minCol = col;
+          }
+          if (v > hi) {
+            hi = v;
+            maxRow = row;
+            maxCol = col;
+          }
         }
       }
     }
     if (!(hi > lo)) return;
     const lv = [];
-    for (let i = 1; i <= 6; i++) lv.push(lo + (hi - lo) * i / 7);
-    ctx.clearRect(0, 0, small.width, small.height);
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
-    ctx.lineWidth = Math.max(0.1, 1.2 / n);
-    ctx.beginPath();
+    if (spec.kind === "airmass" || spec.kind === "pressure") {
+      const step = hi - lo >= 12 ? 2 : hi - lo >= 5 ? 1 : (hi - lo) / 5;
+      for (let v = Math.ceil(lo / step) * step; v <= hi - step * 0.1; v += step) lv.push(v);
+    } else {
+      for (let i = 1; i <= 6; i++) lv.push(lo + (hi - lo) * i / 7);
+    }
+    const px = (col) => col / (n - 1) * w;
+    const py = (row) => (n - 1 - row) / (n - 1) * h;
     const edge = (va, vb, p0, p1, level, out) => {
       if (va == null || vb == null || va === vb) return;
       if (va < level === vb < level) return;
       const t = (level - va) / (vb - va);
       out.push([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
     };
+    ctx.save();
+    ctx.strokeStyle = spec.kind === "pressure" ? "rgba(255,255,255,0.68)" : "rgba(255,255,255,0.45)";
+    ctx.lineWidth = spec.kind === "pressure" ? 1.4 : 1;
+    ctx.beginPath();
     for (let row = 0; row < n - 1; row++) {
       for (let col = 0; col < n - 1; col++) {
         const a = at(row, col), b = at(row, col + 1), c = at(row + 1, col + 1), d = at(row + 1, col);
         if (a == null || b == null || c == null || d == null) continue;
-        const x = col, y = row;
         for (const level of lv) {
           const pts = [];
-          edge(a, b, [x, y], [x + 1, y], level, pts);
-          edge(b, c, [x + 1, y], [x + 1, y + 1], level, pts);
-          edge(c, d, [x + 1, y + 1], [x, y + 1], level, pts);
-          edge(d, a, [x, y + 1], [x, y], level, pts);
+          edge(a, b, [col, row], [col + 1, row], level, pts);
+          edge(b, c, [col + 1, row], [col + 1, row + 1], level, pts);
+          edge(c, d, [col + 1, row + 1], [col, row + 1], level, pts);
+          edge(d, a, [col, row + 1], [col, row], level, pts);
           if (pts.length < 2) continue;
           let best = null, bestLen = Infinity;
           for (let i = 0; i < pts.length; i++) {
@@ -3549,12 +3758,121 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
             }
           }
           if (!best || bestLen > 1.6) continue;
-          ctx.moveTo(best[0][0], best[0][1]);
-          ctx.lineTo(best[1][0], best[1][1]);
+          ctx.moveTo(px(best[0][0]), py(best[0][1]));
+          ctx.lineTo(px(best[1][0]), py(best[1][1]));
         }
       }
     }
     ctx.stroke();
+    if (spec.kind === "airmass" && hi - lo >= 2.2) {
+      const spdArr = grid.fields.wind_speed_850hPa;
+      const dirArr = grid.fields.wind_direction_850hPa;
+      const cells = [];
+      let maxGrad = 0;
+      const dyKm = grid.step * 111.2;
+      for (let row = 1; row < n - 1; row++) {
+        const latC = grid.lat0 + row * grid.step;
+        const dxKm = Math.max(8, grid.step * 111.2 * Math.cos(latC * Math.PI / 180));
+        for (let col = 1; col < n - 1; col++) {
+          const tx0 = at(row, col - 1), tx1 = at(row, col + 1);
+          const ty0 = at(row - 1, col), ty1 = at(row + 1, col);
+          if (tx0 == null || tx1 == null || ty0 == null || ty1 == null) continue;
+          const dTdx = (tx1 - tx0) / (2 * dxKm);
+          const dTdy = (ty1 - ty0) / (2 * dyKm);
+          const grad = Math.hypot(dTdx, dTdy) * 100;
+          if (grad > maxGrad) maxGrad = grad;
+          let adv = 0;
+          if (spdArr && dirArr) {
+            const i = (row * n + col) * nh + hour;
+            const spd = spdArr[i], dir = dirArr[i];
+            if (E.finite(spd) && E.finite(dir)) {
+              const rad = dir * Math.PI / 180;
+              const u = -spd * Math.sin(rad);
+              const v = -spd * Math.cos(rad);
+              adv = -(u * dTdx + v * dTdy);
+            }
+          }
+          cells.push({ row, col, grad, dTdx, dTdy, adv });
+        }
+      }
+      const frontCut = Math.max(1, maxGrad * 0.65);
+      const cellW = w / Math.max(1, n - 1);
+      const cellH = h / Math.max(1, n - 1);
+      const segHalf = Math.max(6, Math.min(cellW, cellH) * 0.48);
+      for (const f of cells) {
+        if (f.grad < frontCut) continue;
+        const gScreenX = f.dTdx, gScreenY = -f.dTdy;
+        const glen = Math.hypot(gScreenX, gScreenY) || 1;
+        const tx = -gScreenY / glen, ty = gScreenX / glen;
+        const cx = px(f.col), cy = py(f.row);
+        const isCold = f.adv <= -0.05;
+        const isWarm = f.adv >= 0.05;
+        const color = isCold ? "#38bdf8" : isWarm ? "#fb923c" : "#e2e8f0";
+        ctx.strokeStyle = "rgba(15,23,42,0.7)";
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
+        ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - tx * segHalf, cy - ty * segHalf);
+        ctx.lineTo(cx + tx * segHalf, cy + ty * segHalf);
+        ctx.stroke();
+        const nx = (isCold ? gScreenX : -gScreenX) / glen;
+        const ny = (isCold ? gScreenY : -gScreenY) / glen;
+        ctx.fillStyle = color;
+        if (isCold) {
+          ctx.beginPath();
+          ctx.moveTo(cx + nx * 6.5, cy + ny * 6.5);
+          ctx.lineTo(cx + tx * 4, cy + ty * 4);
+          ctx.lineTo(cx - tx * 4, cy - ty * 4);
+          ctx.closePath();
+          ctx.fill();
+        } else if (isWarm) {
+          ctx.beginPath();
+          ctx.arc(cx + nx * 2, cy + ny * 2, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      const drawCore = (row, col, txt, bg) => {
+        const x = Math.max(46, Math.min(w - 46, px(col)));
+        const y = Math.max(18, Math.min(h - 18, py(row)));
+        ctx.font = "700 11px Inter,Segoe UI,sans-serif";
+        const tw = ctx.measureText(txt).width + 12;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect(x - tw / 2, y - 10, tw, 20, 999);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, x, y);
+      };
+      if (lo <= 16.5) drawCore(minRow, minCol, `\u2744 L\u1EA0NH ${E.round(lo, 1)}\xB0`, "rgba(29,78,216,0.88)");
+      if (hi >= 19.5) drawCore(maxRow, maxCol, `\u{1F525} N\xD3NG ${E.round(hi, 1)}\xB0`, "rgba(220,38,38,0.88)");
+    }
+    if (spec.kind === "pressure" && hi - lo >= 2) {
+      const drawHL = (row, col, sym, val, bg) => {
+        const x = Math.max(32, Math.min(w - 32, px(col)));
+        const y = Math.max(22, Math.min(h - 22, py(row)));
+        ctx.font = "800 13px Inter,Segoe UI,sans-serif";
+        const txt = `${sym} ${Math.round(val)}`;
+        const tw = ctx.measureText(txt).width + 12;
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.roundRect(x - tw / 2, y - 11, tw, 22, 999);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, x, y);
+      };
+      drawHL(maxRow, maxCol, "H", hi, "rgba(37,99,235,0.88)");
+      drawHL(minRow, minCol, "L", lo, "rgba(220,38,38,0.88)");
+    }
+    ctx.restore();
   }
   function animParticlePoint(grid, p) {
     const n = grid.n;
@@ -3564,7 +3882,11 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     ]);
   }
   function animDrawParticles(grid, hour, dt) {
-    if (!anim.particlesOn) return;
+    const spec = ANIM_SCALES[anim.varKey];
+    if (!anim.particlesOn || !spec?.hasParticles) return;
+    const spdField = spec.windSpd || "wind_speed_10m";
+    const dirField = spec.windDir || "wind_direction_10m";
+    if (!grid.fields[spdField] || !grid.fields[dirField]) return;
     const view = $("animCanvas");
     const pc = $("animParticles");
     if (!view.width) return;
@@ -3580,9 +3902,10 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const vis = animVisibleFraction(grid);
     const step = Math.max(0.35, dt / 16);
     const stops = ANIM_SCALES.wind.stops;
+    const contrastStream = spec.kind === "airmass" || spec.kind === "pressure";
     for (const p of animParticles) {
-      const spd = animSample(grid, "wind_speed_10m", p.x, p.y, hour);
-      const dir = animSample(grid, "wind_direction_10m", p.x, p.y, hour);
+      const spd = animSample(grid, spdField, p.x, p.y, hour);
+      const dir = animSample(grid, dirField, p.x, p.y, hour);
       p.age -= 1;
       if (p.age <= 0 || spd == null || dir == null || p.x < vis.x0 || p.x > vis.x1 || p.y < vis.y0 || p.y > vis.y1) {
         animSpawn(p, vis);
@@ -3594,11 +3917,11 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       p.x -= Math.sin(rad) * degPerHour * step * 5;
       p.y -= Math.cos(rad) * degPerHour * step * 5;
       const pt = animParticlePoint(grid, p);
-      const len = 1.5 + spd * 0.13;
+      const len = 1.8 + spd * 0.14;
       const c = animColour(stops, spd);
-      const alpha = 0.3 + 0.55 * p.fade;
-      pctx.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(3)})`;
-      pctx.lineWidth = 1.1;
+      const alpha = contrastStream ? 0.45 + 0.5 * p.fade : 0.3 + 0.55 * p.fade;
+      pctx.strokeStyle = contrastStream ? `rgba(255,255,255,${alpha.toFixed(3)})` : `rgba(${c[0]},${c[1]},${c[2]},${alpha.toFixed(3)})`;
+      pctx.lineWidth = contrastStream ? 1.35 : 1.1;
       pctx.beginPath();
       pctx.moveTo(pt.x, pt.y);
       pctx.lineTo(pt.x + Math.sin(rad) * len, pt.y - Math.cos(rad) * len);
@@ -3616,11 +3939,26 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const spec = ANIM_SCALES[anim.varKey];
     const hour = anim.hour;
     const out = { outside: false, lat: ll.lat, lon: ll.lng, label: spec.label, unit: spec.unit };
-    if (anim.varKey === "wind") {
+    if (anim.varKey === "airmass") {
+      const t = animSample(g, "temperature_850hPa", fx, fy, hour);
+      const s = animSample(g, "wind_speed_850hPa", fx, fy, hour);
+      const d = animSample(g, "wind_direction_850hPa", fx, fy, hour);
+      if (t == null) return null;
+      const tag = t <= 12 ? "Kh\u1ED1i kh\xED l\u1EA1nh" : t <= 16 ? "Kh\u1ED1i m\xE1t" : t <= 20 ? "\xD4n h\xF2a" : "Kh\u1ED1i kh\xED n\xF3ng";
+      out.value = `${E.round(t, 1)} \xB0C (${tag})` + (s != null && d != null ? ` \xB7 gi\xF3 850 hPa ${E.round(s, 0)} km/h h\u01B0\u1EDBng ${compass(d)} (${E.round(d, 0)}\xB0)` : "");
+      out.color = animColour(spec.stops, t);
+    } else if (anim.varKey === "pressure") {
+      const p = animSample(g, "pressure_msl", fx, fy, hour);
+      const s = animSample(g, "wind_speed_10m", fx, fy, hour);
+      const d = animSample(g, "wind_direction_10m", fx, fy, hour);
+      if (p == null) return null;
+      out.value = `${E.round(p, 1)} hPa` + (s != null && d != null ? ` \xB7 gi\xF3 10 m ${E.round(s, 0)} km/h h\u01B0\u1EDBng ${compass(d)}` : "");
+      out.color = animColour(spec.stops, p);
+    } else if (anim.varKey === "wind") {
       const s = animSample(g, "wind_speed_10m", fx, fy, hour);
       const d = animSample(g, "wind_direction_10m", fx, fy, hour);
       if (s == null || d == null) return null;
-      out.value = `${E.round(s, 1)} km/h \xB7 h\u01B0\u1EDBng ${E.round(d, 0)}\xB0`;
+      out.value = `${E.round(s, 1)} km/h \xB7 h\u01B0\u1EDBng ${compass(d)} (${E.round(d, 0)}\xB0)`;
       out.color = animColour(ANIM_SCALES.wind.stops, s);
     } else {
       if (!g.fields[spec.field]) return null;
@@ -3684,10 +4022,14 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const bar = s.map((st, i) => `${st[1]} ${i / (s.length - 1) * 100}%`).join(", ");
     const ticks = s.map((st, i) => i % 2 === 0 || i === s.length - 1 ? `<span style="left:${i / (s.length - 1) * 100}%">${st[0]}</span>` : "").join("");
     const g = anim.grid;
+    const gridMeta = `L\u01B0\u1EDBi ${g ? g.n + "\xD7" + g.n : "\u2014"} \u0111i\u1EC3m, m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km${g && g.step <= 0.25 ? " \u2014 \u0111\u1ED9 ph\xE2n gi\u1EA3i g\u1ED1c 0,25\xB0" : " \u2014 \xF4 th\u01B0a h\u01A1n cho v\xF9ng r\u1ED9ng"}. ` + (g && g.fallbackFrom ? `H\u1EA1n m\u1EE9c l\u01B0\u1EE3t g\u1ECDi bu\u1ED9c ph\u1EA3i d\xF9ng \xF4 th\u01B0a h\u01A1n m\u1EE9c mong mu\u1ED1n. ` : "");
     if (anim.varKey === "storm") {
-      return '<strong>Nguy c\u01A1 b\xE3o t\u1ED1 (\u0111i\u1EC3m 0\u20131)</strong><span class="anim-ramp" style="background:linear-gradient(90deg,' + s.map((st, i) => `${st[1]} ${i / (s.length - 1) * 100}%`).join(", ") + ')"></span><span class="tiny">Gh\xE9p t\u1EEB CAPE, lifted index v\xE0 CIN c\u1EE7a m\xF4 h\xECnh \u2014 l\xE0 ch\u1EC9 s\u1ED1 n\u0103ng l\u01B0\u1EE3ng \u0111\u1ED1i l\u01B0u, KH\xD4NG ph\u1EA3i d\u1EF1 b\xE1o tia s\xE9t (kh\xF4ng c\xF3 ngu\u1ED3n m\u1EDF n\xE0o c\u1EA5p d\u1EEF li\u1EC7u s\xE9t \u1EDF Vi\u1EC7t Nam). M\u1EE9c \u0111\xE3 hi\u1EC7u chu\u1EA9n tr\xEAn 12 th\xE1ng v\xE0 ch\u1EA5m \u0111i\u1EC3m \u1EDF tab Ph\u01B0\u01A1ng ph\xE1p. ' + stormSkillSentence() + " D\xF9ng \u0111\u1EC3 bi\u1EBFt l\xFAc n\xE0o kh\xED quy\u1EC3n d\u1EC5 b\u1ED1c l\xEAn, KH\xD4NG d\xF9ng l\xE0m c\u1EA3nh b\xE1o.</span>";
+      return '<strong>Nguy c\u01A1 b\xE3o t\u1ED1 (\u0111i\u1EC3m 0\u20131)</strong><span class="anim-ramp" style="background:linear-gradient(90deg,' + bar + `)"></span><details class="info-collapse compact"><summary>Chi ti\u1EBFt \u0111\u1ED1i l\u01B0u (${g ? "m\u1ED7i \xF4 " + g.km + " km." : "\u2014"})</summary><span class="tiny">Gh\xE9p t\u1EEB CAPE, lifted index v\xE0 CIN c\u1EE7a m\xF4 h\xECnh \u2014 kh\xF4ng ph\u1EA3i d\u1EF1 b\xE1o tia s\xE9t. ` + stormSkillSentence() + " D\xF9ng tham kh\u1EA3o xu h\u01B0\u1EDBng \u0111\u1ED1i l\u01B0u, kh\xF4ng d\xF9ng thay c\u1EA3nh b\xE1o ch\xEDnh th\u1EE9c.</span></details>";
     }
-    return `<strong>${spec.label} (${spec.unit})</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><span class="tiny">L\u01B0\u1EDBi ${g ? g.n + "\xD7" + g.n : "\u2014"} \u0111i\u1EC3m, m\u1ED7i \xF4 ${g ? g.km : "\u2014"} km${g && g.step <= 0.25 ? " \u2014 \u0111\xFAng \u0111\u1ED9 ph\xE2n gi\u1EA3i g\u1ED1c 0,25\xB0 c\u1EE7a m\xF4 h\xECnh" : " \u2014 \xF4 th\u01B0a h\u01A1n v\xEC \u0111ang nh\xECn v\xF9ng r\u1ED9ng"}. ` + (g && g.fallbackFrom ? `H\u1EA1n m\u1EE9c l\u01B0\u1EE3t g\u1ECDi bu\u1ED9c ph\u1EA3i d\xF9ng \xF4 th\u01B0a h\u01A1n m\u1EE9c mong mu\u1ED1n. ` : "") + `\u1EA2nh ph\u1EB3ng \u0111\u01B0\u1EE3c n\u1ED9i suy b\u1EB1ng tr\xECnh duy\u1EC7t cho m\u01B0\u1EE3t; n\xF3 kh\xF4ng th\xEAm th\xF4ng tin n\xE0o ngo\xE0i d\u1EEF li\u1EC7u g\u1ED1c. C\xF9ng d\u1EEF li\u1EC7u n\xE0y \u0111\xE3 \u0111\u01B0\u1EE3c hi\u1EC7u ch\u1EC9nh v\xE0 ki\u1EC3m th\u1EED \u1EDF tab Ph\u01B0\u01A1ng ph\xE1p.</span>`;
+    if (anim.varKey === "airmass") {
+      return `<strong>${spec.label} (${spec.unit}) \xB7 H\u1EA1t gi\xF3 850 hPa &amp; M\u1EB7t Front</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><div class="tiny" style="margin-top:16px">\u{1F535} Ranh gi\u1EDBi xanh + tam gi\xE1c: <strong>Front l\u1EA1nh</strong> (kh\xF4ng kh\xED l\u1EA1nh tr\xE0n t\u1EDBi) \xB7 \u{1F7E0} Ranh gi\u1EDBi cam: <strong>Front n\xF3ng</strong> \xB7 H\u1EA1t tr\u1EAFng: h\u01B0\u1EDBng d\u1ECBch chuy\u1EC3n t\u1EA7ng 850 hPa.</div><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${g ? g.n + "\xD7" + g.n + " \xB7 m\u1ED7i \xF4 " + g.km + " km." : "m\u1ED7i \xF4 \u2014 km."})</summary><span class="tiny">${gridMeta}\u1EA2nh \u0111\u01B0\u1EE3c n\u1ED9i suy m\u01B0\u1EE3t theo l\u01B0\u1EDBi m\xF4 h\xECnh, kh\xF4ng thay th\u1EBF ph\xE2n t\xEDch \u0111\u1ED3ng b\u1ED9 c\u1EE7a c\u01A1 quan kh\xED t\u01B0\u1EE3ng.</span></details>`;
+    }
+    return `<strong>${spec.label} (${spec.unit})</strong><span class="anim-ramp" style="background:linear-gradient(90deg,${bar})">${ticks}</span><details class="info-collapse compact"><summary>Th\xF4ng s\u1ED1 l\u01B0\u1EDBi (${g ? g.n + "\xD7" + g.n + " \xB7 m\u1ED7i \xF4 " + g.km + " km." : "m\u1ED7i \xF4 \u2014 km."})</summary><span class="tiny">${gridMeta}\u1EA2nh ph\u1EB3ng \u0111\u01B0\u1EE3c n\u1ED9i suy b\u1EB1ng tr\xECnh duy\u1EC7t cho m\u01B0\u1EE3t; c\xF9ng d\u1EEF li\u1EC7u n\xE0y \u0111\u01B0\u1EE3c \u0111\u1ED1i chi\u1EBFu \u1EDF tab Ph\u01B0\u01A1ng ph\xE1p.</span></details>`;
   }
   function animPlaceCanvas() {
     if (!anim.grid || !radarMap) return;
@@ -3739,6 +4081,20 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       animRefreshBusy = false;
     }
   }
+  function syncAnimUiSelection() {
+    const key = anim.varKey;
+    const sel = $("animVar");
+    if (sel) sel.value = key;
+    document.querySelectorAll("#animQuickModes [data-anim-var]").forEach((b) => {
+      b.classList.toggle("selected", b.dataset.animVar === key);
+    });
+    const ctg = $("animContours");
+    if (ctg) ctg.checked = anim.contours;
+    const ptg = $("animParticlesToggle");
+    if (ptg) ptg.checked = anim.particlesOn;
+    const lbl = $("animParticlesNote");
+    if (lbl) lbl.hidden = !ANIM_SCALES[key]?.hasParticles;
+  }
   async function setAnimLayer(on) {
     const msg = $("animMsg");
     const btn = $('animToggle');
@@ -3765,7 +4121,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       return;
     }
     const tier = animTierForView();
-    if (msg) msg.textContent = `\u0110ang t\u1EA3i ${ANIM_SCALES[anim.varKey].label.toLowerCase()} tr\xEAn l\u01B0\u1EDBi ${tier.n * tier.n} \u0111i\u1EC3m, m\u1ED7i \xF4 ${Math.round(tier.step * 111)} km\u2026`;
+    const spec = ANIM_SCALES[anim.varKey];
+    if (msg) msg.textContent = `\u0110ang t\u1EA3i ${spec.label.toLowerCase()} tr\xEAn l\u01B0\u1EDBi ${tier.n * tier.n} \u0111i\u1EC3m, m\u1ED7i \xF4 ${Math.round(tier.step * 111)} km\u2026`;
     try {
       anim.grid = await fetchAnimGridWithFallback(anim.varKey, tier, animCenterForView(), (done, total) => {
         if (msg) msg.textContent = `\u0110ang t\u1EA3i l\u01B0\u1EDBi\u2026 ${done}/${total} ph\u1EA7n`;
@@ -3782,7 +4139,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     anim.hour = idx >= 0 ? idx : 0;
     anim.on = true;
     anim.dirty = true;
-    anim.particlesOn = anim.varKey === "wind";
+    anim.particlesOn = !!spec.hasParticles;
+    if (spec.kind === "airmass" || spec.kind === "pressure") anim.contours = true;
     for (const id of ["animCanvas", "animParticles"]) {
       const c = $(id);
       if (c) c.style.display = "block";
@@ -3799,8 +4157,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       sl.value = anim.hour;
     }
     if ($("animLegend")) $("animLegend").innerHTML = animLegendHtml();
-    const ptg = $("animParticlesToggle");
-    if (ptg) ptg.checked = anim.particlesOn;
+    syncAnimUiSelection();
     animUpdateTimeLabel();
     if (msg) {
       msg.textContent = anim.grid.fallbackFrom ? `H\u1EA1n m\u1EE9c l\u01B0\u1EE3t g\u1ECDi n\xEAn \u0111\xE3 d\xF9ng \xF4 ${anim.grid.km} km thay v\xEC ${Math.round(anim.grid.fallbackFrom * 111)} km.` : "";
@@ -3848,21 +4205,25 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   }
   function animSetVar(key) {
     if (!ANIM_SCALES[key]) return;
+    const spec = ANIM_SCALES[key];
     anim.varKey = key;
     anim.dirty = true;
-    anim.particlesOn = key === "wind";
+    anim.particlesOn = !!spec.hasParticles;
+    if (spec.kind === "airmass" || spec.kind === "pressure") anim.contours = true;
     const pc = $("animParticles");
     if (pc) pc.getContext("2d").clearRect(0, 0, pc.width, pc.height);
-    const sel = $("animVar");
-    if (sel) sel.value = key;
+    syncAnimUiSelection();
     if ($("animLegend")) $("animLegend").innerHTML = animLegendHtml();
-    const lbl = $("animParticlesNote");
-    if (lbl) lbl.hidden = key !== "wind";
     if (!anim.on) {
       setAnimLayer(true);
       return;
     }
-    if (anim.grid) animDrawField(anim.grid, anim.hour);
+    const needs = ANIM_NEEDS[key] || [spec.field];
+    if (!anim.grid || !needs.every((f) => anim.grid.fields[f])) {
+      animRefreshNow(true);
+      return;
+    }
+    animDrawField(anim.grid, anim.hour);
     if (anim.particlesOn && anim.grid) {
       for (let i = 0; i < 40; i++) animDrawParticles(anim.grid, anim.hour, 16);
     }
@@ -3872,14 +4233,10 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (name === "contours") {
       anim.contours = on;
       anim.dirty = true;
-      if (!on) {
-        const c = anim.fieldCanvas;
-        if (c) c.getContext("2d").clearRect(0, 0, c.width, c.height);
-        anim.dirty = true;
-      }
+      if (anim.on && anim.grid) animDrawField(anim.grid, anim.hour);
     } else if (name === "particles") {
-      anim.particlesOn = on && anim.varKey === "wind";
-      if (!on) {
+      anim.particlesOn = on && !!ANIM_SCALES[anim.varKey]?.hasParticles;
+      if (!anim.particlesOn) {
         const pc = $("animParticles");
         if (pc) pc.getContext("2d").clearRect(0, 0, pc.width, pc.height);
       }
@@ -4050,6 +4407,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (p) p.onclick = () => animPlay(!anim.playing);
     const v = $("animVar");
     if (v) v.onchange = () => animSetVar(v.value);
+    document.querySelectorAll("#animQuickModes [data-anim-var]").forEach((btn) => {
+      btn.onclick = () => animSetVar(btn.dataset.animVar);
+    });
     const s = $("animSlider");
     if (s) {
       s.oninput = () => {
@@ -4066,10 +4426,10 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const op = $("animOpacity");
     if (op) {
       const apply = () => {
-        const v2 = +op.value / 100;
+        const val = +op.value / 100;
         const field = $("animCanvas"), part = $("animParticles");
-        if (field) field.style.opacity = v2;
-        if (part) part.style.opacity = Math.min(1, 0.35 + v2 * 0.72);
+        if (field) field.style.opacity = val;
+        if (part) part.style.opacity = Math.min(1, 0.35 + val * 0.72);
       };
       op.oninput = apply;
       apply();
@@ -4112,24 +4472,54 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       }
     };
   }
+  async function openInteractiveMap(mode = "airmass") {
+    const tabBtn = document.querySelector('.tab[data-view="disaster"]');
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === tabBtn));
+    document.querySelectorAll(".view").forEach((x) => {
+      x.hidden = x.id !== "disaster";
+    });
+    animAutoStarted = true;
+    if (ANIM_SCALES[mode]) {
+      anim.varKey = mode;
+      anim.contours = true;
+      anim.particlesOn = !!ANIM_SCALES[mode].hasParticles;
+    }
+    await initRadar();
+    if (radarMap) radarMap.invalidateSize();
+    await new Promise((r) => setTimeout(r, 160));
+    if (!anim.on) await setAnimLayer(true);
+    else animSetVar(anim.varKey);
+    if (anim.on && !anim.playing) animPlay(true);
+    if (!$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
+    $("radarMap")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
   function wireTabs() {
     document.querySelectorAll(".tab").forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
         document.querySelectorAll(".view").forEach((x) => {
           x.hidden = x.id !== b.dataset.view;
         });
         if (b.dataset.view === "disaster") {
-          initRadar();
-          setTimeout(() => {
+          await initRadar();
+          setTimeout(async () => {
             if (radarMap) radarMap.invalidateSize();
-          }, 120);
+            if (!animAutoStarted && !anim.on) {
+              animAutoStarted = true;
+              await setAnimLayer(true);
+            }
+          }, 150);
         }
         if (b.dataset.view === "disaster" && !$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
         if (b.dataset.view === "news") {
           renderNchmf();
           renderIntlNews();
         }
+      };
+    });
+    document.querySelectorAll("[data-open-map]").forEach((btn) => {
+      btn.onclick = () => {
+        void openInteractiveMap(btn.dataset.openMap || "airmass");
       };
     });
   }

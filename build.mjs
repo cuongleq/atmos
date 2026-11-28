@@ -279,6 +279,15 @@ async function assembleHtml() {
   }
   const vnRiversStr = JSON.stringify(vnRivers).replace(/</g, '\\u003c');
   html = html.replace('/*VN_RIVERS_JSON*/', () => vnRiversStr);
+
+  // ATMOS-MetLM v1 self-trained Vietnamese NLP model (optional)
+  const atmosNlpPath = join(DIST, 'atmos-nlp-model.json');
+  let atmosNlp = { stub: true, classes: [], vocab: [], idf: [] };
+  if (existsSync(atmosNlpPath)) {
+    atmosNlp = JSON.parse(readFileSync(atmosNlpPath, 'utf8'));
+  }
+  const atmosNlpStr = JSON.stringify(atmosNlp).replace(/</g, '\\u003c');
+  html = html.replace('/*ATMOS_NLP_JSON*/', () => atmosNlpStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

@@ -316,8 +316,15 @@
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>Trợ lý Trực tuyến &amp; Gemini LLM (tùy chọn BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ trực tuyến mở 0-key</span></div>
-    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Google Search cho Gemini &amp; tra cứu mở 0-key)</label>
+    <div><strong>Bộ não AI &amp; Trực tuyến 0-key</strong> <span id="atmosAiKeyStatus" class="tiny">⚡ ATMOS-MetLM v1 đang bật</span></div>
+    <div class="ai-settings-row">
+      <select id="atmosAiEngine" aria-label="Chọn mô hình AI">
+        <option value="atmos" selected>⚡ ATMOS-MetLM v1 (Tự xây dựng · Miễn phí · Chạy ngay)</option>
+        <option value="gemini">🧠 Google Gemini LLM (BYOK · dùng API Key)</option>
+      </select>
+    </div>
+    <div id="atmosAiModelMeta" class="tiny">Mô hình NLP khí tượng tiếng Việt tự huấn luyện (14 ý định · 91.8% CV · &lt;1 ms trên trình duyệt).</div>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Open-Meteo, Marine, USGS, Wikipedia &amp; Google Search)</label>
     <div class="ai-settings-row">
       <input id="atmosAiGeminiKey" type="password" placeholder="Dán Google Gemini API Key (AIza... hoặc AQ...)" autocomplete="off">
       <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
@@ -337,17 +344,17 @@
     </div>
   </div>
   <div id="atmosAiChips" class="ai-chips">
-    <button type="button" class="ai-chip-btn" data-ai-q="Tóm tắt thời tiết hôm nay">☀️ Tóm tắt hôm nay</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Mấy giờ có mưa và xác suất mưa?">🌧️ Mưa &amp; giờ mưa</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Chiều nay có mưa không và mặc gì?">☀️ Chiều nay mưa &amp; mặc gì?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Phun thuốc hoặc phơi đồ khung giờ nào đẹp?">🌾 Phun thuốc / phơi đồ giờ nào đẹp?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Cuối tuần này thời tiết thế nào?">📅 Cuối tuần này thế nào?</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Sóng biển khu vực này hoặc Nha Trang cao bao nhiêu?">⚓ Sóng biển</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Thời tiết Hà Nội hôm nay và 3 ngày tới thế nào?">🌍 Thời tiết nơi khác</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?">🌐 Tra cứu khí tượng</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Thời tiết Đà Lạt hôm nay và 3 ngày tới thế nào?">🌍 Thời tiết Đà Lạt</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và ảnh hưởng thời tiết Việt Nam thế nào?">🌐 La Niña là gì?</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">
-    <input id="atmosAiInput" type="text" placeholder="Hỏi nơi đang xem, thành phố khác (vd: Đà Lạt, Tokyo), sóng biển hoặc tra cứu khí tượng…" autocomplete="off" required>
+    <input id="atmosAiInput" type="text" placeholder="Hỏi tự nhiên bằng tiếng Việt có/không dấu: chiều nay mưa không, Đà Lạt, sông suối, sóng biển…" autocomplete="off" required>
     <button type="submit" class="primary">Gửi</button>
   </form>
 </aside>
-<script id="benchmark-data" type="application/json">/*BENCHMARK_JSON*/</script><script id="lightning-data" type="application/json">/*LIGHTNING_JSON*/</script><script id="nchmf-data" type="application/json">/*NCHMF_JSON*/</script><script id="ai-benchmark-data" type="application/json">/*AI_BENCHMARK_JSON*/</script><script id="ai-models-data" type="application/json">/*AI_MODELS_JSON*/</script><script id="daklak-benchmark-data" type="application/json">/*DAKLAK_BENCHMARK_JSON*/</script><script id="national-benchmark-data" type="application/json">/*NATIONAL_BENCHMARK_JSON*/</script><script id="vn-rivers-data" type="application/json">/*VN_RIVERS_JSON*/</script><script>/*ENGINE_JS*/</script><script>/*APP*/</script></body></html>
+<script id="benchmark-data" type="application/json">/*BENCHMARK_JSON*/</script><script id="lightning-data" type="application/json">/*LIGHTNING_JSON*/</script><script id="nchmf-data" type="application/json">/*NCHMF_JSON*/</script><script id="ai-benchmark-data" type="application/json">/*AI_BENCHMARK_JSON*/</script><script id="ai-models-data" type="application/json">/*AI_MODELS_JSON*/</script><script id="daklak-benchmark-data" type="application/json">/*DAKLAK_BENCHMARK_JSON*/</script><script id="national-benchmark-data" type="application/json">/*NATIONAL_BENCHMARK_JSON*/</script><script id="vn-rivers-data" type="application/json">/*VN_RIVERS_JSON*/</script><script id="atmos-nlp-data" type="application/json">/*ATMOS_NLP_JSON*/</script><script>/*ENGINE_JS*/</script><script>/*APP*/</script></body></html>

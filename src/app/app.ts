@@ -168,6 +168,19 @@ async function api(base, params) {
 
 /* ---------- calibration lookup ---------- */
 
+function isCalibrationResponsive(calib) {
+  if (!calib || calib.family === 'mean' || !Array.isArray(calib.beta) || !Array.isArray(calib.labels)) return true;
+  let effGain = 0;
+  for (let i = 0; i < calib.labels.length; i++) {
+    const lb = calib.labels[i];
+    if (lb === 'mean' || (calib.modelIds && calib.modelIds.includes(lb))) {
+      const sc = Math.max(1e-6, calib.scale?.[i] ?? 1);
+      effGain += Math.abs(calib.beta[i] || 0) / sc;
+    }
+  }
+  return effGain >= 0.35;
+}
+
 /**
  * A calibration is only valid within the window it was fitted on, so anything
  * older falls back to the pooled six-location model and is labelled as such.
@@ -187,7 +200,7 @@ function calibrationFor(variable, lead) {
     return { calib: { regime: own.regime }, direction: own.calibration, regime: own.regime, source: loc.name, pooled: false };
   }
   const pooled = report.pooled?.[variable]?.[lead];
-  if (pooled?.calibration) {
+  if (pooled?.calibration && isCalibrationResponsive(pooled.calibration)) {
     const km = report.locations.map(l => E.distanceKm(place, l)).sort((a, b) => a - b)[0] ?? null;
     const near = report.locations
       .map(l => ({ l, km: E.distanceKm(place, l) }))
@@ -212,9 +225,10 @@ function scalarKind(variable) {
 function pooledPointForecast(variable, series, times) {
   const kind = scalarKind(variable);
   if (!kind) return new Array(times.length).fill(null);
-  const forward = E.FORWARD[kind], inverse = E.INVERSE[kind];
+  const forward = E.FORWARD[kind];
   const [lo, hi] = range(variable);
   const cols = Object.values(series).map(a => a.map(v => (E.finite(v) ? forward(v) : null)));
+  const ths = report.variables[variable]?.thresholds || [];
   const out = new Array(times.length).fill(null);
   for (let i = 0; i < times.length; i++) {
     let s = 0, c = 0, s2 = 0;
@@ -222,13 +236,29 @@ function pooledPointForecast(variable, series, times) {
     if (c < 2) continue;
     const mean = s / c;
     const spread = Math.sqrt(Math.max(0, s2 / c - mean * mean));
-    const mem = E.pseudoMembers(kind, mean, Math.max(spread, 0.3), lo, hi);
+    if (kind === 'log1p' && mean <= 1e-9 && spread <= 1e-9) {
+      const probs = {};
+      for (const th of ths) probs[String(th)] = 0;
+      out[i] = {
+        mean: 0, median: 0, p10: 0, p25: 0, p75: 0, p90: 0, low: 0, high: 0,
+        sd: 0, spread: 0, probs, nModels: c, uncalibrated: true,
+      };
+      continue;
+    }
+    const sigma = kind === 'log1p'
+      ? Math.max(spread, Math.max(0.08, mean * 0.25))
+      : Math.max(spread, 0.3);
+    const mem = E.pseudoMembers(kind, mean, sigma, lo, hi);
+    const probs = {};
+    for (const th of ths) {
+      probs[String(th)] = mem.filter(v => v >= th).length / mem.length;
+    }
     out[i] = {
       mean: E.meanS(mem), median: E.quantile(mem, 0.5),
       p10: E.quantile(mem, 0.1), p25: E.quantile(mem, 0.25),
       p75: E.quantile(mem, 0.75), p90: E.quantile(mem, 0.9),
       low: mem[0], high: mem[E.K_MEMBERS - 1],
-      sd: spread, spread, nModels: c, uncalibrated: true,
+      sd: spread, spread, probs, nModels: c, uncalibrated: true,
     };
   }
   return out;
@@ -2079,12 +2109,14 @@ function renderHourly24() {
   }
   const timeIdx = new Map((h.time || []).map((t, i) => [t, i]));
   const calT = calFor('temperature_2m')?.series || [];
+  const calF = calFor('apparent_temperature')?.series || [];
   const calR = calFor('precipitation')?.series || [];
   const cards = times.map((t, i) => {
     const k = timeIdx.get(t);
     const tRaw = k != null ? h.temperature_2m?.[k] : null;
     const temp = E.finite(calT[i]?.median) ? calT[i].median : tRaw;
-    const feel = k != null ? h.apparent_temperature?.[k] : null;
+    const feelRaw = k != null ? h.apparent_temperature?.[k] : null;
+    const feel = E.finite(calF[i]?.median) ? calF[i].median : feelRaw;
     const code = k != null ? h.weather_code?.[k] : null;
     const prob = k != null ? h.precipitation_probability?.[k] : null;
     const rainRaw = k != null ? h.precipitation?.[k] : null;

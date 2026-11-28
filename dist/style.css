@@ -646,6 +646,9 @@ footer strong{color:#fff}
 @media(max-width:650px){
   .live-windy-frame{height:420px}
 }
+.head-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ref-pill-link{display:inline-flex;align-items:center;gap:5px;text-decoration:none;border-radius:12px;border:1px solid #d3deec;background:#fff;color:var(--ink)!important;font-weight:650;box-shadow:0 1px 2px rgba(15,27,45,.05)}
+.ref-pill-link:hover{background:#f2f8ff;border-color:var(--blue);color:var(--blue)!important}
 
 
 

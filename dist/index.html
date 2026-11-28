@@ -1054,14 +1054,19 @@ footer strong{color:#fff}
     <div><strong>Trợ lý Trực tuyến &amp; Gemini LLM (tùy chọn BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ trực tuyến mở 0-key</span></div>
     <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Google Search cho Gemini &amp; tra cứu mở 0-key)</label>
     <div class="ai-settings-row">
-      <input id="atmosAiGeminiKey" type="password" placeholder="Dán Gemini API Key (AIza...)" autocomplete="off">
+      <input id="atmosAiGeminiKey" type="password" placeholder="Dán Google Gemini API Key (AIza... hoặc AQ...)" autocomplete="off">
       <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
-        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
-        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        <option value="auto" selected>✨ Tự động chọn model mới nhất (Auto)</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+        <option value="gemini-4-argon">gemini-4-argon</option>
+        <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
+        <option value="gemini-flash-latest">gemini-flash-latest</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
       </select>
     </div>
     <div class="ai-settings-row">
-      <button type="button" id="atmosAiSaveKey" class="primary">Lưu key</button>
+      <button type="button" id="atmosAiSaveKey" class="primary">Lưu &amp; Tải model</button>
+      <button type="button" id="atmosAiLoadModels" class="secondary">🔄 Tải model</button>
       <button type="button" id="atmosAiDelKey" class="secondary">Xóa key</button>
       <span class="tiny">Khóa chỉ lưu cục bộ trong <code>localStorage</code> trình duyệt.</span>
     </div>
@@ -7281,50 +7286,148 @@ ${aqiBlock}
 \u2022 **Kh\xF4ng kh\xED:** US AQI **${fmt(ctx.aqi.aqi, 0)}** (${ctx.aqi.label}, PM2.5 ${fmt(ctx.aqi.pm2_5, 1)} \xB5g/m\xB3)` : "") + alertLine + `
 \u{1F4A1} *B\u1EA1n c\xF3 th\u1EC3 h\u1ECFi th\xEAm: "m\u1EA5y gi\u1EDD m\u01B0a?", "phun thu\u1ED1c gi\u1EDD n\xE0o \u0111\u1EB9p?", "so s\xE1nh AI v\u1EDBi EMOS", ho\u1EB7c g\u1EAFn Gemini key trong \u2699\uFE0F \u0111\u1EC3 h\u1ECFi \u0111\xE1p t\u1EF1 do.*`;
   }
-  async function askGeminiWithContext(query, apiKey, modelId, useWebSearch = true, extraContext = null) {
+  var discoveredGeminiModels = [];
+  var EXCLUDE_GEMINI_MODEL_RE = /(tts|image|audio|transcribe|lyria|nano-banana|robotics|computer-use|customtools|deep-research|antigravity|embedding|veo|imagen|aqa|bison)/i;
+  function scoreGeminiModel(id) {
+    const s = String(id || "").toLowerCase();
+    if (s === "gemini-pro-latest") return 405;
+    if (s === "gemini-flash-latest") return 395;
+    if (s === "gemini-flash-lite-latest") return 310;
+    let score = 0;
+    const gm = s.match(/^gemini-(\d+(?:\.\d+)?)/);
+    if (gm) {
+      score = parseFloat(gm[1]) * 100;
+      if (s.includes("-pro") || s.includes("argon") || s.includes("carbon")) score += 12;
+      else if (s.includes("flash") && !s.includes("lite")) score += 8;
+      else if (s.includes("hydrogen") || s.includes("neon")) score += 5;
+      else if (s.includes("lite")) score -= 6;
+      if (s.includes("preview")) score -= 4;
+      if (s.includes("exp") || s.includes("001") || s.includes("002")) score -= 8;
+      return score;
+    }
+    const ga = s.match(/^gemma-(\d+(?:\.\d+)?)/);
+    if (ga) return parseFloat(ga[1]) * 40;
+    return 100;
+  }
+  function renderGeminiModelOptions(list, preferredVal) {
+    const sel = $("atmosAiGeminiModel");
+    if (!sel) return;
+    const prev = preferredVal || sel.value || "auto";
+    const baseDefaults = ["gemini-3.8-flash", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-flash-latest", "gemini-2.5-flash"];
+    const items = list.length ? list : baseDefaults.map((id) => ({ id, displayName: id }));
+    sel.innerHTML = `<option value="auto">\u2728 T\u1EF1 \u0111\u1ED9ng ch\u1ECDn model m\u1EDBi nh\u1EA5t (${esc(items[0]?.id || "Auto")})</option>` + items.map((m) => `<option value="${esc(m.id)}">${esc(m.displayName && m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id)}</option>`).join("");
+    const hasPrev = [...sel.options].some((o) => o.value === prev);
+    sel.value = hasPrev ? prev : "auto";
+  }
+  async function fetchAvailableGeminiModels(apiKey) {
+    const key = String(apiKey || "").trim();
+    const keyStat = $("atmosAiKeyStatus");
+    if (!key) {
+      discoveredGeminiModels = [];
+      renderGeminiModelOptions([], "auto");
+      if (keyStat) keyStat.textContent = isAiWebSearchEnabled() ? "Tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key" : "Ch\u1EBF \u0111\u1ED9 n\u1ED9i b\u1ED9 0-key";
+      return [];
+    }
+    if (keyStat) keyStat.textContent = "\u23F3 \u0110ang n\u1EA1p danh s\xE1ch model\u2026";
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
+      const r = await fetch(url, { signal: timeoutSignal(12e3) });
+      if (!r.ok) {
+        const msg = r.status === 400 || r.status === 403 ? `Key kh\xF4ng h\u1EE3p l\u1EC7 ho\u1EB7c b\u1ECB ch\u1EB7n (HTTP ${r.status})` : `L\u1ED7i n\u1EA1p model (HTTP ${r.status})`;
+        if (keyStat) keyStat.textContent = "\u26A0\uFE0F " + msg;
+        return [];
+      }
+      const j = await r.json();
+      const list = (j?.models || []).filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent")).map((m) => ({ id: String(m.name || "").replace(/^models\//, ""), displayName: m.displayName || "" })).filter((m) => m.id && !EXCLUDE_GEMINI_MODEL_RE.test(m.id)).sort((a, b) => scoreGeminiModel(b.id) - scoreGeminiModel(a.id));
+      discoveredGeminiModels = list;
+      let savedModel = "auto";
+      try {
+        savedModel = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
+      } catch (_e) {
+      }
+      renderGeminiModelOptions(list, savedModel);
+      if (keyStat) {
+        keyStat.textContent = list.length ? `\u2705 \u0110\xE3 n\u1EA1p ${list.length} model (${list[0].id})` : "\u26A0\uFE0F Kh\xF4ng t\xECm th\u1EA5y model generateContent";
+      }
+      return list;
+    } catch (err) {
+      if (keyStat) keyStat.textContent = `\u26A0\uFE0F L\u1ED7i m\u1EA1ng khi t\u1EA3i model`;
+      return [];
+    }
+  }
+  async function askGeminiSingleModel(query, apiKey, modelId, useWebSearch, extraContext = null) {
     const ctx = buildLiveTelemetryContext();
-    const model = modelId || "gemini-2.5-flash";
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const sysPrompt = "B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\u1EA3 l\u1EDDi ng\u1EAFn g\u1ECDn, th\u1EF1c t\u1EBF, d\u1EC5 hi\u1EC3u b\u1EB1ng ti\u1EBFng Vi\u1EC7t. Khi tr\u1EA3 l\u1EDDi v\u1EC1 \u0111\u1ECBa \u0111i\u1EC3m \u0111ang xem, h\xE3y d\xF9ng ch\xEDnh x\xE1c s\u1ED1 li\u1EC7u JSON ATMOS b\xEAn d\u01B0\u1EDBi. Khi ng\u01B0\u1EDDi d\xF9ng h\u1ECFi th\xF4ng tin th\u1EDDi ti\u1EBFt, thi\xEAn tai ho\u1EB7c ki\u1EBFn th\u1EE9c kh\xED t\u01B0\u1EE3ng b\xEAn ngo\xE0i (\u0111\u1ECBa \u0111i\u1EC3m kh\xE1c, tin t\u1EE9c b\xE3o, hi\u1EC7n t\u01B0\u1EE3ng kh\xED h\u1EADu), h\xE3y s\u1EED d\u1EE5ng c\xF4ng c\u1EE5 t\xECm ki\u1EBFm web v\xE0 tr\xEDch ngu\u1ED3n r\xF5 r\xE0ng (kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u). D\u1EEF li\u1EC7u tr\u1EF1c ti\u1EBFp ATMOS: " + JSON.stringify(ctx) + (extraContext ? "\nD\u1EEF li\u1EC7u tra c\u1EE9u b\u1ED5 sung v\u1EEBa l\u1EA5y \u0111\u01B0\u1EE3c: " + JSON.stringify(extraContext) : "");
     const makeBody = (withSearch) => {
       const body = {
         contents: [{ role: "user", parts: [{ text: sysPrompt + "\n\nC\xE2u h\u1ECFi c\u1EE7a ng\u01B0\u1EDDi d\xF9ng: " + query }] }],
-        generationConfig: { temperature: 0.35, maxOutputTokens: 800 }
+        generationConfig: { temperature: 0.35, maxOutputTokens: 1024 }
       };
       if (withSearch) body.tools = [{ google_search: {} }];
       return JSON.stringify(body);
     };
-    let resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: timeoutSignal(24e3),
-      body: makeBody(useWebSearch)
-    });
-    if (!resp.ok && useWebSearch && resp.status === 400) {
-      resp = await fetch(url, {
+    const allowSearch = useWebSearch && !String(modelId).startsWith("gemma-");
+    const endpoints = [
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`
+    ];
+    if (String(apiKey).startsWith("AQ.")) {
+      endpoints.push(`https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`);
+    }
+    let lastStatus = 0;
+    for (const url of endpoints) {
+      let resp = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: timeoutSignal(22e3),
-        body: makeBody(false)
+        signal: timeoutSignal(24e3),
+        body: makeBody(allowSearch)
       });
+      if (!resp.ok && allowSearch && resp.status === 400) {
+        resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: timeoutSignal(22e3),
+          body: makeBody(false)
+        });
+      }
+      if (resp.ok) {
+        const data = await resp.json();
+        const cand = data?.candidates?.[0];
+        const txt = cand?.content?.parts?.map((p) => p.text || "").join("\n").trim();
+        if (!txt) throw new Error("Gemini kh\xF4ng tr\u1EA3 v\u1EC1 n\u1ED9i dung.");
+        const sources = [];
+        const chunks = cand?.groundingMetadata?.groundingChunks || [];
+        for (const ch of chunks) {
+          const uri = ch?.web?.uri;
+          const title = ch?.web?.title;
+          if (typeof uri === "string" && uri.startsWith("https://") && !sources.some((s) => s.url === uri)) {
+            sources.push({ title: title || uri.replace(/^https?:\/\//, "").split("/")[0], url: uri });
+          }
+        }
+        return { text: txt, sources: sources.slice(0, 4), modelUsed: modelId };
+      }
+      lastStatus = resp.status;
+      if (resp.status !== 401 && resp.status !== 403) break;
     }
-    if (!resp.ok) {
-      throw new Error("Gemini API HTTP " + resp.status);
+    throw new Error("HTTP " + lastStatus);
+  }
+  async function askGeminiWithContext(query, apiKey, selectedModelId, useWebSearch = true, extraContext = null) {
+    let pool = discoveredGeminiModels;
+    if ((!pool || !pool.length) && apiKey) {
+      pool = await fetchAvailableGeminiModels(apiKey);
     }
-    const data = await resp.json();
-    const cand = data?.candidates?.[0];
-    const txt = cand?.content?.parts?.map((p) => p.text || "").join("\n").trim();
-    if (!txt) throw new Error("Gemini kh\xF4ng tr\u1EA3 v\u1EC1 n\u1ED9i dung.");
-    const sources = [];
-    const chunks = cand?.groundingMetadata?.groundingChunks || [];
-    for (const ch of chunks) {
-      const uri = ch?.web?.uri;
-      const title = ch?.web?.title;
-      if (typeof uri === "string" && uri.startsWith("https://") && !sources.some((s) => s.url === uri)) {
-        sources.push({ title: title || uri.replace(/^https?:\/\//, "").split("/")[0], url: uri });
+    const rankedIds = (pool || []).map((m) => m.id);
+    const fallbackOrder = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3-flash-preview", "gemini-2.5-flash"];
+    const rawCands = !selectedModelId || selectedModelId === "auto" ? [...rankedIds.slice(0, 4), ...fallbackOrder] : [selectedModelId, ...rankedIds.slice(0, 3), ...fallbackOrder];
+    const candidates = [...new Set(rawCands.filter(Boolean))].slice(0, 5);
+    let lastErr = null;
+    for (const cand of candidates) {
+      try {
+        return await askGeminiSingleModel(query, apiKey, cand, useWebSearch, extraContext);
+      } catch (err) {
+        lastErr = err;
       }
     }
-    return { text: txt, sources: sources.slice(0, 4) };
+    throw lastErr || new Error("Kh\xF4ng k\u1EBFt n\u1ED1i \u0111\u01B0\u1EE3c model Gemini n\xE0o");
   }
   function appendAiMessage(role, text, meta = "", opts = {}) {
     const box = $("atmosAiMessages");
@@ -7444,10 +7547,10 @@ ${aqiBlock}
     const q = String(rawQ || "").trim();
     if (!q) return;
     appendAiMessage("user", q);
-    let apiKey = "", modelId = "gemini-2.5-flash";
+    let apiKey = "", modelId = "auto";
     try {
       apiKey = localStorage.getItem(AI_KEY_STORAGE) || "";
-      modelId = localStorage.getItem(AI_MODEL_STORAGE) || "gemini-2.5-flash";
+      modelId = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
     } catch (_e) {
     }
     const webEnabled = isAiWebSearchEnabled();
@@ -7457,7 +7560,7 @@ ${aqiBlock}
         try {
           const res2 = await askGeminiWithContext(q, apiKey, modelId, webEnabled);
           if (loadingMsg) loadingMsg.remove();
-          appendAiMessage("bot", res2.text, `Gemini (${modelId})${res2.sources.length ? " \xB7 Google Search" : " \xB7 ATMOS JSON"}`, { sources: res2.sources });
+          appendAiMessage("bot", res2.text, `Gemini (${res2.modelUsed || modelId})${res2.sources.length ? " \xB7 Google Search" : " \xB7 ATMOS JSON"}`, { sources: res2.sources });
           return;
         } catch (err) {
           const fallbackRes = await resolveAiAnswerOnlineOrLocal(q);
@@ -7479,17 +7582,21 @@ ${aqiBlock}
     const fab = $("atmosAiFab"), drawer = $("atmosAiDrawer"), closeBtn = $("atmosAiCloseBtn");
     const setBtn = $("atmosAiSettingsBtn"), setPane = $("atmosAiSettings"), clrBtn = $("atmosAiClearBtn");
     const keyIn = $("atmosAiGeminiKey"), modSel = $("atmosAiGeminiModel"), webChk = $("atmosAiWebSearch");
-    const saveKeyBtn = $("atmosAiSaveKey"), delKeyBtn = $("atmosAiDelKey");
+    const saveKeyBtn = $("atmosAiSaveKey"), loadModBtn = $("atmosAiLoadModels"), delKeyBtn = $("atmosAiDelKey");
     const form = $("atmosAiForm"), input = $("atmosAiInput");
     if (!fab || !drawer || !form || !input) return;
     aiAssistantInitialized = true;
+    let savedKey = "";
     try {
-      const k = localStorage.getItem(AI_KEY_STORAGE) || "";
-      const m = localStorage.getItem(AI_MODEL_STORAGE) || "gemini-2.5-flash";
-      if (keyIn && k) keyIn.value = k;
-      if (modSel) modSel.value = m;
+      savedKey = localStorage.getItem(AI_KEY_STORAGE) || "";
+      const m = localStorage.getItem(AI_MODEL_STORAGE) || "auto";
+      if (keyIn && savedKey) keyIn.value = savedKey;
+      renderGeminiModelOptions([], m);
       if (webChk) webChk.checked = isAiWebSearchEnabled();
     } catch (_e) {
+    }
+    if (savedKey) {
+      void fetchAvailableGeminiModels(savedKey);
     }
     if (webChk) {
       webChk.onchange = () => {
@@ -7498,6 +7605,14 @@ ${aqiBlock}
         } catch (_e) {
         }
         syncAiAssistantLocation();
+      };
+    }
+    if (modSel) {
+      modSel.onchange = () => {
+        try {
+          localStorage.setItem(AI_MODEL_STORAGE, modSel.value || "auto");
+        } catch (_e) {
+        }
       };
     }
     const openDrawer = (open) => {
@@ -7523,17 +7638,43 @@ ${aqiBlock}
         appendAiMessage("bot", answerWeatherLocally("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay"), "H\u1ED9i tho\u1EA1i m\u1EDBi");
       };
     }
+    if (loadModBtn) {
+      loadModBtn.onclick = async () => {
+        const k = (keyIn?.value || "").trim();
+        if (!k) {
+          appendAiMessage("bot", "H\xE3y d\xE1n Google API Key v\xE0o \xF4 ph\xEDa tr\xEAn r\u1ED3i b\u1EA5m **\u{1F504} T\u1EA3i model**.");
+          return;
+        }
+        const list = await fetchAvailableGeminiModels(k);
+        if (list.length) {
+          appendAiMessage("bot", `\u{1F504} \u0110\xE3 n\u1EA1p **${list.length} model** t\u1EEB Google API. C\xE1c model m\u1EDBi nh\u1EA5t \u0111\u1EE9ng \u0111\u1EA7u: ${list.slice(0, 6).map((m) => "`" + m.id + "`").join(", ")}.`);
+        } else {
+          appendAiMessage("bot", "\u26A0\uFE0F Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c danh s\xE1ch model t\u1EEB Google API. Ki\u1EC3m tra l\u1EA1i API key ho\u1EB7c quy\u1EC1n Gemini Developer API.");
+        }
+      };
+    }
     if (saveKeyBtn) {
-      saveKeyBtn.onclick = () => {
+      saveKeyBtn.onclick = async () => {
+        const k = (keyIn?.value || "").trim();
+        const chosenModel = modSel?.value || "auto";
         try {
-          if (keyIn) localStorage.setItem(AI_KEY_STORAGE, keyIn.value.trim());
-          if (modSel) localStorage.setItem(AI_MODEL_STORAGE, modSel.value);
+          localStorage.setItem(AI_KEY_STORAGE, k);
+          localStorage.setItem(AI_MODEL_STORAGE, chosenModel);
           if (webChk) localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? "1" : "0");
         } catch (_e) {
         }
-        if (setPane) setPane.hidden = true;
         syncAiAssistantLocation();
-        appendAiMessage("bot", "\u0110\xE3 l\u01B0u c\u1EA5u h\xECnh Gemini API & t\xF9y ch\u1ECDn t\xECm ki\u1EBFm tr\u1EF1c tuy\u1EBFn v\xE0o tr\xECnh duy\u1EC7t.");
+        if (k) {
+          const list = await fetchAvailableGeminiModels(k);
+          if (setPane) setPane.hidden = true;
+          if (list.length) {
+            appendAiMessage("bot", `\u2705 \u0110\xE3 l\u01B0u API Key v\xE0 n\u1EA1p **${list.length} model m\u1EDBi nh\u1EA5t** (\u01B0u ti\xEAn **${modSel?.value === "auto" ? list[0].id : modSel?.value}**). B\xE2y gi\u1EDD b\u1EA1n c\xF3 th\u1EC3 h\u1ECFi \u0111\xE1p tr\u1EF1c ti\u1EBFp!`);
+          } else {
+            appendAiMessage("bot", "\u0110\xE3 l\u01B0u API Key nh\u01B0ng ch\u01B0a n\u1EA1p \u0111\u01B0\u1EE3c danh s\xE1ch model; h\u1EC7 th\u1ED1ng s\u1EBD t\u1EF1 th\u1EED c\xE1c model chu\u1EA9n ho\u1EB7c l\xF9i v\u1EC1 AI Tr\u1EF1c tuy\u1EBFn 0-key.");
+          }
+        } else {
+          if (setPane) setPane.hidden = true;
+        }
       };
     }
     if (delKeyBtn) {
@@ -7542,6 +7683,8 @@ ${aqiBlock}
           localStorage.removeItem(AI_KEY_STORAGE);
         } catch (_e) {
         }
+        discoveredGeminiModels = [];
+        renderGeminiModelOptions([], "auto");
         if (keyIn) keyIn.value = "";
         syncAiAssistantLocation();
         appendAiMessage("bot", "\u0110\xE3 x\xF3a Gemini API Key \u2014 d\xF9ng ch\u1EBF \u0111\u1ED9 Tr\u1EE3 l\xFD AI tr\u1EF1c tuy\u1EBFn m\u1EDF 0-key.");

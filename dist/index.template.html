@@ -319,14 +319,19 @@
     <div><strong>Trợ lý Trực tuyến &amp; Gemini LLM (tùy chọn BYOK)</strong> <span id="atmosAiKeyStatus" class="tiny">Chế độ trực tuyến mở 0-key</span></div>
     <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tìm kiếm web trực tiếp (Google Search cho Gemini &amp; tra cứu mở 0-key)</label>
     <div class="ai-settings-row">
-      <input id="atmosAiGeminiKey" type="password" placeholder="Dán Gemini API Key (AIza...)" autocomplete="off">
+      <input id="atmosAiGeminiKey" type="password" placeholder="Dán Google Gemini API Key (AIza... hoặc AQ...)" autocomplete="off">
       <select id="atmosAiGeminiModel" aria-label="Phiên bản Gemini">
-        <option value="gemini-2.5-flash" selected>gemini-2.5-flash</option>
-        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+        <option value="auto" selected>✨ Tự động chọn model mới nhất (Auto)</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+        <option value="gemini-4-argon">gemini-4-argon</option>
+        <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
+        <option value="gemini-flash-latest">gemini-flash-latest</option>
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
       </select>
     </div>
     <div class="ai-settings-row">
-      <button type="button" id="atmosAiSaveKey" class="primary">Lưu key</button>
+      <button type="button" id="atmosAiSaveKey" class="primary">Lưu &amp; Tải model</button>
+      <button type="button" id="atmosAiLoadModels" class="secondary">🔄 Tải model</button>
       <button type="button" id="atmosAiDelKey" class="secondary">Xóa key</button>
       <span class="tiny">Khóa chỉ lưu cục bộ trong <code>localStorage</code> trình duyệt.</span>
     </div>

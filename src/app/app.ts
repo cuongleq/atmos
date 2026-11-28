@@ -6655,10 +6655,86 @@ function answerWeatherLocally(rawQuery) {
     `\n💡 *Bạn có thể hỏi thêm: "mấy giờ mưa?", "phun thuốc giờ nào đẹp?", "so sánh AI với EMOS", hoặc gắn Gemini key trong ⚙️ để hỏi đáp tự do.*`;
 }
 
-async function askGeminiWithContext(query, apiKey, modelId, useWebSearch = true, extraContext = null) {
+let discoveredGeminiModels = [];
+const EXCLUDE_GEMINI_MODEL_RE = /(tts|image|audio|transcribe|lyria|nano-banana|robotics|computer-use|customtools|deep-research|antigravity|embedding|veo|imagen|aqa|bison)/i;
+
+function scoreGeminiModel(id) {
+  const s = String(id || '').toLowerCase();
+  if (s === 'gemini-pro-latest') return 405;
+  if (s === 'gemini-flash-latest') return 395;
+  if (s === 'gemini-flash-lite-latest') return 310;
+  let score = 0;
+  const gm = s.match(/^gemini-(\d+(?:\.\d+)?)/);
+  if (gm) {
+    score = parseFloat(gm[1]) * 100;
+    if (s.includes('-pro') || s.includes('argon') || s.includes('carbon')) score += 12;
+    else if (s.includes('flash') && !s.includes('lite')) score += 8;
+    else if (s.includes('hydrogen') || s.includes('neon')) score += 5;
+    else if (s.includes('lite')) score -= 6;
+    if (s.includes('preview')) score -= 4;
+    if (s.includes('exp') || s.includes('001') || s.includes('002')) score -= 8;
+    return score;
+  }
+  const ga = s.match(/^gemma-(\d+(?:\.\d+)?)/);
+  if (ga) return parseFloat(ga[1]) * 40;
+  return 100;
+}
+
+function renderGeminiModelOptions(list, preferredVal) {
+  const sel = $('atmosAiGeminiModel');
+  if (!sel) return;
+  const prev = preferredVal || sel.value || 'auto';
+  const baseDefaults = ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-3.1-pro-preview', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  const items = list.length ? list : baseDefaults.map(id => ({ id, displayName: id }));
+  sel.innerHTML = `<option value="auto">✨ Tự động chọn model mới nhất (${esc(items[0]?.id || 'Auto')})</option>` +
+    items.map(m => `<option value="${esc(m.id)}">${esc(m.displayName && m.displayName !== m.id ? `${m.displayName} (${m.id})` : m.id)}</option>`).join('');
+  const hasPrev = [...sel.options].some(o => o.value === prev);
+  sel.value = hasPrev ? prev : 'auto';
+}
+
+async function fetchAvailableGeminiModels(apiKey) {
+  const key = String(apiKey || '').trim();
+  const keyStat = $('atmosAiKeyStatus');
+  if (!key) {
+    discoveredGeminiModels = [];
+    renderGeminiModelOptions([], 'auto');
+    if (keyStat) keyStat.textContent = isAiWebSearchEnabled() ? 'Trực tuyến mở 0-key' : 'Chế độ nội bộ 0-key';
+    return [];
+  }
+  if (keyStat) keyStat.textContent = '⏳ Đang nạp danh sách model…';
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=100`;
+    const r = await fetch(url, { signal: timeoutSignal(12000) });
+    if (!r.ok) {
+      const msg = r.status === 400 || r.status === 403 ? `Key không hợp lệ hoặc bị chặn (HTTP ${r.status})` : `Lỗi nạp model (HTTP ${r.status})`;
+      if (keyStat) keyStat.textContent = '⚠️ ' + msg;
+      return [];
+    }
+    const j = await r.json();
+    const list = (j?.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => ({ id: String(m.name || '').replace(/^models\//, ''), displayName: m.displayName || '' }))
+      .filter(m => m.id && !EXCLUDE_GEMINI_MODEL_RE.test(m.id))
+      .sort((a, b) => scoreGeminiModel(b.id) - scoreGeminiModel(a.id));
+
+    discoveredGeminiModels = list;
+    let savedModel = 'auto';
+    try { savedModel = localStorage.getItem(AI_MODEL_STORAGE) || 'auto'; } catch (_e) {}
+    renderGeminiModelOptions(list, savedModel);
+    if (keyStat) {
+      keyStat.textContent = list.length
+        ? `✅ Đã nạp ${list.length} model (${list[0].id})`
+        : '⚠️ Không tìm thấy model generateContent';
+    }
+    return list;
+  } catch (err) {
+    if (keyStat) keyStat.textContent = `⚠️ Lỗi mạng khi tải model`;
+    return [];
+  }
+}
+
+async function askGeminiSingleModel(query, apiKey, modelId, useWebSearch, extraContext = null) {
   const ctx = buildLiveTelemetryContext();
-  const model = modelId || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const sysPrompt =
     'Bạn là Trợ lý AI Khí tượng của hệ thống ATMOS Việt Nam. Hãy trả lời ngắn gọn, thực tế, dễ hiểu bằng tiếng Việt. ' +
     'Khi trả lời về địa điểm đang xem, hãy dùng chính xác số liệu JSON ATMOS bên dưới. Khi người dùng hỏi thông tin thời tiết, thiên tai hoặc kiến thức khí tượng bên ngoài (địa điểm khác, tin tức bão, hiện tượng khí hậu), hãy sử dụng công cụ tìm kiếm web và trích nguồn rõ ràng (không tự bịa số liệu). ' +
@@ -6668,44 +6744,80 @@ async function askGeminiWithContext(query, apiKey, modelId, useWebSearch = true,
   const makeBody = (withSearch) => {
     const body = {
       contents: [{ role: 'user', parts: [{ text: sysPrompt + '\n\nCâu hỏi của người dùng: ' + query }] }],
-      generationConfig: { temperature: 0.35, maxOutputTokens: 800 },
+      generationConfig: { temperature: 0.35, maxOutputTokens: 1024 },
     };
     if (withSearch) body.tools = [{ google_search: {} }];
     return JSON.stringify(body);
   };
 
-  let resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: timeoutSignal(24000),
-    body: makeBody(useWebSearch),
-  });
-  if (!resp.ok && useWebSearch && resp.status === 400) {
-    resp = await fetch(url, {
+  const allowSearch = useWebSearch && !String(modelId).startsWith('gemma-');
+  const endpoints = [
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+  ];
+  if (String(apiKey).startsWith('AQ.')) {
+    endpoints.push(`https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(apiKey)}`);
+  }
+
+  let lastStatus = 0;
+  for (const url of endpoints) {
+    let resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: timeoutSignal(22000),
-      body: makeBody(false),
+      signal: timeoutSignal(24000),
+      body: makeBody(allowSearch),
     });
-  }
-  if (!resp.ok) {
-    throw new Error('Gemini API HTTP ' + resp.status);
-  }
-  const data = await resp.json();
-  const cand = data?.candidates?.[0];
-  const txt = cand?.content?.parts?.map(p => p.text || '').join('\n').trim();
-  if (!txt) throw new Error('Gemini không trả về nội dung.');
+    if (!resp.ok && allowSearch && resp.status === 400) {
+      resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: timeoutSignal(22000),
+        body: makeBody(false),
+      });
+    }
+    if (resp.ok) {
+      const data = await resp.json();
+      const cand = data?.candidates?.[0];
+      const txt = cand?.content?.parts?.map(p => p.text || '').join('\n').trim();
+      if (!txt) throw new Error('Gemini không trả về nội dung.');
 
-  const sources = [];
-  const chunks = cand?.groundingMetadata?.groundingChunks || [];
-  for (const ch of chunks) {
-    const uri = ch?.web?.uri;
-    const title = ch?.web?.title;
-    if (typeof uri === 'string' && uri.startsWith('https://') && !sources.some(s => s.url === uri)) {
-      sources.push({ title: title || uri.replace(/^https?:\/\//, '').split('/')[0], url: uri });
+      const sources = [];
+      const chunks = cand?.groundingMetadata?.groundingChunks || [];
+      for (const ch of chunks) {
+        const uri = ch?.web?.uri;
+        const title = ch?.web?.title;
+        if (typeof uri === 'string' && uri.startsWith('https://') && !sources.some(s => s.url === uri)) {
+          sources.push({ title: title || uri.replace(/^https?:\/\//, '').split('/')[0], url: uri });
+        }
+      }
+      return { text: txt, sources: sources.slice(0, 4), modelUsed: modelId };
+    }
+    lastStatus = resp.status;
+    if (resp.status !== 401 && resp.status !== 403) break;
+  }
+  throw new Error('HTTP ' + lastStatus);
+}
+
+async function askGeminiWithContext(query, apiKey, selectedModelId, useWebSearch = true, extraContext = null) {
+  let pool = discoveredGeminiModels;
+  if ((!pool || !pool.length) && apiKey) {
+    pool = await fetchAvailableGeminiModels(apiKey);
+  }
+  const rankedIds = (pool || []).map(m => m.id);
+  const fallbackOrder = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
+  const rawCands = (!selectedModelId || selectedModelId === 'auto')
+    ? [...rankedIds.slice(0, 4), ...fallbackOrder]
+    : [selectedModelId, ...rankedIds.slice(0, 3), ...fallbackOrder];
+  const candidates = [...new Set(rawCands.filter(Boolean))].slice(0, 5);
+
+  let lastErr = null;
+  for (const cand of candidates) {
+    try {
+      return await askGeminiSingleModel(query, apiKey, cand, useWebSearch, extraContext);
+    } catch (err) {
+      lastErr = err;
     }
   }
-  return { text: txt, sources: sources.slice(0, 4) };
+  throw lastErr || new Error('Không kết nối được model Gemini nào');
 }
 
 function appendAiMessage(role, text, meta = '', opts = {}) {
@@ -6842,10 +6954,10 @@ async function handleAiUserQuery(rawQ) {
   const q = String(rawQ || '').trim();
   if (!q) return;
   appendAiMessage('user', q);
-  let apiKey = '', modelId = 'gemini-2.5-flash';
+  let apiKey = '', modelId = 'auto';
   try {
     apiKey = localStorage.getItem(AI_KEY_STORAGE) || '';
-    modelId = localStorage.getItem(AI_MODEL_STORAGE) || 'gemini-2.5-flash';
+    modelId = localStorage.getItem(AI_MODEL_STORAGE) || 'auto';
   } catch (_e) {}
   const webEnabled = isAiWebSearchEnabled();
   const loadingMsg = (apiKey || webEnabled) ? appendAiMessage('bot', '⏳ Đang tra cứu dữ liệu & mạng trực tuyến…', '', { loading: true }) : null;
@@ -6855,7 +6967,7 @@ async function handleAiUserQuery(rawQ) {
       try {
         const res = await askGeminiWithContext(q, apiKey, modelId, webEnabled);
         if (loadingMsg) loadingMsg.remove();
-        appendAiMessage('bot', res.text, `Gemini (${modelId})${res.sources.length ? ' · Google Search' : ' · ATMOS JSON'}`, { sources: res.sources });
+        appendAiMessage('bot', res.text, `Gemini (${res.modelUsed || modelId})${res.sources.length ? ' · Google Search' : ' · ATMOS JSON'}`, { sources: res.sources });
         return;
       } catch (err) {
         const fallbackRes = await resolveAiAnswerOnlineOrLocal(q);
@@ -6879,23 +6991,33 @@ function initAiAssistant() {
   const fab = $('atmosAiFab'), drawer = $('atmosAiDrawer'), closeBtn = $('atmosAiCloseBtn');
   const setBtn = $('atmosAiSettingsBtn'), setPane = $('atmosAiSettings'), clrBtn = $('atmosAiClearBtn');
   const keyIn = $('atmosAiGeminiKey'), modSel = $('atmosAiGeminiModel'), webChk = $('atmosAiWebSearch');
-  const saveKeyBtn = $('atmosAiSaveKey'), delKeyBtn = $('atmosAiDelKey');
+  const saveKeyBtn = $('atmosAiSaveKey'), loadModBtn = $('atmosAiLoadModels'), delKeyBtn = $('atmosAiDelKey');
   const form = $('atmosAiForm'), input = $('atmosAiInput');
   if (!fab || !drawer || !form || !input) return;
   aiAssistantInitialized = true;
 
+  let savedKey = '';
   try {
-    const k = localStorage.getItem(AI_KEY_STORAGE) || '';
-    const m = localStorage.getItem(AI_MODEL_STORAGE) || 'gemini-2.5-flash';
-    if (keyIn && k) keyIn.value = k;
-    if (modSel) modSel.value = m;
+    savedKey = localStorage.getItem(AI_KEY_STORAGE) || '';
+    const m = localStorage.getItem(AI_MODEL_STORAGE) || 'auto';
+    if (keyIn && savedKey) keyIn.value = savedKey;
+    renderGeminiModelOptions([], m);
     if (webChk) webChk.checked = isAiWebSearchEnabled();
   } catch (_e) {}
+
+  if (savedKey) {
+    void fetchAvailableGeminiModels(savedKey);
+  }
 
   if (webChk) {
     webChk.onchange = () => {
       try { localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? '1' : '0'); } catch (_e) {}
       syncAiAssistantLocation();
+    };
+  }
+  if (modSel) {
+    modSel.onchange = () => {
+      try { localStorage.setItem(AI_MODEL_STORAGE, modSel.value || 'auto'); } catch (_e) {}
     };
   }
 
@@ -6921,21 +7043,49 @@ function initAiAssistant() {
       appendAiMessage('bot', answerWeatherLocally('Tóm tắt thời tiết hôm nay'), 'Hội thoại mới');
     };
   }
+  if (loadModBtn) {
+    loadModBtn.onclick = async () => {
+      const k = (keyIn?.value || '').trim();
+      if (!k) {
+        appendAiMessage('bot', 'Hãy dán Google API Key vào ô phía trên rồi bấm **🔄 Tải model**.');
+        return;
+      }
+      const list = await fetchAvailableGeminiModels(k);
+      if (list.length) {
+        appendAiMessage('bot', `🔄 Đã nạp **${list.length} model** từ Google API. Các model mới nhất đứng đầu: ${list.slice(0, 6).map(m => '`' + m.id + '`').join(', ')}.`);
+      } else {
+        appendAiMessage('bot', '⚠️ Không tải được danh sách model từ Google API. Kiểm tra lại API key hoặc quyền Gemini Developer API.');
+      }
+    };
+  }
   if (saveKeyBtn) {
-    saveKeyBtn.onclick = () => {
+    saveKeyBtn.onclick = async () => {
+      const k = (keyIn?.value || '').trim();
+      const chosenModel = modSel?.value || 'auto';
       try {
-        if (keyIn) localStorage.setItem(AI_KEY_STORAGE, keyIn.value.trim());
-        if (modSel) localStorage.setItem(AI_MODEL_STORAGE, modSel.value);
+        localStorage.setItem(AI_KEY_STORAGE, k);
+        localStorage.setItem(AI_MODEL_STORAGE, chosenModel);
         if (webChk) localStorage.setItem(AI_WEB_STORAGE, webChk.checked ? '1' : '0');
       } catch (_e) {}
-      if (setPane) setPane.hidden = true;
       syncAiAssistantLocation();
-      appendAiMessage('bot', 'Đã lưu cấu hình Gemini API & tùy chọn tìm kiếm trực tuyến vào trình duyệt.');
+      if (k) {
+        const list = await fetchAvailableGeminiModels(k);
+        if (setPane) setPane.hidden = true;
+        if (list.length) {
+          appendAiMessage('bot', `✅ Đã lưu API Key và nạp **${list.length} model mới nhất** (ưu tiên **${modSel?.value === 'auto' ? list[0].id : modSel?.value}**). Bây giờ bạn có thể hỏi đáp trực tiếp!`);
+        } else {
+          appendAiMessage('bot', 'Đã lưu API Key nhưng chưa nạp được danh sách model; hệ thống sẽ tự thử các model chuẩn hoặc lùi về AI Trực tuyến 0-key.');
+        }
+      } else {
+        if (setPane) setPane.hidden = true;
+      }
     };
   }
   if (delKeyBtn) {
     delKeyBtn.onclick = () => {
       try { localStorage.removeItem(AI_KEY_STORAGE); } catch (_e) {}
+      discoveredGeminiModels = [];
+      renderGeminiModelOptions([], 'auto');
       if (keyIn) keyIn.value = '';
       syncAiAssistantLocation();
       appendAiMessage('bot', 'Đã xóa Gemini API Key — dùng chế độ Trợ lý AI trực tuyến mở 0-key.');

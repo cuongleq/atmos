@@ -1,0 +1,1661 @@
+{
+  "stub": false,
+  "generatedAt": "2026-11-28T17:43:28Z",
+  "province": "Tỉnh Đắk Lắk mới (Đắk Lắk + Phú Yên)",
+  "groundTruthSource": "ERA5-Land 9 km (Nhiệt/Ẩm) + NASA GPM IMERG (Mưa vệ tinh) + ERA5 Seamless (Gió)",
+  "forecastSource": "Open-Meteo Previous-Runs (+24h lead · 12 tháng · 7 Vật lý + ECMWF AIFS 0.25°)",
+  "aiModel": "AI Hybrid (EMOS 8 mô hình + LightGBM phần dư + Conformal CQR 10–90%)",
+  "split": {
+    "train_end": "2025-11-30",
+    "purge_days": 7,
+    "test_start": "2025-12-08",
+    "test_end": "2026-02-25"
+  },
+  "headline": {
+    "stations": 6,
+    "evaluated": 23,
+    "totalTestHours": 44160,
+    "aiBetterThanEqualWeight": 18,
+    "aiBetterThanEmos": 19,
+    "aifsBetterThanIfs": 18,
+    "meanSkillAiVsEqualPct": 15.05,
+    "meanSkillAiVsEmosPct": 12.14,
+    "meanCoverage80Pct": 84.5,
+    "browserBundleKb": 1175.8
+  },
+  "results": [
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "zone": "Cao nguyên trung tâm",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 47,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.7739,
+          "mae": 0.6045,
+          "bias": 0.1994
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.1875,
+          "mae": 1.0395,
+          "bias": 0.9828
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.5401,
+          "mae": 0.4237,
+          "bias": -0.0145
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.5476,
+          "mae": 0.4326,
+          "bias": -0.2607
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.4798,
+          "mae": 0.3813,
+          "bias": -0.0631
+        }
+      },
+      "skillAiVsEqualPct": 11.16,
+      "skillAiVsEmosPct": 12.38,
+      "skillAifsVsIfsPct": -53.44,
+      "coverage80Pct": 91.1,
+      "pinballLoss": 0.132,
+      "topFeatures": [
+        {
+          "name": "x_rhum",
+          "sharePct": 9.9
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 9.2
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 8.6
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.8
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "zone": "Cao nguyên trung tâm",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.0256,
+          "mae": 3.763,
+          "bias": 0.963
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.1873,
+          "mae": 3.3292,
+          "bias": -0.0208
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 4.5492,
+          "mae": 3.6311,
+          "bias": 2.8821
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.4918,
+          "mae": 2.6948,
+          "bias": -1.0859
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.1624,
+          "mae": 2.4984,
+          "bias": -0.9997
+        }
+      },
+      "skillAiVsEqualPct": 30.48,
+      "skillAiVsEmosPct": 9.43,
+      "skillAifsVsIfsPct": 16.68,
+      "coverage80Pct": 86.2,
+      "pinballLoss": 0.8075,
+      "topFeatures": [
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 9.4
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 9.2
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 9.0
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 6.9
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 6.6
+        }
+      ]
+    },
+    {
+      "stationId": "dl_bmt",
+      "stationName": "Buôn Ma Thuột (Tây Nguyên)",
+      "zone": "Cao nguyên trung tâm",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.4761,
+          "mae": 3.5619,
+          "bias": 1.1009
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.7681,
+          "mae": 2.232,
+          "bias": 1.0773
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.7004,
+          "mae": 2.1456,
+          "bias": -1.2574
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.6775,
+          "mae": 2.181,
+          "bias": 1.4553
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.9561,
+          "mae": 1.5517,
+          "bias": 0.871
+        }
+      },
+      "skillAiVsEqualPct": 27.56,
+      "skillAiVsEmosPct": 26.94,
+      "skillAifsVsIfsPct": 38.16,
+      "coverage80Pct": 93.0,
+      "pinballLoss": 0.5065,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 9.7
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 9.0
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.4
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 7.9
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 7.6
+        }
+      ]
+    },
+    {
+      "stationId": "dl_buonho",
+      "stationName": "Buôn Hồ (Bắc Đắk Lắk)",
+      "zone": "Cao nguyên phía Bắc",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 41,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.7732,
+          "mae": 0.5967,
+          "bias": -0.0209
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.151,
+          "mae": 1.0178,
+          "bias": 0.9229
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.5947,
+          "mae": 0.4509,
+          "bias": 0.1103
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.5678,
+          "mae": 0.4508,
+          "bias": -0.2106
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.4996,
+          "mae": 0.3947,
+          "bias": -0.0754
+        }
+      },
+      "skillAiVsEqualPct": 15.99,
+      "skillAiVsEmosPct": 12.01,
+      "skillAifsVsIfsPct": -48.86,
+      "coverage80Pct": 83.5,
+      "pinballLoss": 0.1372,
+      "topFeatures": [
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 14.1
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.3
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 8.3
+        },
+        {
+          "name": "x_prcp",
+          "sharePct": 8.0
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.0
+        }
+      ]
+    },
+    {
+      "stationId": "dl_buonho",
+      "stationName": "Buôn Hồ (Bắc Đắk Lắk)",
+      "zone": "Cao nguyên phía Bắc",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.2455,
+          "mae": 3.8516,
+          "bias": 1.6411
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.9652,
+          "mae": 3.8708,
+          "bias": 0.5625
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.9721,
+          "mae": 3.0165,
+          "bias": 1.2263
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.6576,
+          "mae": 2.9213,
+          "bias": -0.6272
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.1994,
+          "mae": 2.4794,
+          "bias": -0.4858
+        }
+      },
+      "skillAiVsEqualPct": 19.45,
+      "skillAiVsEmosPct": 12.53,
+      "skillAifsVsIfsPct": 5.34,
+      "coverage80Pct": 87.5,
+      "pinballLoss": 0.8414,
+      "topFeatures": [
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 10.0
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 9.4
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 9.0
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.4
+        },
+        {
+          "name": "m_ecmwf_ifs025",
+          "sharePct": 6.0
+        }
+      ]
+    },
+    {
+      "stationId": "dl_buonho",
+      "stationName": "Buôn Hồ (Bắc Đắk Lắk)",
+      "zone": "Cao nguyên phía Bắc",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.8,
+      "nTrees": 42,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.664,
+          "mae": 2.0804,
+          "bias": 0.7343
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.4013,
+          "mae": 2.0027,
+          "bias": 1.3004
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.1403,
+          "mae": 2.5911,
+          "bias": -2.3136
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.0667,
+          "mae": 1.6609,
+          "bias": -0.4442
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.5218,
+          "mae": 1.1799,
+          "bias": -0.16
+        }
+      },
+      "skillAiVsEqualPct": 51.54,
+      "skillAiVsEmosPct": 26.37,
+      "skillAifsVsIfsPct": 9.86,
+      "coverage80Pct": 94.1,
+      "pinballLoss": 0.4106,
+      "topFeatures": [
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.7
+        },
+        {
+          "name": "m_gfs_global",
+          "sharePct": 7.5
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 7.3
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 6.8
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 6.8
+        }
+      ]
+    },
+    {
+      "stationId": "dl_buonho",
+      "stationName": "Buôn Hồ (Bắc Đắk Lắk)",
+      "zone": "Cao nguyên phía Bắc",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 22,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.0663,
+          "mae": 0.022,
+          "bias": -0.0117
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.0508,
+          "mae": 0.0197,
+          "bias": -0.0069
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.0451,
+          "mae": 0.0166,
+          "bias": -0.0039
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1485,
+          "mae": 0.1313,
+          "bias": 0.1239
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.0691,
+          "mae": 0.0495,
+          "bias": 0.0313
+        }
+      },
+      "skillAiVsEqualPct": -53.22,
+      "skillAiVsEmosPct": 53.47,
+      "skillAifsVsIfsPct": 23.38,
+      "coverage80Pct": 99.5,
+      "pinballLoss": 0.0191,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 13.9
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 13.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 12.2
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 10.1
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 8.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_mdrak",
+      "stationName": "M'Đrắk (Đông Trường Sơn)",
+      "zone": "Đèo Phượng Hoàng · giáp duyên hải",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 54,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.9436,
+          "mae": 0.7333,
+          "bias": -0.5882
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.6451,
+          "mae": 0.5035,
+          "bias": -0.02
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.6875,
+          "mae": 0.5449,
+          "bias": -0.1895
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.6134,
+          "mae": 0.4917,
+          "bias": 0.0287
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.5884,
+          "mae": 0.4693,
+          "bias": -0.2898
+        }
+      },
+      "skillAiVsEqualPct": 14.41,
+      "skillAiVsEmosPct": 4.08,
+      "skillAifsVsIfsPct": 31.63,
+      "coverage80Pct": 77.9,
+      "pinballLoss": 0.1474,
+      "topFeatures": [
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 10.3
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.6
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 7.5
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 7.3
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 6.9
+        }
+      ]
+    },
+    {
+      "stationId": "dl_mdrak",
+      "stationName": "M'Đrắk (Đông Trường Sơn)",
+      "zone": "Đèo Phượng Hoàng · giáp duyên hải",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 50,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.5815,
+          "mae": 4.2359,
+          "bias": 3.0276
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 5.0972,
+          "mae": 3.8781,
+          "bias": 2.226
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.8976,
+          "mae": 2.9985,
+          "bias": 0.8034
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.6957,
+          "mae": 2.9199,
+          "bias": -0.4859
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.6346,
+          "mae": 2.797,
+          "bias": 1.5626
+        }
+      },
+      "skillAiVsEqualPct": 6.75,
+      "skillAiVsEmosPct": 1.65,
+      "skillAifsVsIfsPct": 8.68,
+      "coverage80Pct": 80.6,
+      "pinballLoss": 0.9147,
+      "topFeatures": [
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 9.6
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 9.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 9.0
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 8.1
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 7.5
+        }
+      ]
+    },
+    {
+      "stationId": "dl_mdrak",
+      "stationName": "M'Đrắk (Đông Trường Sơn)",
+      "zone": "Đèo Phượng Hoàng · giáp duyên hải",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 30,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 5.4881,
+          "mae": 4.6552,
+          "bias": 4.4316
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 1.9313,
+          "mae": 1.5345,
+          "bias": 0.3802
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.2214,
+          "mae": 1.8128,
+          "bias": 0.8681
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.308,
+          "mae": 1.8709,
+          "bias": 1.2525
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.6546,
+          "mae": 1.3165,
+          "bias": 0.6468
+        }
+      },
+      "skillAiVsEqualPct": 25.52,
+      "skillAiVsEmosPct": 28.31,
+      "skillAifsVsIfsPct": 64.81,
+      "coverage80Pct": 84.0,
+      "pinballLoss": 0.4534,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 12.7
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 10.4
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 8.8
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 7.5
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 5.9
+        }
+      ]
+    },
+    {
+      "stationId": "dl_mdrak",
+      "stationName": "M'Đrắk (Đông Trường Sơn)",
+      "zone": "Đèo Phượng Hoàng · giáp duyên hải",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.6,
+      "nTrees": 50,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.1946,
+          "mae": 0.0846,
+          "bias": 0.063
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1551,
+          "mae": 0.0833,
+          "bias": 0.0714
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.0929,
+          "mae": 0.0499,
+          "bias": 0.035
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1786,
+          "mae": 0.1473,
+          "bias": 0.135
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.0993,
+          "mae": 0.0729,
+          "bias": 0.0553
+        }
+      },
+      "skillAiVsEqualPct": -6.89,
+      "skillAiVsEmosPct": 44.4,
+      "skillAifsVsIfsPct": 20.3,
+      "coverage80Pct": 95.9,
+      "pinballLoss": 0.029,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 15.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 14.6
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 12.5
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 9.6
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songcau",
+      "stationName": "P. Sông Cầu (Vịnh Xuân Đài)",
+      "zone": "Ven biển phía Đông Bắc",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.2,
+      "nTrees": 3,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.6046,
+          "mae": 0.4788,
+          "bias": -0.2284
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.6938,
+          "mae": 0.5725,
+          "bias": 0.1485
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.6125,
+          "mae": 0.4909,
+          "bias": -0.1554
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.495,
+          "mae": 0.3841,
+          "bias": -0.2219
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.5755,
+          "mae": 0.4746,
+          "bias": -0.4111
+        }
+      },
+      "skillAiVsEqualPct": 6.04,
+      "skillAiVsEmosPct": -16.26,
+      "skillAifsVsIfsPct": -14.75,
+      "coverage80Pct": 81.9,
+      "pinballLoss": 0.1399,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 21.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 12.1
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 12.1
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.1
+        },
+        {
+          "name": "m_gem_seamless",
+          "sharePct": 6.1
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songcau",
+      "stationName": "P. Sông Cầu (Vịnh Xuân Đài)",
+      "zone": "Ven biển phía Đông Bắc",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.5054,
+          "mae": 3.4917,
+          "bias": 1.7667
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.9368,
+          "mae": 3.7479,
+          "bias": 2.4469
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.682,
+          "mae": 2.8916,
+          "bias": 0.6033
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.2884,
+          "mae": 2.6032,
+          "bias": 0.5101
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.0683,
+          "mae": 2.4227,
+          "bias": 1.0275
+        }
+      },
+      "skillAiVsEqualPct": 16.67,
+      "skillAiVsEmosPct": 6.69,
+      "skillAifsVsIfsPct": -9.58,
+      "coverage80Pct": 83.5,
+      "pinballLoss": 0.7926,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 10.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 8.3
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 8.0
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 7.6
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 6.6
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songcau",
+      "stationName": "P. Sông Cầu (Vịnh Xuân Đài)",
+      "zone": "Ven biển phía Đông Bắc",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 11,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 2.6789,
+          "mae": 2.1396,
+          "bias": -1.0192
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.0396,
+          "mae": 1.6528,
+          "bias": -1.2446
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 6.7412,
+          "mae": 6.2402,
+          "bias": -6.2079
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.6848,
+          "mae": 1.3323,
+          "bias": 0.3427
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.4703,
+          "mae": 1.1883,
+          "bias": 0.3153
+        }
+      },
+      "skillAiVsEqualPct": 78.19,
+      "skillAiVsEmosPct": 12.73,
+      "skillAifsVsIfsPct": 23.86,
+      "coverage80Pct": 96.6,
+      "pinballLoss": 0.4244,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 17.4
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 10.7
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 7.4
+        },
+        {
+          "name": "phys_min",
+          "sharePct": 7.4
+        },
+        {
+          "name": "m_icon_global",
+          "sharePct": 6.6
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songcau",
+      "stationName": "P. Sông Cầu (Vịnh Xuân Đài)",
+      "zone": "Ven biển phía Đông Bắc",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.2572,
+          "mae": 0.123,
+          "bias": 0.0948
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.2147,
+          "mae": 0.1239,
+          "bias": 0.1169
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.134,
+          "mae": 0.0717,
+          "bias": 0.0446
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.2131,
+          "mae": 0.1761,
+          "bias": 0.1674
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1777,
+          "mae": 0.1502,
+          "bias": 0.1457
+        }
+      },
+      "skillAiVsEqualPct": -32.61,
+      "skillAiVsEmosPct": 16.61,
+      "skillAifsVsIfsPct": 16.52,
+      "coverage80Pct": 62.2,
+      "pinballLoss": 0.0485,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 31.2
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 21.9
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 12.5
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 9.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songhinh",
+      "stationName": "Sông Hinh (Trung du Đắk Lắk mới)",
+      "zone": "Lưu vực sông Ba · chuyển tiếp núi–biển",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.6,
+      "nTrees": 16,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.7289,
+          "mae": 0.5752,
+          "bias": 0.1571
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.9536,
+          "mae": 0.7947,
+          "bias": -0.6889
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.7427,
+          "mae": 0.5793,
+          "bias": 0.3952
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.6333,
+          "mae": 0.4942,
+          "bias": 0.1784
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.6377,
+          "mae": 0.5085,
+          "bias": -0.2177
+        }
+      },
+      "skillAiVsEqualPct": 14.14,
+      "skillAiVsEmosPct": -0.69,
+      "skillAifsVsIfsPct": -30.83,
+      "coverage80Pct": 78.9,
+      "pinballLoss": 0.1559,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 16.6
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 16.0
+        },
+        {
+          "name": "sin_h",
+          "sharePct": 10.7
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.5
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 6.5
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songhinh",
+      "stationName": "Sông Hinh (Trung du Đắk Lắk mới)",
+      "zone": "Lưu vực sông Ba · chuyển tiếp núi–biển",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 55,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 4.6674,
+          "mae": 3.7078,
+          "bias": -2.0161
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.3692,
+          "mae": 3.3911,
+          "bias": 1.5026
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 3.6072,
+          "mae": 2.7714,
+          "bias": -0.2843
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 3.4401,
+          "mae": 2.7233,
+          "bias": -0.7048
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.4196,
+          "mae": 2.6328,
+          "bias": 1.2493
+        }
+      },
+      "skillAiVsEqualPct": 5.2,
+      "skillAiVsEmosPct": 0.6,
+      "skillAifsVsIfsPct": 6.39,
+      "coverage80Pct": 84.4,
+      "pinballLoss": 0.8427,
+      "topFeatures": [
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 10.7
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 9.9
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 7.0
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 6.8
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 6.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songhinh",
+      "stationName": "Sông Hinh (Trung du Đắk Lắk mới)",
+      "zone": "Lưu vực sông Ba · chuyển tiếp núi–biển",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 3.1689,
+          "mae": 2.4334,
+          "bias": -0.7797
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 2.5056,
+          "mae": 1.8369,
+          "bias": -1.2901
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 2.5698,
+          "mae": 1.958,
+          "bias": -1.0227
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 1.924,
+          "mae": 1.4947,
+          "bias": -0.2087
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.9717,
+          "mae": 1.5116,
+          "bias": -0.4336
+        }
+      },
+      "skillAiVsEqualPct": 23.27,
+      "skillAiVsEmosPct": -2.48,
+      "skillAifsVsIfsPct": 20.93,
+      "coverage80Pct": 81.4,
+      "pinballLoss": 0.4837,
+      "topFeatures": [
+        {
+          "name": "cos_h",
+          "sharePct": 18.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 18.2
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 18.2
+        },
+        {
+          "name": "phys_diff_p3h",
+          "sharePct": 9.1
+        },
+        {
+          "name": "phys_min",
+          "sharePct": 9.1
+        }
+      ]
+    },
+    {
+      "stationId": "dl_songhinh",
+      "stationName": "Sông Hinh (Trung du Đắk Lắk mới)",
+      "zone": "Lưu vực sông Ba · chuyển tiếp núi–biển",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.2975,
+          "mae": 0.0854,
+          "bias": 0.0465
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.1906,
+          "mae": 0.0993,
+          "bias": 0.0912
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.1198,
+          "mae": 0.0628,
+          "bias": 0.0472
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.1859,
+          "mae": 0.1543,
+          "bias": 0.1468
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1467,
+          "mae": 0.123,
+          "bias": 0.1122
+        }
+      },
+      "skillAiVsEqualPct": -22.45,
+      "skillAiVsEmosPct": 21.09,
+      "skillAifsVsIfsPct": 35.93,
+      "coverage80Pct": 80.5,
+      "pinballLoss": 0.0421,
+      "topFeatures": [
+        {
+          "name": "x_cloud",
+          "sharePct": 16.9
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 13.5
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 11.8
+        },
+        {
+          "name": "cos_h",
+          "sharePct": 8.8
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 8.4
+        }
+      ]
+    },
+    {
+      "stationId": "dl_tuyhoa",
+      "stationName": "Tuy Hòa (Ven biển Đắk Lắk mới)",
+      "zone": "Đồng bằng ven biển Phú Yên cũ",
+      "variable": "temperature_2m",
+      "label": "Nhiệt độ 2 m",
+      "unit": "°C",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 12,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 1.338,
+          "mae": 1.0066,
+          "bias": -0.5628
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.6732,
+          "mae": 0.5777,
+          "bias": 0.538
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.8578,
+          "mae": 0.6707,
+          "bias": 0.1261
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.4788,
+          "mae": 0.3717,
+          "bias": -0.0833
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.6983,
+          "mae": 0.5968,
+          "bias": -0.5641
+        }
+      },
+      "skillAiVsEqualPct": 18.59,
+      "skillAiVsEmosPct": -45.84,
+      "skillAifsVsIfsPct": 49.69,
+      "coverage80Pct": 79.1,
+      "pinballLoss": 0.1624,
+      "topFeatures": [
+        {
+          "name": "x_wspd",
+          "sharePct": 16.9
+        },
+        {
+          "name": "aifs_minus_phys",
+          "sharePct": 15.4
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 10.0
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 10.0
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 9.2
+        }
+      ]
+    },
+    {
+      "stationId": "dl_tuyhoa",
+      "stationName": "Tuy Hòa (Ven biển Đắk Lắk mới)",
+      "zone": "Đồng bằng ven biển Phú Yên cũ",
+      "variable": "relative_humidity_2m",
+      "label": "Độ ẩm 2 m",
+      "unit": "%",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 4,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 7.4265,
+          "mae": 5.8307,
+          "bias": 4.7776
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 4.0257,
+          "mae": 3.101,
+          "bias": 1.45
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 5.6369,
+          "mae": 4.4626,
+          "bias": 2.4281
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 4.3509,
+          "mae": 3.4106,
+          "bias": 1.471
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 3.912,
+          "mae": 3.0268,
+          "bias": 1.6504
+        }
+      },
+      "skillAiVsEqualPct": 30.6,
+      "skillAiVsEmosPct": 10.09,
+      "skillAifsVsIfsPct": 45.79,
+      "coverage80Pct": 73.3,
+      "pinballLoss": 0.9548,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 22.7
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 18.2
+        },
+        {
+          "name": "m_ukmo_seamless",
+          "sharePct": 11.4
+        },
+        {
+          "name": "m_jma_seamless",
+          "sharePct": 11.4
+        },
+        {
+          "name": "m_ecmwf_ifs025",
+          "sharePct": 4.5
+        }
+      ]
+    },
+    {
+      "stationId": "dl_tuyhoa",
+      "stationName": "Tuy Hòa (Ven biển Đắk Lắk mới)",
+      "zone": "Đồng bằng ven biển Phú Yên cũ",
+      "variable": "wind_speed_10m",
+      "label": "Gió 10 m",
+      "unit": "km/h",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 1.0,
+      "nTrees": 54,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 9.6615,
+          "mae": 8.4547,
+          "bias": -8.4066
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 3.2172,
+          "mae": 2.746,
+          "bias": -2.6571
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 4.8545,
+          "mae": 4.283,
+          "bias": -4.135
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 2.1859,
+          "mae": 1.7481,
+          "bias": -0.9472
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 1.6324,
+          "mae": 1.2597,
+          "bias": 0.0117
+        }
+      },
+      "skillAiVsEqualPct": 66.37,
+      "skillAiVsEmosPct": 25.32,
+      "skillAifsVsIfsPct": 66.7,
+      "coverage80Pct": 95.7,
+      "pinballLoss": 0.467,
+      "topFeatures": [
+        {
+          "name": "x_pres",
+          "sharePct": 12.2
+        },
+        {
+          "name": "m_ecmwf_ifs025",
+          "sharePct": 6.9
+        },
+        {
+          "name": "aifs_val",
+          "sharePct": 6.8
+        },
+        {
+          "name": "phys_diff_m3h",
+          "sharePct": 6.0
+        },
+        {
+          "name": "x_temp",
+          "sharePct": 6.0
+        }
+      ]
+    },
+    {
+      "stationId": "dl_tuyhoa",
+      "stationName": "Tuy Hòa (Ven biển Đắk Lắk mới)",
+      "zone": "Đồng bằng ven biển Phú Yên cũ",
+      "variable": "precipitation",
+      "label": "Lượng mưa",
+      "unit": "mm/giờ",
+      "nTrain": 6600,
+      "nTest": 1920,
+      "wRes": 0.0,
+      "nTrees": 0,
+      "methods": {
+        "ecmwf_ifs": {
+          "n": 1920,
+          "rmse": 0.4259,
+          "mae": 0.2313,
+          "bias": 0.2193
+        },
+        "ecmwf_aifs": {
+          "n": 1920,
+          "rmse": 0.2471,
+          "mae": 0.1313,
+          "bias": 0.12
+        },
+        "equal_weight": {
+          "n": 1920,
+          "rmse": 0.1838,
+          "mae": 0.0956,
+          "bias": 0.0801
+        },
+        "emos_ridge": {
+          "n": 1920,
+          "rmse": 0.2305,
+          "mae": 0.1913,
+          "bias": 0.186
+        },
+        "ai_hybrid": {
+          "n": 1920,
+          "rmse": 0.1848,
+          "mae": 0.154,
+          "bias": 0.1469
+        }
+      },
+      "skillAiVsEqualPct": -0.54,
+      "skillAiVsEmosPct": 19.83,
+      "skillAifsVsIfsPct": 41.98,
+      "coverage80Pct": 72.4,
+      "pinballLoss": 0.0506,
+      "topFeatures": [
+        {
+          "name": "cos_h",
+          "sharePct": 21.2
+        },
+        {
+          "name": "x_cloud",
+          "sharePct": 18.2
+        },
+        {
+          "name": "x_pres",
+          "sharePct": 18.2
+        },
+        {
+          "name": "x_wspd",
+          "sharePct": 9.1
+        },
+        {
+          "name": "x_rhum",
+          "sharePct": 9.1
+        }
+      ]
+    }
+  ]
+}

@@ -252,6 +252,15 @@ async function assembleHtml() {
   }
   const aiModelsStr = JSON.stringify(aiModels).replace(/</g, '\\u003c');
   html = html.replace('/*AI_MODELS_JSON*/', () => aiModelsStr);
+
+  // Dak Lak province specialized benchmark data (optional)
+  const daklakBenchPath = join(DIST, 'daklak-benchmark.json');
+  let daklakBench = { stub: true, results: [] };
+  if (existsSync(daklakBenchPath)) {
+    daklakBench = JSON.parse(readFileSync(daklakBenchPath, 'utf8'));
+  }
+  const daklakBenchStr = JSON.stringify(daklakBench).replace(/</g, '\\u003c');
+  html = html.replace('/*DAKLAK_BENCHMARK_JSON*/', () => daklakBenchStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

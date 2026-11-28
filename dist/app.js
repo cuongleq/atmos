@@ -113,6 +113,7 @@ var AtmosApp = (() => {
   var AI_MODEL = { id: "ecmwf_aifs025_single", name: "ECMWF AIFS 0,25\xB0 (AI)", color: "#9333ea" };
   var AI_HYBRID_COLOR = "#059669";
   var AI_BENCH = parseEmbeddedJson("ai-benchmark-data", { stub: true, results: [] });
+  var DAKLAK_BENCH = parseEmbeddedJson("daklak-benchmark-data", { stub: true, results: [] });
   var AI_MODELS = parseEmbeddedJson("ai-models-data", { stub: true, featureNames: [], stations: {}, pooled: {} });
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
@@ -2352,13 +2353,18 @@ var AtmosApp = (() => {
   function pickAiBundle(variable) {
     if (!AI_MODELS || AI_MODELS.stub) return null;
     let best = null, bestKm = Infinity;
-    for (const [sid, st] of Object.entries(AI_MODELS.stations || {})) {
+    const candidates = [
+      ...Object.entries(AI_MODELS.stations || {}).map(([sid, st]) => ({ sid, st, maxKm: 45 })),
+      ...Object.entries(AI_MODELS.regionalStations || {}).map(([sid, st]) => ({ sid, st, maxKm: st?.radiusKm || 35 }))
+    ];
+    for (const { sid, st, maxKm } of candidates) {
       const b = st?.models?.[variable];
       if (!b || !E.finite(st.lat) || !E.finite(st.lon)) continue;
       const km = E.distanceKm(place, { lat: st.lat, lon: st.lon });
-      if (km <= 45 && km < bestKm) {
+      if (km <= maxKm && km < bestKm) {
         bestKm = km;
-        best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km)`, isPooled: false };
+        const tag = st.sourceTag ? ` \xB7 ${st.sourceTag}` : "";
+        best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km${tag})`, isPooled: false };
       }
     }
     if (best) return best;
@@ -3275,6 +3281,35 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     }).join("") + `</tbody></table>`;
     if (note) {
       note.textContent = `Ngu\u1ED3n \u0111\u1ED1i chi\u1EBFu: ${AI_BENCH.groundTruthSource || "Meteostat WMO"} \xB7 D\u1EF1 b\xE1o \u0111\u1EA7u v\xE0o: ${AI_BENCH.forecastSource || "Open-Meteo Previous-Runs"}. T\xE1ch th\u1EDDi gian nghi\xEAm ng\u1EB7t: hu\u1EA5n luy\u1EC7n \u2264 ${sp.train_end || "\u2014"}, b\u1ECF tr\u1ED1ng c\xE1ch ly ${sp.purge_days ?? 7} ng\xE0y, ch\u1EA5m \u0111\u1ED9c l\u1EADp t\u1EEB ${sp.test_start || "\u2014"} \u2192 ${sp.test_end || "\u2014"}.`;
+    }
+    renderDaklakBenchmark();
+  }
+  function renderDaklakBenchmark() {
+    const wrap = $("daklakBenchTableWrap"), sum = $("daklakBenchSummary"), note = $("daklakBenchNote");
+    if (!wrap || !sum) return;
+    if (!DAKLAK_BENCH || DAKLAK_BENCH.stub || !Array.isArray(DAKLAK_BENCH.results) || !DAKLAK_BENCH.results.length) {
+      sum.innerHTML = "";
+      wrap.innerHTML = '<p class="muted" style="padding:12px">Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u ki\u1EC3m th\u1EED \u0110\u1EAFk L\u1EAFk m\u1EDBi. Ch\u1EA1y <code>python ai/collect_daklak.py</code> v\xE0 <code>python ai/train_daklak_ai.py</code>.</p>';
+      if (note) note.textContent = "";
+      return;
+    }
+    const h = DAKLAK_BENCH.headline || {};
+    const sp = DAKLAK_BENCH.split || {};
+    const signedPct = (v) => E.finite(v) ? `${v >= 0 ? "+" : ""}${fmt(v, 1)}%` : "\u2014";
+    const fmtR = (m, key, dg = 2) => {
+      const val = m?.[key]?.rmse;
+      return E.finite(val) ? fmt(val, dg) : "\u2014";
+    };
+    sum.innerHTML = `<div class="ai-bench-kpis" style="margin-top:10px"><div class="metric"><span class="small">Ti\u1EC3u v\xF9ng \u0110\u1EAFk L\u1EAFk m\u1EDBi</span><strong>${h.stations || 0} v\xF9ng</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} gi\u1EDD ki\u1EC3m th\u1EED ngo\xE0i m\u1EABu</span></div><div class="metric"><span class="small">AI Hybrid vs TB 7 V\u1EADt l\xFD</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">C\u1EA3i thi\u1EC7n RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div><div class="metric"><span class="small">AI Hybrid vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">V\u01B0\u1EE3t tuy\u1EBFn t\xEDnh: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div><div class="metric"><span class="small">Ph\u1EE7 Conformal 10\u201390%</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS th\u1EAFng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div></div>`;
+    wrap.innerHTML = `<table><thead><tr><th>Ti\u1EC3u v\xF9ng \u0110\u1EAFk L\u1EAFk m\u1EDBi</th><th>Bi\u1EBFn</th><th>Gi\u1EDD test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 V\u1EADt l\xFD</th><th>EMOS Ridge</th><th>AI Hybrid</th><th>AI vs TB7</th><th>Ph\u1EE7 80%</th></tr></thead><tbody>` + DAKLAK_BENCH.results.map((r) => {
+      const m = r.methods || {};
+      const aiKey = m.ai_hybrid ? "ai_hybrid" : "ai_lgbm";
+      const sk = r.skillAiVsEqualPct;
+      const cls = E.finite(sk) && sk > 0 ? "pos" : "neg";
+      return `<tr><td><strong>${esc(r.stationName || r.stationId)}</strong></td><td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || "")})</span></td><td>${fmt(r.nTest, 0)}</td><td>${fmtR(m, "ecmwf_ifs")}</td><td>${fmtR(m, "ecmwf_aifs")}</td><td>${fmtR(m, "equal_weight")}</td><td>${fmtR(m, "emos_ridge")}</td><td><strong>${fmtR(m, aiKey)}</strong></td><td class="${cls}">${signedPct(sk)}</td><td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + "%" : "\u2014"}</td></tr>`;
+    }).join("") + `</tbody></table>`;
+    if (note) {
+      note.textContent = `Ngu\u1ED3n tham chi\u1EBFu: ${DAKLAK_BENCH.groundTruthSource || ""} \xB7 T\xE1ch th\u1EDDi gian: \u2264 ${sp.train_end || "\u2014"}, c\xE1ch ly ${sp.purge_days ?? 7} ng\xE0y, test ${sp.test_start || "\u2014"} \u2192 ${sp.test_end || "\u2014"}.`;
     }
   }
   function download(name, text, type) {

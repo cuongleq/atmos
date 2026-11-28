@@ -86,6 +86,7 @@ const COLORS = ['#3479be', '#ce6b2f', '#648b39', '#8e5ba6', '#0f8f8f', '#a8324a'
 const AI_MODEL = { id: 'ecmwf_aifs025_single', name: 'ECMWF AIFS 0,25° (AI)', color: '#9333ea' };
 const AI_HYBRID_COLOR = '#059669';
 let AI_BENCH = parseEmbeddedJson('ai-benchmark-data', { stub: true, results: [] });
+const DAKLAK_BENCH = parseEmbeddedJson('daklak-benchmark-data', { stub: true, results: [] });
 const AI_MODELS = parseEmbeddedJson('ai-models-data', { stub: true, featureNames: [], stations: {}, pooled: {} });
 const CODE_FALLBACK_FIELDS = ['cloud_cover', 'precipitation', 'wind_speed_10m', 'apparent_temperature', 'relative_humidity_2m'];
 const VAR_LIST = Object.keys(report.variables);
@@ -2695,13 +2696,18 @@ function evalCompactTree(nodes, row) {
 function pickAiBundle(variable) {
   if (!AI_MODELS || AI_MODELS.stub) return null;
   let best = null, bestKm = Infinity;
-  for (const [sid, st] of Object.entries(AI_MODELS.stations || {})) {
+  const candidates = [
+    ...Object.entries(AI_MODELS.stations || {}).map(([sid, st]) => ({ sid, st, maxKm: 45 })),
+    ...Object.entries(AI_MODELS.regionalStations || {}).map(([sid, st]) => ({ sid, st, maxKm: st?.radiusKm || 35 })),
+  ];
+  for (const { sid, st, maxKm } of candidates) {
     const b = st?.models?.[variable];
     if (!b || !E.finite(st.lat) || !E.finite(st.lon)) continue;
     const km = E.distanceKm(place, { lat: st.lat, lon: st.lon });
-    if (km <= 45 && km < bestKm) {
+    if (km <= maxKm && km < bestKm) {
       bestKm = km;
-      best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km)`, isPooled: false };
+      const tag = st.sourceTag ? ` · ${st.sourceTag}` : '';
+      best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km${tag})`, isPooled: false };
     }
   }
   if (best) return best;
@@ -3815,6 +3821,55 @@ function renderAiBenchmark() {
   if (note) {
     note.textContent = `Nguồn đối chiếu: ${AI_BENCH.groundTruthSource || 'Meteostat WMO'} · Dự báo đầu vào: ${AI_BENCH.forecastSource || 'Open-Meteo Previous-Runs'}. ` +
       `Tách thời gian nghiêm ngặt: huấn luyện ≤ ${sp.train_end || '—'}, bỏ trống cách ly ${sp.purge_days ?? 7} ngày, chấm độc lập từ ${sp.test_start || '—'} → ${sp.test_end || '—'}.`;
+  }
+  renderDaklakBenchmark();
+}
+
+function renderDaklakBenchmark() {
+  const wrap = $('daklakBenchTableWrap'), sum = $('daklakBenchSummary'), note = $('daklakBenchNote');
+  if (!wrap || !sum) return;
+  if (!DAKLAK_BENCH || DAKLAK_BENCH.stub || !Array.isArray(DAKLAK_BENCH.results) || !DAKLAK_BENCH.results.length) {
+    sum.innerHTML = '';
+    wrap.innerHTML = '<p class="muted" style="padding:12px">Chưa có dữ liệu kiểm thử Đắk Lắk mới. Chạy <code>python ai/collect_daklak.py</code> và <code>python ai/train_daklak_ai.py</code>.</p>';
+    if (note) note.textContent = '';
+    return;
+  }
+  const h = DAKLAK_BENCH.headline || {};
+  const sp = DAKLAK_BENCH.split || {};
+  const signedPct = v => E.finite(v) ? `${v >= 0 ? '+' : ''}${fmt(v, 1)}%` : '—';
+  const fmtR = (m, key, dg = 2) => {
+    const val = m?.[key]?.rmse;
+    return E.finite(val) ? fmt(val, dg) : '—';
+  };
+  sum.innerHTML =
+    `<div class="ai-bench-kpis" style="margin-top:10px">` +
+      `<div class="metric"><span class="small">Tiểu vùng Đắk Lắk mới</span><strong>${h.stations || 0} vùng</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} giờ kiểm thử ngoài mẫu</span></div>` +
+      `<div class="metric"><span class="small">AI Hybrid vs TB 7 Vật lý</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">Cải thiện RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div>` +
+      `<div class="metric"><span class="small">AI Hybrid vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">Vượt tuyến tính: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div>` +
+      `<div class="metric"><span class="small">Phủ Conformal 10–90%</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS thắng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div>` +
+    `</div>`;
+  wrap.innerHTML =
+    `<table><thead><tr><th>Tiểu vùng Đắk Lắk mới</th><th>Biến</th><th>Giờ test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 Vật lý</th><th>EMOS Ridge</th><th>AI Hybrid</th><th>AI vs TB7</th><th>Phủ 80%</th></tr></thead><tbody>` +
+    DAKLAK_BENCH.results.map(r => {
+      const m = r.methods || {};
+      const aiKey = m.ai_hybrid ? 'ai_hybrid' : 'ai_lgbm';
+      const sk = r.skillAiVsEqualPct;
+      const cls = E.finite(sk) && sk > 0 ? 'pos' : 'neg';
+      return `<tr>` +
+        `<td><strong>${esc(r.stationName || r.stationId)}</strong></td>` +
+        `<td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || '')})</span></td>` +
+        `<td>${fmt(r.nTest, 0)}</td>` +
+        `<td>${fmtR(m, 'ecmwf_ifs')}</td>` +
+        `<td>${fmtR(m, 'ecmwf_aifs')}</td>` +
+        `<td>${fmtR(m, 'equal_weight')}</td>` +
+        `<td>${fmtR(m, 'emos_ridge')}</td>` +
+        `<td><strong>${fmtR(m, aiKey)}</strong></td>` +
+        `<td class="${cls}">${signedPct(sk)}</td>` +
+        `<td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + '%' : '—'}</td>` +
+      `</tr>`;
+    }).join('') + `</tbody></table>`;
+  if (note) {
+    note.textContent = `Nguồn tham chiếu: ${DAKLAK_BENCH.groundTruthSource || ''} · Tách thời gian: ≤ ${sp.train_end || '—'}, cách ly ${sp.purge_days ?? 7} ngày, test ${sp.test_start || '—'} → ${sp.test_end || '—'}.`;
   }
 }
 

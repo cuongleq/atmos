@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Huấn luyện mô hình NLP tiếng Việt toàn diện tự xây dựng: ATMOS-MetLM v2
+Huấn luyện mô hình NLP tiếng Việt toàn diện tự xây dựng: Trợ lý AI ATMOS
 (18 nhóm ý định khí tượng - thủy văn - nông nghiệp - du lịch - so sánh - thiên văn - KB ngữ nghĩa)
 
 Kiến trúc:
@@ -1441,7 +1441,7 @@ def main() -> None:
     param_count = len(vocab) + total_nonzero + len(intents) + len(kb_vocab)
 
     model_payload = {
-        "name": "ATMOS-MetLM v3 Pro",
+        "name": "Trợ lý AI",
         "architecture": "TF-IDF (Word 1-3g + CharWB 3-4g) + Two-Stage Sparse L2 OvR Logistic Regression + Multi-Source Fusion + 36-Topic Meteo KB",
         "trainedSamples": len(texts),
         "numIntents": len(intents),

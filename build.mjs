@@ -280,7 +280,7 @@ async function assembleHtml() {
   const vnRiversStr = JSON.stringify(vnRivers).replace(/</g, '\\u003c');
   html = html.replace('/*VN_RIVERS_JSON*/', () => vnRiversStr);
 
-  // ATMOS-MetLM v1 self-trained Vietnamese NLP model (optional)
+  // Trợ lý AI self-trained Vietnamese NLP model (optional)
   const atmosNlpPath = join(DIST, 'atmos-nlp-model.json');
   let atmosNlp = { stub: true, classes: [], vocab: [], idf: [] };
   if (existsSync(atmosNlpPath)) {

@@ -6847,7 +6847,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
 \u2022 **\u26A0\uFE0F C\u1EA7n tr\xE1nh / L\u01B0u \xFD:** ${avoidTxt}${alertLine}`;
     }
     if (intent === "greeting_help") {
-      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD ch\xEDnh ATMOS-MetLM v3 Pro** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 \xB7 " : ""}100% mi\u1EC5n ph\xED, ch\u1EA1y <1 ms \u2014 kh\xF4ng c\u1EA7n Google API key):
+      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI c\u1EE7a ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 \xB7 " : ""}100% mi\u1EC5n ph\xED, ch\u1EA1y <1 ms \u2014 kh\xF4ng c\u1EA7n Google API key):
 \u2022 **T\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n & Ch\u1ECDn Ph\u01B0\u01A1ng \xE1n T\u1ED1i \u01B0u:** H\u1EE3p nh\u1EA5t 7 m\xF4 h\xECnh v\u1EADt l\xFD + AI AIFS + AI Hybrid 30 \u0111i\u1EC3m + EMOS + CAMS + GloFAS + NCHMF, t\u1EF1 ph\xE1t hi\u1EC7n m\xF4 h\xECnh l\u1EC7ch chu\u1EA9n (outlier) v\xE0 ch\u1EA5m \u0111i\u1EC3m quy\u1EBFt \u0111\u1ECBnh h\xE0nh \u0111\u1ED9ng.
 \u2022 **NLP ti\u1EBFng Vi\u1EC7t & Tri th\u1EE9c nh\xFAng:** ${ATMOS_NLP?.numIntents || 20} nh\xF3m \xFD \u0111\u1ECBnh (${ATMOS_NLP?.trainedSamples || 754} m\u1EABu \xB7 ${ATMOS_NLP?.cvAccPct || 90.5}% CV) + **${ATMOS_NLP?.kbCount || 36} chuy\xEAn \u0111\u1EC1 kh\xED t\u01B0\u1EE3ng\u2013th\u1EE7y v\u0103n Vi\u1EC7t Nam**.
 \u2022 **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn 0-key:** \u0110a m\xF4 h\xECnh ECMWF/GFS/ICON cho b\u1EA5t k\u1EF3 th\xE0nh ph\u1ED1 n\xE0o, so s\xE1nh 2 \u0111\u1ECBa \u0111i\u1EC3m, s\xF3ng bi\u1EC3n Open-Meteo Marine, \u0111\u1ED9ng \u0111\u1EA5t USGS v\xE0 Wikipedia.
@@ -6867,7 +6867,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     if (!ctx) {
       return {
         text: "D\u1EEF li\u1EC7u d\u1EF1 b\xE1o cho \u0111\u1ECBa \u0111i\u1EC3m n\xE0y \u0111ang \u0111\u01B0\u1EE3c n\u1EA1p ho\u1EB7c t\u1EA1m th\u1EDDi thi\u1EBFu. B\u1EA1n \u0111\u1EE3i v\xE0i gi\xE2y r\u1ED3i h\u1ECFi l\u1EA1i nh\xE9!",
-        meta: "ATMOS-MetLM v2 \xB7 \u0110ang n\u1EA1p d\u1EEF li\u1EC7u",
+        meta: "Tr\u1EE3 l\xFD AI \xB7 \u0110ang n\u1EA1p d\u1EEF li\u1EC7u",
         pred: null,
         slot: null,
         followUps: []
@@ -6886,7 +6886,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
         aiConvState.lastTopic = kb.picks[0] || null;
         return {
           text: kb.text,
-          meta: `\u26A1 ATMOS-MetLM v3 Pro \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`,
+          meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`,
           pred,
           slot,
           followUps: buildFollowUpChips("wiki_knowledge", ctx)
@@ -6906,7 +6906,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     if (slot) aiConvState.lastTimeSlot = slot;
     const pct1 = Math.round((pred.top1?.prob || 0) * 100);
     const pct2 = sections.length > 1 && pred.top2 && pred.top2.prob >= 0.38 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : "";
-    const meta = `\u26A1 ATMOS-MetLM v3 Pro \xB7 ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
+    const meta = `\u26A1 Tr\u1EE3 l\xFD AI \xB7 ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
     return {
       text: sections.join("\n\n"),
       meta,
@@ -6972,7 +6972,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const webOn = isAiWebSearchEnabled();
     const profileLabel = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" }[getAiProfile()] || "T\u1ED5ng h\u1EE3p";
     const fusionLabel = { auto: "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u", conservative: "Ph\xF2ng ng\u1EEBa P90", consensus: "Trung v\u1ECB EMOS" }[getAiFusionMode()] || "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u";
-    const modeLabel = webOn ? `v3 Pro \xB7 ${fusionLabel} \xB7 ${profileLabel}` : `v3 Pro \xB7 ${fusionLabel} (Offline)`;
+    const modeLabel = webOn ? `Tr\u1EE3 l\xFD AI \xB7 ${fusionLabel} \xB7 ${profileLabel}` : `Tr\u1EE3 l\xFD AI \xB7 ${fusionLabel} (Offline)`;
     if (badge) badge.textContent = `${place?.name || "Vi\u1EC7t Nam"} \xB7 ${modeLabel}`;
     const keyStat = $("atmosAiKeyStatus");
     if (keyStat) {
@@ -6981,7 +6981,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const metaEl = $("atmosAiModelMeta");
     if (metaEl && ATMOS_NLP && !ATMOS_NLP.stub) {
       const pTxt = ATMOS_NLP.parameterCount ? `${ATMOS_NLP.parameterCount.toLocaleString("vi-VN")} tham s\u1ED1 \xB7 ` : "";
-      metaEl.textContent = `ATMOS-MetLM v3 Pro: ${ATMOS_NLP.numIntents || 20} \xFD \u0111\u1ECBnh \xB7 ${pTxt}${ATMOS_NLP.trainedSamples || 754} m\u1EABu (${ATMOS_NLP.cvAccPct || 90.5}% CV) \xB7 ${ATMOS_NLP.kbCount || 36} chuy\xEAn \u0111\u1EC1.`;
+      metaEl.textContent = `Tr\u1EE3 l\xFD AI: ${ATMOS_NLP.numIntents || 20} \xFD \u0111\u1ECBnh \xB7 ${pTxt}${ATMOS_NLP.trainedSamples || 754} m\u1EABu (${ATMOS_NLP.cvAccPct || 90.5}% CV) \xB7 ${ATMOS_NLP.kbCount || 36} chuy\xEAn \u0111\u1EC1.`;
     }
     const drawer = $("atmosAiDrawer");
     if (drawer && !drawer.hidden && live?.base) {
@@ -7017,7 +7017,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     if (webEnabled && isQuake) {
       try {
         const qk = await fetchRecentQuakes();
-        return { text: qk.text, sources: qk.sources, followUps: buildFollowUpChips("quake_disaster", ctx), meta: `\u26A1 ATMOS-MetLM v3 Pro \u2192 USGS Earthquake (${Math.round(topProb * 100)}%)` };
+        return { text: qk.text, sources: qk.sources, followUps: buildFollowUpChips("quake_disaster", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 USGS Earthquake (${Math.round(topProb * 100)}%)` };
       } catch (_e) {
       }
     }
@@ -7030,7 +7030,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
             sources: [{ title: "Open-Meteo Global Weather + CAMS", url: "https://open-meteo.com/" }],
             actionPlace: cmp.actionPlace,
             followUps: buildFollowUpChips("city_compare", ctx),
-            meta: `\u26A1 ATMOS-MetLM v3 Pro \xB7 city_compare ${Math.round(topProb * 100)}% \u2192 Open-Meteo`
+            meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 city_compare ${Math.round(topProb * 100)}% \u2192 Open-Meteo`
           };
         }
       } catch (_e) {
@@ -7053,7 +7053,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
           }
         }
         const mar = await fetchMarineForecast(targetLoc, targetName);
-        return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips("marine_wave", ctx), meta: `\u26A1 ATMOS-MetLM v3 Pro \u2192 Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
+        return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips("marine_wave", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
       } catch (_e) {
       }
     }
@@ -7071,7 +7071,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
             sources: [{ title: "Open-Meteo Global Weather + CAMS", url: "https://open-meteo.com/" }],
             actionPlace: results.length === 1 ? results[0].placeObj : null,
             followUps: buildFollowUpChips("external_city", ctx, results.length === 1 ? results[0].name : null),
-            meta: `\u26A1 ATMOS-MetLM v3 Pro \u2192 Open-Meteo \u0110a m\xF4 h\xECnh (${pred.elapsedMs.toFixed(1)} ms)`
+            meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Open-Meteo \u0110a m\xF4 h\xECnh (${pred.elapsedMs.toFixed(1)} ms)`
           };
         }
       } catch (_e) {
@@ -7096,17 +7096,17 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
           text: kb.text + extraWiki,
           sources: wikiSrc,
           followUps: buildFollowUpChips("wiki_knowledge", ctx),
-          meta: `\u26A1 ATMOS-MetLM v3 Pro \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`
+          meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`
         };
       }
       if (webEnabled) {
         const wk = await searchWikipediaWeather(rawQuery);
         if (wk) {
-          return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 ATMOS-MetLM v3 Pro \u2192 Wikipedia Tr\u1EF1c tuy\u1EBFn (${Math.round(topProb * 100)}%)` };
+          return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Wikipedia Tr\u1EF1c tuy\u1EBFn (${Math.round(topProb * 100)}%)` };
         }
       }
       if (kb) {
-        return { text: kb.text, sources: [], followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 ATMOS-MetLM v3 Pro \xB7 Tri th\u1EE9c nh\xFAng (${kb.elapsedMs.toFixed(1)} ms)` };
+        return { text: kb.text, sources: [], followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Tri th\u1EE9c nh\xFAng (${kb.elapsedMs.toFixed(1)} ms)` };
       }
     }
     if (!isFollowUpPlace && !extPlaces.length) {
@@ -7126,7 +7126,7 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const norm = normalizeViForNlp(q);
     const webEnabled = isAiWebSearchEnabled();
     const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
-    const loadingMsg = needsWeb ? appendAiMessage("bot", "\u23F3 ATMOS-MetLM v3 Pro \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
+    const loadingMsg = needsWeb ? appendAiMessage("bot", "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
       const res = await resolveAiAnswerOnlineOrLocal(q);
       if (loadingMsg) loadingMsg.remove();

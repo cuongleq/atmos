@@ -7427,7 +7427,7 @@ function renderAtmosIntentSection(intent, ctx, slot, winStats, style = 'detailed
   }
 
   if (intent === 'greeting_help') {
-    return `⚡ **Xin chào! Tôi là Trợ lý chính ATMOS-MetLM v3 Pro** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString('vi-VN') + ' tham số · ' : ''}100% miễn phí, chạy <1 ms — không cần Google API key):\n` +
+    return `⚡ **Xin chào! Tôi là Trợ lý AI của ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString('vi-VN') + ' tham số · ' : ''}100% miễn phí, chạy <1 ms — không cần Google API key):\n` +
       `• **Tổng hợp Đa nguồn & Chọn Phương án Tối ưu:** Hợp nhất 7 mô hình vật lý + AI AIFS + AI Hybrid 30 điểm + EMOS + CAMS + GloFAS + NCHMF, tự phát hiện mô hình lệch chuẩn (outlier) và chấm điểm quyết định hành động.\n` +
       `• **NLP tiếng Việt & Tri thức nhúng:** ${ATMOS_NLP?.numIntents || 20} nhóm ý định (${ATMOS_NLP?.trainedSamples || 754} mẫu · ${ATMOS_NLP?.cvAccPct || 90.5}% CV) + **${ATMOS_NLP?.kbCount || 36} chuyên đề khí tượng–thủy văn Việt Nam**.\n` +
       `• **Tra cứu trực tuyến 0-key:** Đa mô hình ECMWF/GFS/ICON cho bất kỳ thành phố nào, so sánh 2 địa điểm, sóng biển Open-Meteo Marine, động đất USGS và Wikipedia.\n` +
@@ -7455,7 +7455,7 @@ function runAtmosMetLM(rawQuery) {
   if (!ctx) {
     return {
       text: 'Dữ liệu dự báo cho địa điểm này đang được nạp hoặc tạm thời thiếu. Bạn đợi vài giây rồi hỏi lại nhé!',
-      meta: 'ATMOS-MetLM v2 · Đang nạp dữ liệu',
+      meta: 'Trợ lý AI · Đang nạp dữ liệu',
       pred: null,
       slot: null,
       followUps: [],
@@ -7476,7 +7476,7 @@ function runAtmosMetLM(rawQuery) {
       aiConvState.lastTopic = kb.picks[0] || null;
       return {
         text: kb.text,
-        meta: `⚡ ATMOS-MetLM v3 Pro · Tri thức nhúng (${Math.round(kb.topScore * 100)}% khớp · ${kb.elapsedMs.toFixed(1)} ms)`,
+        meta: `⚡ Trợ lý AI · Tri thức nhúng (${Math.round(kb.topScore * 100)}% khớp · ${kb.elapsedMs.toFixed(1)} ms)`,
         pred,
         slot,
         followUps: buildFollowUpChips('wiki_knowledge', ctx),
@@ -7508,7 +7508,7 @@ function runAtmosMetLM(rawQuery) {
 
   const pct1 = Math.round((pred.top1?.prob || 0) * 100);
   const pct2 = sections.length > 1 && pred.top2 && pred.top2.prob >= 0.38 ? ` + ${pred.top2.intent} ${Math.round(pred.top2.prob * 100)}%` : '';
-  const meta = `⚡ ATMOS-MetLM v3 Pro · ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
+  const meta = `⚡ Trợ lý AI · ${primary} ${pct1}%${pct2} (${pred.elapsedMs.toFixed(1)} ms)`;
   return {
     text: sections.join('\n\n'),
     meta,
@@ -7583,7 +7583,7 @@ function syncAiAssistantLocation() {
   const webOn = isAiWebSearchEnabled();
   const profileLabel = { general: 'Tổng hợp', agri: 'Nông nghiệp', travel: 'Du lịch', marine: 'Biển đảo' }[getAiProfile()] || 'Tổng hợp';
   const fusionLabel = { auto: 'Đa nguồn tối ưu', conservative: 'Phòng ngừa P90', consensus: 'Trung vị EMOS' }[getAiFusionMode()] || 'Đa nguồn tối ưu';
-  const modeLabel = webOn ? `v3 Pro · ${fusionLabel} · ${profileLabel}` : `v3 Pro · ${fusionLabel} (Offline)`;
+  const modeLabel = webOn ? `Trợ lý AI · ${fusionLabel} · ${profileLabel}` : `Trợ lý AI · ${fusionLabel} (Offline)`;
   if (badge) badge.textContent = `${place?.name || 'Việt Nam'} · ${modeLabel}`;
 
   const keyStat = $('atmosAiKeyStatus');
@@ -7594,7 +7594,7 @@ function syncAiAssistantLocation() {
   const metaEl = $('atmosAiModelMeta');
   if (metaEl && ATMOS_NLP && !ATMOS_NLP.stub) {
     const pTxt = ATMOS_NLP.parameterCount ? `${ATMOS_NLP.parameterCount.toLocaleString('vi-VN')} tham số · ` : '';
-    metaEl.textContent = `ATMOS-MetLM v3 Pro: ${ATMOS_NLP.numIntents || 20} ý định · ${pTxt}${ATMOS_NLP.trainedSamples || 754} mẫu (${ATMOS_NLP.cvAccPct || 90.5}% CV) · ${ATMOS_NLP.kbCount || 36} chuyên đề.`;
+    metaEl.textContent = `Trợ lý AI: ${ATMOS_NLP.numIntents || 20} ý định · ${pTxt}${ATMOS_NLP.trainedSamples || 754} mẫu (${ATMOS_NLP.cvAccPct || 90.5}% CV) · ${ATMOS_NLP.kbCount || 36} chuyên đề.`;
   }
 
   const drawer = $('atmosAiDrawer');
@@ -7637,7 +7637,7 @@ async function resolveAiAnswerOnlineOrLocal(rawQuery) {
   if (webEnabled && isQuake) {
     try {
       const qk = await fetchRecentQuakes();
-      return { text: qk.text, sources: qk.sources, followUps: buildFollowUpChips('quake_disaster', ctx), meta: `⚡ ATMOS-MetLM v3 Pro → USGS Earthquake (${Math.round(topProb * 100)}%)` };
+      return { text: qk.text, sources: qk.sources, followUps: buildFollowUpChips('quake_disaster', ctx), meta: `⚡ Trợ lý AI → USGS Earthquake (${Math.round(topProb * 100)}%)` };
     } catch (_e) {}
   }
 
@@ -7651,7 +7651,7 @@ async function resolveAiAnswerOnlineOrLocal(rawQuery) {
           sources: [{ title: 'Open-Meteo Global Weather + CAMS', url: 'https://open-meteo.com/' }],
           actionPlace: cmp.actionPlace,
           followUps: buildFollowUpChips('city_compare', ctx),
-          meta: `⚡ ATMOS-MetLM v3 Pro · city_compare ${Math.round(topProb * 100)}% → Open-Meteo`,
+          meta: `⚡ Trợ lý AI · city_compare ${Math.round(topProb * 100)}% → Open-Meteo`,
         };
       }
     } catch (_e) {}
@@ -7675,7 +7675,7 @@ async function resolveAiAnswerOnlineOrLocal(rawQuery) {
         }
       }
       const mar = await fetchMarineForecast(targetLoc, targetName);
-      return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips('marine_wave', ctx), meta: `⚡ ATMOS-MetLM v3 Pro → Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
+      return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips('marine_wave', ctx), meta: `⚡ Trợ lý AI → Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
     } catch (_e) {}
   }
 
@@ -7694,7 +7694,7 @@ async function resolveAiAnswerOnlineOrLocal(rawQuery) {
           sources: [{ title: 'Open-Meteo Global Weather + CAMS', url: 'https://open-meteo.com/' }],
           actionPlace: results.length === 1 ? results[0].placeObj : null,
           followUps: buildFollowUpChips('external_city', ctx, results.length === 1 ? results[0].name : null),
-          meta: `⚡ ATMOS-MetLM v3 Pro → Open-Meteo Đa mô hình (${pred.elapsedMs.toFixed(1)} ms)`,
+          meta: `⚡ Trợ lý AI → Open-Meteo Đa mô hình (${pred.elapsedMs.toFixed(1)} ms)`,
         };
       }
     } catch (_e) {}
@@ -7719,17 +7719,17 @@ async function resolveAiAnswerOnlineOrLocal(rawQuery) {
         text: kb.text + extraWiki,
         sources: wikiSrc,
         followUps: buildFollowUpChips('wiki_knowledge', ctx),
-        meta: `⚡ ATMOS-MetLM v3 Pro · Tri thức nhúng (${Math.round(kb.topScore * 100)}% khớp · ${kb.elapsedMs.toFixed(1)} ms)`,
+        meta: `⚡ Trợ lý AI · Tri thức nhúng (${Math.round(kb.topScore * 100)}% khớp · ${kb.elapsedMs.toFixed(1)} ms)`,
       };
     }
     if (webEnabled) {
       const wk = await searchWikipediaWeather(rawQuery);
       if (wk) {
-        return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips('wiki_knowledge', ctx), meta: `⚡ ATMOS-MetLM v3 Pro → Wikipedia Trực tuyến (${Math.round(topProb * 100)}%)` };
+        return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips('wiki_knowledge', ctx), meta: `⚡ Trợ lý AI → Wikipedia Trực tuyến (${Math.round(topProb * 100)}%)` };
       }
     }
     if (kb) {
-      return { text: kb.text, sources: [], followUps: buildFollowUpChips('wiki_knowledge', ctx), meta: `⚡ ATMOS-MetLM v3 Pro · Tri thức nhúng (${kb.elapsedMs.toFixed(1)} ms)` };
+      return { text: kb.text, sources: [], followUps: buildFollowUpChips('wiki_knowledge', ctx), meta: `⚡ Trợ lý AI · Tri thức nhúng (${kb.elapsedMs.toFixed(1)} ms)` };
     }
   }
 
@@ -7760,7 +7760,7 @@ async function handleAiUserQuery(rawQ) {
     pred.top1?.intent === 'quake_disaster' ||
     (/\b(o do|noi do|tai do|the con|vay con)\b/.test(' ' + norm + ' ') && !!aiConvState.lastPlaceName)
   );
-  const loadingMsg = needsWeb ? appendAiMessage('bot', '⏳ ATMOS-MetLM v3 Pro đang tổng hợp đa nguồn trực tuyến…', '', { loading: true }) : null;
+  const loadingMsg = needsWeb ? appendAiMessage('bot', '⏳ Trợ lý AI đang tổng hợp đa nguồn trực tuyến…', '', { loading: true }) : null;
 
   try {
     const res = await resolveAiAnswerOnlineOrLocal(q);

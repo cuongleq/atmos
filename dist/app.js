@@ -111,7 +111,9 @@ var AtmosApp = (() => {
   var MODELS = report.models;
   var COLORS = ["#3479be", "#ce6b2f", "#648b39", "#8e5ba6", "#0f8f8f", "#a8324a", "#5c6b7a"];
   var AI_MODEL = { id: "ecmwf_aifs025_single", name: "ECMWF AIFS 0,25\xB0 (AI)", color: "#9333ea" };
+  var AI_HYBRID_COLOR = "#059669";
   var AI_BENCH = parseEmbeddedJson("ai-benchmark-data", { stub: true, results: [] });
+  var AI_MODELS = parseEmbeddedJson("ai-models-data", { stub: true, featureNames: [], stations: {}, pooled: {} });
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
   function restoreSavedPlace() {
@@ -138,6 +140,7 @@ var AtmosApp = (() => {
   var place = restoreSavedPlace() || { ...report.locations[0] };
   var requestId = 0;
   var calCache = /* @__PURE__ */ new Map();
+  var aiCache = /* @__PURE__ */ new Map();
   var fmt = (v, n = 1) => E.finite(v) ? v.toLocaleString("vi-VN", { minimumFractionDigits: n, maximumFractionDigits: n }) : "\u2014";
   var pct = (v, n = 0) => E.finite(v) ? fmt(v * 100, n) + " %" : "\u2014";
   var esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -474,6 +477,7 @@ var AtmosApp = (() => {
       return;
     }
     calCache.clear();
+    aiCache.clear();
     try {
       renderForecast();
       renderHourly24();
@@ -2274,21 +2278,209 @@ var AtmosApp = (() => {
     });
     return cells;
   }
+  function evalCompactTree(nodes, row) {
+    let idx = 0;
+    while (idx >= 0 && idx < nodes.length) {
+      const cur = nodes[idx];
+      if (cur.length === 1) return cur[0];
+      const fIdx = cur[0], thresh = cur[1], lIdx = cur[2], rIdx = cur[3], defLeft = cur[4];
+      const val = row[fIdx];
+      if (!Number.isFinite(val)) idx = defLeft ? lIdx : rIdx;
+      else idx = val <= thresh ? lIdx : rIdx;
+    }
+    return 0;
+  }
+  function pickAiBundle(variable) {
+    if (!AI_MODELS || AI_MODELS.stub) return null;
+    let best = null, bestKm = Infinity;
+    for (const [sid, st] of Object.entries(AI_MODELS.stations || {})) {
+      const b = st?.models?.[variable];
+      if (!b || !E.finite(st.lat) || !E.finite(st.lon)) continue;
+      const km = E.distanceKm(place, { lat: st.lat, lon: st.lon });
+      if (km <= 45 && km < bestKm) {
+        bestKm = km;
+        best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km)`, isPooled: false };
+      }
+    }
+    if (best) return best;
+    const pooled = AI_MODELS.pooled?.[variable];
+    if (pooled) {
+      return { bundle: pooled, sourceLabel: "AI g\u1ED9p 8 tr\u1EA1m WMO", isPooled: true };
+    }
+    return null;
+  }
+  function arrMedian(vals) {
+    if (!vals.length) return NaN;
+    const s = [...vals].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length & 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+  }
+  function arrSampleStd(vals) {
+    if (vals.length < 2) return 0;
+    let sum = 0;
+    for (const v of vals) sum += v;
+    const mean = sum / vals.length;
+    let sq = 0;
+    for (const v of vals) sq += (v - mean) ** 2;
+    return Math.sqrt(sq / (vals.length - 1));
+  }
+  function aiHybridFor(variable, times) {
+    if (!live || !times?.length) return null;
+    const key = `${variable}|${times.length}|${times[0]}`;
+    if (aiCache.has(key)) return aiCache.get(key);
+    const picked = pickAiBundle(variable);
+    const fNames = AI_MODELS?.featureNames;
+    if (!picked || !Array.isArray(fNames) || !fNames.length) {
+      aiCache.set(key, null);
+      return null;
+    }
+    const fIdx = new Map(fNames.map((name, idx) => [name, idx]));
+    const physIds = AI_MODELS.physicsModels || MODELS.map((m) => m.id);
+    const aiId = AI_MODELS.aiModel || AI_MODEL.id;
+    const targetByModel = {};
+    for (const id of physIds) targetByModel[id] = seriesFor(live.byId[id], variable, times);
+    const aifsTarget = live.ai ? seriesFor(live.ai, variable, times) : seriesFor(live.byId[aiId], variable, times);
+    const crossMap = {
+      x_temp: "temperature_2m",
+      x_rhum: "relative_humidity_2m",
+      x_wspd: "wind_speed_10m",
+      x_pres: "pressure_msl",
+      x_cloud: "cloud_cover",
+      x_prcp: "precipitation"
+    };
+    const allIds = [...physIds, aiId];
+    const crossMeans = {};
+    for (const [xKey, omVar] of Object.entries(crossMap)) {
+      const cols = allIds.map((id) => seriesFor(live.byId[id], omVar, times));
+      crossMeans[xKey] = times.map((_, i) => {
+        let s = 0, c = 0;
+        for (const col of cols) if (E.finite(col[i])) {
+          s += col[i];
+          c++;
+        }
+        return c ? s / c : NaN;
+      });
+    }
+    const physMeanArr = times.map((_, i) => {
+      const vals = [];
+      for (const id of physIds) {
+        const v = targetByModel[id][i];
+        if (E.finite(v)) vals.push(v);
+      }
+      if (!vals.length) return NaN;
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
+    });
+    const bundle = picked.bundle;
+    const base = bundle.linearBase;
+    const useLog = bundle.transform === "log1p";
+    const inv = (v) => useLog ? Math.expm1(Math.max(0, v)) : v;
+    const clip = (v) => {
+      let x = v;
+      if (bundle.clipLo != null) x = Math.max(bundle.clipLo, x);
+      if (bundle.clipHi != null) x = Math.min(bundle.clipHi, x);
+      return x;
+    };
+    const linearIdx = (base.cols || []).map((c) => fIdx.get(c));
+    const all8StdIdx = fIdx.get("all8_std");
+    const utcOffSec = live.base?.utc_offset_seconds ?? 0;
+    const series = times.map((t, i) => {
+      const physVals = [];
+      for (const id of physIds) {
+        const v = targetByModel[id][i];
+        if (E.finite(v)) physVals.push(v);
+      }
+      if (physVals.length < 2) return null;
+      const aifsV = E.finite(aifsTarget[i]) ? aifsTarget[i] : NaN;
+      const all8Vals = E.finite(aifsV) ? [...physVals, aifsV] : physVals;
+      const pMean = physMeanArr[i];
+      const pMed = arrMedian(physVals);
+      const pStd = arrSampleStd(physVals);
+      const pMin = Math.min(...physVals);
+      const pMax = Math.max(...physVals);
+      const a8Mean = all8Vals.reduce((a, b) => a + b, 0) / all8Vals.length;
+      const a8Std = arrSampleStd(all8Vals);
+      const utcMs = Date.parse(t + ":00Z") - utcOffSec * 1e3;
+      const hourUtc = Number.isFinite(utcMs) ? new Date(utcMs).getUTCHours() : 0;
+      const ang1 = 2 * Math.PI * hourUtc / 24;
+      const ang2 = 4 * Math.PI * hourUtc / 24;
+      const row = new Array(fNames.length).fill(NaN);
+      const set = (name, val) => {
+        const idx = fIdx.get(name);
+        if (idx != null) row[idx] = val;
+      };
+      for (const id of physIds) {
+        const v = targetByModel[id][i];
+        set("m_" + id, E.finite(v) ? v : NaN);
+      }
+      set("aifs_val", aifsV);
+      set("phys_mean", pMean);
+      set("phys_median", pMed);
+      set("phys_std", pStd);
+      set("phys_min", pMin);
+      set("phys_max", pMax);
+      set("aifs_minus_phys", E.finite(aifsV) && E.finite(pMean) ? aifsV - pMean : NaN);
+      set("all8_mean", a8Mean);
+      set("all8_std", a8Std);
+      for (const xKey of Object.keys(crossMap)) set(xKey, crossMeans[xKey][i]);
+      set("phys_diff_m3h", i >= 3 && E.finite(pMean) && E.finite(physMeanArr[i - 3]) ? pMean - physMeanArr[i - 3] : NaN);
+      set("phys_diff_p3h", i + 3 < times.length && E.finite(pMean) && E.finite(physMeanArr[i + 3]) ? physMeanArr[i + 3] - pMean : NaN);
+      set("sin_h", Math.sin(ang1));
+      set("cos_h", Math.cos(ang1));
+      set("sin_2h", Math.sin(ang2));
+      set("cos_2h", Math.cos(ang2));
+      let yBase = base.intercept;
+      for (let j = 0; j < linearIdx.length; j++) {
+        const colName = base.cols[j];
+        const idx = linearIdx[j];
+        let v = idx != null ? row[idx] : NaN;
+        if (!Number.isFinite(v)) v = base.impute[j];
+        else if (base.logModels && (colName.startsWith("m_") || colName === "aifs_val")) {
+          v = Math.log1p(Math.max(0, v));
+        }
+        yBase += base.weights[j] * ((v - base.means[j]) / base.stds[j]);
+      }
+      let treeSum = 0;
+      const wRes = bundle.wRes || 0;
+      if (wRes > 0 && Array.isArray(bundle.trees) && bundle.trees.length) {
+        for (const tree of bundle.trees) treeSum += evalCompactTree(tree, row);
+      }
+      const yHatT = yBase + wRes * treeSum;
+      const conf = bundle.conformal || { sFloor: 0.2, zLo: -1.28, zHi: 1.28 };
+      const spreadRaw = all8StdIdx != null && Number.isFinite(row[all8StdIdx]) ? row[all8StdIdx] : 0;
+      const spreadT = useLog ? Math.log1p(Math.max(0, spreadRaw)) : spreadRaw;
+      const s = Math.max(spreadT, conf.sFloor);
+      const p10 = clip(inv(yHatT + conf.zLo * s));
+      const median = clip(inv(yHatT));
+      const p90 = clip(inv(yHatT + conf.zHi * s));
+      return {
+        median,
+        p10: Math.min(p10, median),
+        p90: Math.max(p90, median)
+      };
+    });
+    const out = { sourceLabel: picked.sourceLabel, isPooled: picked.isPooled, series };
+    aiCache.set(key, out);
+    return out;
+  }
   function renderAiComparison() {
     const box = $("aiCompareBox");
     if (!box || !live) return;
-    if (!live.ai) {
-      box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu AI \xB7 ${esc(AI_MODEL.name)}</span><span class="ai-badge mild">T\u1EA1m thi\u1EBFu d\u1EEF li\u1EC7u</span></div><p class="small" style="margin:0">ECMWF AIFS 0,25\xB0 (AI) t\u1EA1m ch\u01B0a tr\u1EA3 d\u1EEF li\u1EC7u cho \u0111i\u1EC3m/th\u1EDDi \u0111i\u1EC3m n\xE0y \u2014 bi\u1EC3u \u0111\u1ED3 v\u1EABn d\xF9ng 7 h\u1EC7 th\u1ED1ng v\u1EADt l\xFD v\xE0 d\u1EA3i hi\u1EC7u ch\u1EC9nh ATMOS.</p>`;
-      return;
-    }
     const times = activeTimes(live.base).slice(0, 24);
     if (!times.length) {
       box.innerHTML = "";
       return;
     }
-    const aiT = seriesFor(live.ai, "temperature_2m", times).filter(E.finite);
-    const aiR = seriesFor(live.ai, "precipitation", times).filter(E.finite);
-    const aiW = seriesFor(live.ai, "wind_speed_10m", times).filter(E.finite);
+    const aiT = live.ai ? seriesFor(live.ai, "temperature_2m", times).filter(E.finite) : [];
+    const aiR = live.ai ? seriesFor(live.ai, "precipitation", times).filter(E.finite) : [];
+    const aiW = live.ai ? seriesFor(live.ai, "wind_speed_10m", times).filter(E.finite) : [];
+    const hybT = aiHybridFor("temperature_2m", times);
+    const hybR = aiHybridFor("precipitation", times);
+    const hybW = aiHybridFor("wind_speed_10m", times);
+    const hybTMean = hybT ? E.meanS(hybT.series.map((x) => x?.median).filter(E.finite)) : null;
+    const hybRSumArr = hybR ? hybR.series.map((x) => x?.median).filter(E.finite) : [];
+    const hybRSum = hybRSumArr.length ? hybRSumArr.reduce((s, v) => s + v, 0) : null;
+    const hybWMaxArr = hybW ? hybW.series.map((x) => x?.median).filter(E.finite) : [];
+    const hybWMax = hybWMaxArr.length ? Math.max(...hybWMaxArr) : null;
     const calT = calFor("temperature_2m").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
     const calR = calFor("precipitation").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
     const calW = calFor("wind_speed_10m").series.slice(0, times.length).map((x) => x?.median).filter(E.finite);
@@ -2297,9 +2489,10 @@ var AtmosApp = (() => {
     const calRSum = calR.length ? calR.reduce((s, v) => s + v, 0) : null;
     const aiWMax = aiW.length ? Math.max(...aiW) : null;
     const calWMax = calW.length ? Math.max(...calW) : null;
-    const dT = E.finite(aiTMean) && E.finite(calTMean) ? aiTMean - calTMean : null;
-    const dR = E.finite(aiRSum) && E.finite(calRSum) ? aiRSum - calRSum : null;
-    const dW = E.finite(aiWMax) && E.finite(calWMax) ? aiWMax - calWMax : null;
+    const refT = E.finite(hybTMean) ? hybTMean : aiTMean;
+    const refR = E.finite(hybRSum) ? hybRSum : aiRSum;
+    const dT = E.finite(refT) && E.finite(calTMean) ? refT - calTMean : null;
+    const dR = E.finite(refR) && E.finite(calRSum) ? refR - calRSum : null;
     let badgeCls = "agree", badgeTxt = "\u0110\u1ED3ng thu\u1EADn cao";
     if (dT != null && Math.abs(dT) >= 2.2 || dR != null && Math.abs(dR) >= 8) {
       badgeCls = "diverge";
@@ -2308,8 +2501,10 @@ var AtmosApp = (() => {
       badgeCls = "mild";
       badgeTxt = "Ch\xEAnh l\u1EC7ch nh\u1EB9";
     }
+    const hybSource = hybT?.sourceLabel || hybR?.sourceLabel || null;
+    const subTag = hybSource ? `<span class="ai-subtag">\u26A1 AI Hybrid: ${esc(hybSource)}</span>` : "";
     const signed = (v, u, d = 1) => !E.finite(v) ? "\u2014" : `${v >= 0 ? "+" : ""}${fmt(v, d)} ${u}`;
-    box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu tr\u1EF1c ti\u1EBFp 24h \xB7 ${esc(AI_MODEL.name)} vs T\u1ED5 h\u1EE3p hi\u1EC7u ch\u1EC9nh</span><span class="ai-badge ${badgeCls}">${badgeTxt}</span></div><div class="ai-grid"><div class="ai-cell"><small>Nhi\u1EC7t TB 24h (AI)</small><strong>${E.finite(aiTMean) ? fmt(aiTMean, 1) + " \xB0C" : "\u2014"}</strong><span>ATMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + " \xB0C" : "\u2014"} \xB7 \u0394 ${signed(dT, "\xB0C", 1)}</span></div><div class="ai-cell"><small>T\u1ED5ng m\u01B0a 24h (AI)</small><strong>${E.finite(aiRSum) ? fmt(aiRSum, 1) + " mm" : "\u2014"}</strong><span>ATMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + " mm" : "\u2014"} \xB7 \u0394 ${signed(dR, "mm", 1)}</span></div><div class="ai-cell"><small>Gi\xF3 c\u1EF1c \u0111\u1EA1i 24h (AI)</small><strong>${E.finite(aiWMax) ? fmt(aiWMax, 0) + " km/h" : "\u2014"}</strong><span>ATMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) + " km/h" : "\u2014"} \xB7 \u0394 ${signed(dW, "km/h", 0)}</span></div></div>`;
+    box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu tr\u1EF1c ti\u1EBFp 24h \xB7 AI Hybrid &amp; ECMWF AIFS vs EMOS${subTag}</span><span class="ai-badge ${badgeCls}">${badgeTxt}</span></div><div class="ai-grid"><div class="ai-cell"><small>Nhi\u1EC7t TB 24h</small><strong>\u26A1 ${E.finite(hybTMean) ? fmt(hybTMean, 1) + " \xB0C" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiTMean) ? fmt(aiTMean, 1) + "\xB0" : "\u2014"} \xB7 EMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + "\xB0" : "\u2014"} (${signed(dT, "\xB0C", 1)})</span></div><div class="ai-cell"><small>T\u1ED5ng m\u01B0a 24h</small><strong>\u26A1 ${E.finite(hybRSum) ? fmt(hybRSum, 1) + " mm" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiRSum) ? fmt(aiRSum, 1) + " mm" : "\u2014"} \xB7 EMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + " mm" : "\u2014"} (${signed(dR, "mm", 1)})</span></div><div class="ai-cell"><small>Gi\xF3 c\u1EF1c \u0111\u1EA1i 24h</small><strong>\u26A1 ${E.finite(hybWMax) ? fmt(hybWMax, 0) + " km/h" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiWMax) ? fmt(aiWMax, 0) : "\u2014"} \xB7 EMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) : "\u2014"} km/h</span></div></div>`;
   }
   function renderChart() {
     if (!live) return;
@@ -2321,6 +2516,7 @@ var AtmosApp = (() => {
     const full = calFor(variable).series;
     const cal = full.slice(0, horizon);
     const showBands = $("showBands").checked;
+    const showHyb = $("showAiHybrid") ? $("showAiHybrid").checked : true;
     if (spec.kind === "code") {
       renderCodeChart(view, cal);
       return;
@@ -2332,16 +2528,22 @@ var AtmosApp = (() => {
     const rows = MODELS.map((m) => seriesFor(live.byId[m.id], variable, view));
     const aiRow = live.ai ? seriesFor(live.ai, variable, view) : null;
     const hasAi = !!(aiRow && aiRow.some(E.finite));
-    $("legend").innerHTML = MODELS.map((m, i) => `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some((v) => !E.finite(v)) ? " \xB7 thi\u1EBFu" : ""}</span>`).join("") + (hasAi ? `<span class="legend-ai"><i style="background:${AI_MODEL.color}"></i>\u{1F916} ${esc(AI_MODEL.name)}</span>` : "") + `<span><i style="background:#172736"></i>D\u1EF1 b\xE1o \u0111\xE3 hi\u1EC7u ch\u1EC9nh</span>` + (showBands ? `<span><i class="band"></i>D\u1EA3i 10\u201390%</span>` : "");
+    const hybRes = showHyb ? aiHybridFor(variable, view) : null;
+    const hybSeries = hybRes?.series || null;
+    const hasHyb = !!(hybSeries && hybSeries.some((x) => x && E.finite(x.median)));
+    $("legend").innerHTML = MODELS.map((m, i) => `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some((v) => !E.finite(v)) ? " \xB7 thi\u1EBFu" : ""}</span>`).join("") + (hasAi ? `<span class="legend-ai"><i style="background:${AI_MODEL.color}"></i>\u{1F916} ${esc(AI_MODEL.name)}</span>` : "") + (hasHyb ? `<span class="legend-ai-hybrid"><i style="background:${AI_HYBRID_COLOR}"></i>\u26A1 AI Hybrid (LightGBM + Conformal)</span>` : "") + `<span><i style="background:#172736"></i>D\u1EF1 b\xE1o \u0111\xE3 hi\u1EC7u ch\u1EC9nh</span>` + (showBands ? `<span><i class="band"></i>D\u1EA3i 10\u201390%</span>` : "");
     const values = [];
     for (const r of rows) for (const v of r) if (E.finite(v)) values.push(v);
     if (hasAi) {
       for (const v of aiRow) if (E.finite(v)) values.push(v);
     }
+    if (hasHyb) {
+      for (const x of hybSeries) if (x && E.finite(x.median)) values.push(x.median);
+    }
     for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
-    drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null);
+    drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null, hasHyb ? hybSeries : null);
     const here = calibrationFor(variable, report.leads[0]);
-    $("spreadNote").textContent = cal.some(Boolean) ? "D\u1EA3i 10\u201390% l\xE0 ph\xE2n ph\u1ED1i hi\u1EC7u ch\u1EC9nh: \u0111\u1ED9 r\u1ED9ng \u0111\u01B0\u1EE3c m\xF4 h\xECnh h\xF3a t\u1EEB m\u1EE9c b\u1EA5t \u0111\u1ED3ng gi\u1EEFa c\xE1c h\u1EC7 th\u1ED1ng, kh\xF4ng ph\u1EA3i kho\u1EA3ng tin c\u1EADy th\u1ED1ng k\xEA c\u1EE7a m\u1ED9t m\xF4 h\xECnh \u0111\u01A1n. " + (here?.pooled ? "D\xF9ng b\u1EA3n g\u1ED9p do \u0111\u1ECBa \u0111i\u1EC3m ch\u01B0a c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng. " : "") + "Di chu\u1ED9t \u0111\u1EC3 xem t\u1EEBng gi\u1EDD." : "Kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh cho bi\u1EBFn n\xE0y t\u1EA1i \u0111\u1ECBa \u0111i\u1EC3m \u0111\xE3 ch\u1ECDn.";
+    $("spreadNote").textContent = cal.some(Boolean) ? "D\u1EA3i 10\u201390% l\xE0 ph\xE2n ph\u1ED1i hi\u1EC7u ch\u1EC9nh: \u0111\u1ED9 r\u1ED9ng \u0111\u01B0\u1EE3c m\xF4 h\xECnh h\xF3a t\u1EEB m\u1EE9c b\u1EA5t \u0111\u1ED3ng gi\u1EEFa c\xE1c h\u1EC7 th\u1ED1ng, kh\xF4ng ph\u1EA3i kho\u1EA3ng tin c\u1EADy th\u1ED1ng k\xEA c\u1EE7a m\u1ED9t m\xF4 h\xECnh \u0111\u01A1n. " + (hasHyb ? `\u0110\u01B0\u1EDDng xanh ng\u1ECDc (\u26A1 AI Hybrid) suy lu\u1EADn tr\u1EF1c ti\u1EBFp tr\xEAn tr\xECnh duy\u1EC7t theo b\u1ED9 tham s\u1ED1 ${hybRes.sourceLabel}. ` : "") + (here?.pooled ? "D\xF9ng b\u1EA3n g\u1ED9p do \u0111\u1ECBa \u0111i\u1EC3m ch\u01B0a c\xF3 hi\u1EC7u ch\u1EC9nh ri\xEAng. " : "") + "Di chu\u1ED9t \u0111\u1EC3 xem t\u1EEBng gi\u1EDD." : "Kh\xF4ng c\xF3 hi\u1EC7u ch\u1EC9nh cho bi\u1EBFn n\xE0y t\u1EA1i \u0111\u1ECBa \u0111i\u1EC3m \u0111\xE3 ch\u1ECDn.";
   }
   function renderCodeChart(view, cal) {
     const cells = view.map((t, i) => {
@@ -2370,7 +2572,7 @@ var AtmosApp = (() => {
     $("chart").innerHTML = `<div class="code-timeline">${cells}</div>` + legend;
     $("spreadNote").textContent = "H\u01B0\u1EDBng gi\xF3 l\xE0 \u0111\u1EA1i l\u01B0\u1EE3ng v\xF2ng: 359\xB0 v\xE0 1\xB0 l\xE0 hai h\u01B0\u1EDBng g\u1EA7n nhau, n\xEAn kh\xF4ng v\u1EBD \u0111\u01B0\u1EDDng th\u1EB3ng qua 0\xB0. Bi\u1EC3u \u0111\u1ED3 hi\u1EC3n th\u1ECB h\u01B0\u1EDBng v\xE0 t\u1ED1c \u0111\u1ED9 theo gi\u1EDD.";
   }
-  function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null) {
+  function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null, hybSeries = null) {
     if (!values.length) {
       $("chart").textContent = "Kh\xF4ng c\xF3 d\u1EEF li\u1EC7u cho bi\u1EBFn n\xE0y.";
       return;
@@ -2431,6 +2633,21 @@ var AtmosApp = (() => {
         svg += `<path d="${dAi}" fill="none" stroke="${AI_MODEL.color}" stroke-width="2.4" stroke-dasharray="6 3" opacity="0.95"/>`;
       }
     }
+    if (hybSeries) {
+      let dHyb = "", openHyb = false;
+      hybSeries.forEach((pt, i) => {
+        const v = pt?.median;
+        if (!E.finite(v)) {
+          openHyb = false;
+          return;
+        }
+        dHyb += (openHyb ? "L" : "M") + x(i).toFixed(2) + " " + y(v).toFixed(2) + " ";
+        openHyb = true;
+      });
+      if (dHyb) {
+        svg += `<path d="${dHyb}" fill="none" stroke="${AI_HYBRID_COLOR}" stroke-width="2.6" opacity="0.95"/>`;
+      }
+    }
     let d = "", open = false;
     for (let i = 0; i < times.length; i++) {
       if (!cal[i]) {
@@ -2448,8 +2665,10 @@ var AtmosApp = (() => {
     const dg = spec.digits;
     times.forEach((t, i) => {
       const c = cal[i];
+      const hyb = hybSeries?.[i];
       const title = t.replace("T", " ") + "\n" + MODELS.map((m, j) => m.name + ": " + fmt(rows[j][i], dg)).join("\n") + (aiRow && E.finite(aiRow[i]) ? `
-\u{1F916} ${AI_MODEL.name}: ${fmt(aiRow[i], dg)}` : "") + (c ? `
+\u{1F916} ${AI_MODEL.name}: ${fmt(aiRow[i], dg)}` : "") + (hyb && E.finite(hyb.median) ? `
+\u26A1 AI Hybrid: ${fmt(hyb.median, dg)} (10\u201390%: ${fmt(hyb.p10, dg)} \u2013 ${fmt(hyb.p90, dg)})` : "") + (c ? `
 Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u2013 ${fmt(c.p90, dg)})` : "");
       svg += `<rect x="${x(i) - 3}" y="${pad.t}" width="6" height="${H - pad.t - pad.b}" fill="transparent"><title>${esc(title)}</title></rect>`;
     });
@@ -2982,17 +3201,18 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const sp = AI_BENCH.split || {};
     if (tag) tag.textContent = `${h.stations || 0} TR\u1EA0M WMO \xB7 ${fmt(h.totalTestHours || 0, 0)} GI\u1EDC TEST`;
     const signedPct = (v) => E.finite(v) ? `${v >= 0 ? "+" : ""}${fmt(v, 1)}%` : "\u2014";
-    sum.innerHTML = `<div class="ai-bench-kpis"><div class="metric"><span class="small">Tr\u1EA1m th\u1EF1c \u0111o WMO</span><strong>${h.stations || 0} tr\u1EA1m</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} gi\u1EDD ki\u1EC3m th\u1EED ngo\xE0i m\u1EABu</span></div><div class="metric"><span class="small">AI LightGBM vs TB 7 V\u1EADt l\xFD</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">C\u1EA3i thi\u1EC7n RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div><div class="metric"><span class="small">AI LightGBM vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">V\u01B0\u1EE3t tuy\u1EBFn t\xEDnh: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div><div class="metric"><span class="small">\u0110\u1ED9 ph\u1EE7 d\u1EA3i 10\u201390% th\u1EF1c t\u1EBF</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS th\u1EAFng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div></div>`;
+    sum.innerHTML = `<div class="ai-bench-kpis"><div class="metric"><span class="small">Tr\u1EA1m th\u1EF1c \u0111o WMO (12 th\xE1ng)</span><strong>${h.stations || 0} tr\u1EA1m</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} gi\u1EDD ki\u1EC3m th\u1EED ngo\xE0i m\u1EABu</span></div><div class="metric"><span class="small">AI Hybrid vs TB 7 V\u1EADt l\xFD</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">C\u1EA3i thi\u1EC7n RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div><div class="metric"><span class="small">AI Hybrid vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">V\u01B0\u1EE3t tuy\u1EBFn t\xEDnh: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div><div class="metric"><span class="small">Ph\u1EE7 Conformal 10\u201390%</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS th\u1EAFng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div></div>`;
     const fmtR = (m, key, dg = 2) => {
       const val = m?.[key]?.rmse;
       return E.finite(val) ? fmt(val, dg) : "\u2014";
     };
-    wrap.innerHTML = `<table><thead><tr><th>Tr\u1EA1m WMO</th><th>Bi\u1EBFn</th><th>Gi\u1EDD test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 V\u1EADt l\xFD</th><th>EMOS Ridge</th><th>AI LightGBM</th><th>AI vs TB7</th><th>Ph\u1EE7 80%</th></tr></thead><tbody>` + AI_BENCH.results.map((r) => {
+    wrap.innerHTML = `<table><thead><tr><th>Tr\u1EA1m WMO</th><th>Bi\u1EBFn</th><th>Gi\u1EDD test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 V\u1EADt l\xFD</th><th>EMOS Ridge</th><th>AI Hybrid</th><th>AI vs TB7</th><th>Ph\u1EE7 80%</th></tr></thead><tbody>` + AI_BENCH.results.map((r) => {
       const m = r.methods || {};
+      const aiKey = m.ai_hybrid ? "ai_hybrid" : "ai_lgbm";
       const sk = r.skillAiVsEqualPct;
       const cls = E.finite(sk) && sk > 0 ? "pos" : "neg";
       const rainTip = r.rainEvents ? ` \xB7 CSI ${fmt(r.rainEvents.csi, 2)}, BSS ${fmt(r.rainEvents.bss, 2)}` : "";
-      return `<tr><td><strong>${esc(r.stationName || r.stationId)}</strong></td><td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || "")})${rainTip}</span></td><td>${fmt(r.nTest, 0)}</td><td>${fmtR(m, "ecmwf_ifs")}</td><td>${fmtR(m, "ecmwf_aifs")}</td><td>${fmtR(m, "equal_weight")}</td><td>${fmtR(m, "emos_ridge")}</td><td><strong>${fmtR(m, "ai_lgbm")}</strong></td><td class="${cls}">${signedPct(sk)}</td><td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + "%" : "\u2014"}</td></tr>`;
+      return `<tr><td><strong>${esc(r.stationName || r.stationId)}</strong></td><td>${esc(r.label || r.variable)} <span class="tiny">(${esc(r.unit || "")})${rainTip}</span></td><td>${fmt(r.nTest, 0)}</td><td>${fmtR(m, "ecmwf_ifs")}</td><td>${fmtR(m, "ecmwf_aifs")}</td><td>${fmtR(m, "equal_weight")}</td><td>${fmtR(m, "emos_ridge")}</td><td><strong>${fmtR(m, aiKey)}</strong></td><td class="${cls}">${signedPct(sk)}</td><td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + "%" : "\u2014"}</td></tr>`;
     }).join("") + `</tbody></table>`;
     if (note) {
       note.textContent = `Ngu\u1ED3n \u0111\u1ED1i chi\u1EBFu: ${AI_BENCH.groundTruthSource || "Meteostat WMO"} \xB7 D\u1EF1 b\xE1o \u0111\u1EA7u v\xE0o: ${AI_BENCH.forecastSource || "Open-Meteo Previous-Runs"}. T\xE1ch th\u1EDDi gian nghi\xEAm ng\u1EB7t: hu\u1EA5n luy\u1EC7n \u2264 ${sp.train_end || "\u2014"}, b\u1ECF tr\u1ED1ng c\xE1ch ly ${sp.purge_days ?? 7} ng\xE0y, ch\u1EA5m \u0111\u1ED9c l\u1EADp t\u1EEB ${sp.test_start || "\u2014"} \u2192 ${sp.test_end || "\u2014"}.`;
@@ -3010,10 +3230,11 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (!live) return;
     const times = activeTimes(live.base);
     const offsets = forecastOffsetSeries(times);
-    const raw = {}, rawAi = {};
+    const raw = {}, rawAi = {}, rawHyb = {};
     for (const v of LIVE_VARS) {
       raw[v] = MODELS.map((m) => seriesFor(live.byId[m.id], v, times));
       rawAi[v] = live.ai ? seriesFor(live.ai, v, times) : null;
+      rawHyb[v] = aiHybridFor(v, times)?.series || null;
     }
     const header = ["time_local", "timezone", "hours_ahead"];
     for (const v of LIVE_VARS) {
@@ -3021,6 +3242,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       header.push(`${v}_median`, `${v}_p10`, `${v}_p90`);
       MODELS.forEach((m) => header.push(`${v}_${m.id}`));
       header.push(`${v}_${AI_MODEL.id}`);
+      header.push(`${v}_ai_hybrid`);
     }
     const lines = [header.join(",")];
     times.forEach((t, i) => {
@@ -3032,6 +3254,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         row.push(put(c?.median), put(c?.p10), put(c?.p90));
         for (const arr of raw[v]) row.push(put(arr[i]));
         row.push(put(rawAi[v]?.[i]));
+        row.push(put(rawHyb[v]?.[i]?.median));
       }
       lines.push(row.join(","));
     });
@@ -4993,6 +5216,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (hor) hor.onchange = () => renderChart();
     const bands = $("showBands");
     if (bands) bands.onchange = () => renderChart();
+    const aiHybToggle = $("showAiHybrid");
+    if (aiHybToggle) aiHybToggle.onchange = () => renderChart();
     const reloadNewsBtn = $("btnReloadNews");
     if (reloadNewsBtn) reloadNewsBtn.onclick = () => fetchLatestNchmf();
   }

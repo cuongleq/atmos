@@ -243,6 +243,15 @@ async function assembleHtml() {
   }
   const aiBenchStr = JSON.stringify(aiBench).replace(/</g, '\\u003c');
   html = html.replace('/*AI_BENCHMARK_JSON*/', () => aiBenchStr);
+
+  // AI hybrid browser inference models (optional)
+  const aiModelsPath = join(DIST, 'ai-models.json');
+  let aiModels = { stub: true, featureNames: [], stations: {}, pooled: {} };
+  if (existsSync(aiModelsPath)) {
+    aiModels = JSON.parse(readFileSync(aiModelsPath, 'utf8'));
+  }
+  const aiModelsStr = JSON.stringify(aiModels).replace(/</g, '\\u003c');
+  html = html.replace('/*AI_MODELS_JSON*/', () => aiModelsStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

@@ -84,7 +84,9 @@ let NCHMF = parseEmbeddedJson('nchmf-data', { collectedAt: null, categories: [] 
 const MODELS = report.models;
 const COLORS = ['#3479be', '#ce6b2f', '#648b39', '#8e5ba6', '#0f8f8f', '#a8324a', '#5c6b7a'];
 const AI_MODEL = { id: 'ecmwf_aifs025_single', name: 'ECMWF AIFS 0,25° (AI)', color: '#9333ea' };
+const AI_HYBRID_COLOR = '#059669';
 let AI_BENCH = parseEmbeddedJson('ai-benchmark-data', { stub: true, results: [] });
+const AI_MODELS = parseEmbeddedJson('ai-models-data', { stub: true, featureNames: [], stations: {}, pooled: {} });
 const CODE_FALLBACK_FIELDS = ['cloud_cover', 'precipitation', 'wind_speed_10m', 'apparent_temperature', 'relative_humidity_2m'];
 const VAR_LIST = Object.keys(report.variables);
 
@@ -112,6 +114,7 @@ let live = null, place = restoreSavedPlace() || { ...report.locations[0] }, requ
 // Per-variable calibrated series for the current forecast, reused by the charts,
 // the parameter grid and the CSV export so all three agree exactly.
 const calCache = new Map();
+const aiCache = new Map();
 
 /* ---------- small helpers ---------- */
 
@@ -448,6 +451,7 @@ async function loadForecast() {
     return;
   }
   calCache.clear();
+  aiCache.clear();
   try {
     renderForecast();
     renderHourly24();
@@ -2626,19 +2630,224 @@ function diurnalStrip(cal, view, spec) {
   return cells;
 }
 
+function evalCompactTree(nodes, row) {
+  let idx = 0;
+  while (idx >= 0 && idx < nodes.length) {
+    const cur = nodes[idx];
+    if (cur.length === 1) return cur[0];
+    const fIdx = cur[0], thresh = cur[1], lIdx = cur[2], rIdx = cur[3], defLeft = cur[4];
+    const val = row[fIdx];
+    if (!Number.isFinite(val)) idx = defLeft ? lIdx : rIdx;
+    else idx = val <= thresh ? lIdx : rIdx;
+  }
+  return 0;
+}
+
+function pickAiBundle(variable) {
+  if (!AI_MODELS || AI_MODELS.stub) return null;
+  let best = null, bestKm = Infinity;
+  for (const [sid, st] of Object.entries(AI_MODELS.stations || {})) {
+    const b = st?.models?.[variable];
+    if (!b || !E.finite(st.lat) || !E.finite(st.lon)) continue;
+    const km = E.distanceKm(place, { lat: st.lat, lon: st.lon });
+    if (km <= 45 && km < bestKm) {
+      bestKm = km;
+      best = { bundle: b, sourceLabel: `${st.name || sid} (${Math.round(km)} km)`, isPooled: false };
+    }
+  }
+  if (best) return best;
+  const pooled = AI_MODELS.pooled?.[variable];
+  if (pooled) {
+    return { bundle: pooled, sourceLabel: 'AI gộp 8 trạm WMO', isPooled: true };
+  }
+  return null;
+}
+
+function arrMedian(vals) {
+  if (!vals.length) return NaN;
+  const s = [...vals].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length & 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+}
+
+function arrSampleStd(vals) {
+  if (vals.length < 2) return 0;
+  let sum = 0;
+  for (const v of vals) sum += v;
+  const mean = sum / vals.length;
+  let sq = 0;
+  for (const v of vals) sq += (v - mean) ** 2;
+  return Math.sqrt(sq / (vals.length - 1));
+}
+
+function aiHybridFor(variable, times) {
+  if (!live || !times?.length) return null;
+  const key = `${variable}|${times.length}|${times[0]}`;
+  if (aiCache.has(key)) return aiCache.get(key);
+
+  const picked = pickAiBundle(variable);
+  const fNames = AI_MODELS?.featureNames;
+  if (!picked || !Array.isArray(fNames) || !fNames.length) {
+    aiCache.set(key, null);
+    return null;
+  }
+  const fIdx = new Map(fNames.map((name, idx) => [name, idx]));
+  const physIds = AI_MODELS.physicsModels || MODELS.map(m => m.id);
+  const aiId = AI_MODELS.aiModel || AI_MODEL.id;
+  const targetByModel = {};
+  for (const id of physIds) targetByModel[id] = seriesFor(live.byId[id], variable, times);
+  const aifsTarget = live.ai ? seriesFor(live.ai, variable, times) : seriesFor(live.byId[aiId], variable, times);
+
+  const crossMap = {
+    x_temp: 'temperature_2m',
+    x_rhum: 'relative_humidity_2m',
+    x_wspd: 'wind_speed_10m',
+    x_pres: 'pressure_msl',
+    x_cloud: 'cloud_cover',
+    x_prcp: 'precipitation',
+  };
+  const allIds = [...physIds, aiId];
+  const crossMeans = {};
+  for (const [xKey, omVar] of Object.entries(crossMap)) {
+    const cols = allIds.map(id => seriesFor(live.byId[id], omVar, times));
+    crossMeans[xKey] = times.map((_, i) => {
+      let s = 0, c = 0;
+      for (const col of cols) if (E.finite(col[i])) { s += col[i]; c++; }
+      return c ? s / c : NaN;
+    });
+  }
+
+  const physMeanArr = times.map((_, i) => {
+    const vals = [];
+    for (const id of physIds) {
+      const v = targetByModel[id][i];
+      if (E.finite(v)) vals.push(v);
+    }
+    if (!vals.length) return NaN;
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
+  });
+
+  const bundle = picked.bundle;
+  const base = bundle.linearBase;
+  const useLog = bundle.transform === 'log1p';
+  const inv = v => (useLog ? Math.expm1(Math.max(0, v)) : v);
+  const clip = v => {
+    let x = v;
+    if (bundle.clipLo != null) x = Math.max(bundle.clipLo, x);
+    if (bundle.clipHi != null) x = Math.min(bundle.clipHi, x);
+    return x;
+  };
+  const linearIdx = (base.cols || []).map(c => fIdx.get(c));
+  const all8StdIdx = fIdx.get('all8_std');
+  const utcOffSec = live.base?.utc_offset_seconds ?? 0;
+
+  const series = times.map((t, i) => {
+    const physVals = [];
+    for (const id of physIds) {
+      const v = targetByModel[id][i];
+      if (E.finite(v)) physVals.push(v);
+    }
+    if (physVals.length < 2) return null;
+
+    const aifsV = E.finite(aifsTarget[i]) ? aifsTarget[i] : NaN;
+    const all8Vals = E.finite(aifsV) ? [...physVals, aifsV] : physVals;
+    const pMean = physMeanArr[i];
+    const pMed = arrMedian(physVals);
+    const pStd = arrSampleStd(physVals);
+    const pMin = Math.min(...physVals);
+    const pMax = Math.max(...physVals);
+    const a8Mean = all8Vals.reduce((a, b) => a + b, 0) / all8Vals.length;
+    const a8Std = arrSampleStd(all8Vals);
+
+    const utcMs = Date.parse(t + ':00Z') - utcOffSec * 1000;
+    const hourUtc = Number.isFinite(utcMs) ? new Date(utcMs).getUTCHours() : 0;
+    const ang1 = (2 * Math.PI * hourUtc) / 24;
+    const ang2 = (4 * Math.PI * hourUtc) / 24;
+
+    const row = new Array(fNames.length).fill(NaN);
+    const set = (name, val) => {
+      const idx = fIdx.get(name);
+      if (idx != null) row[idx] = val;
+    };
+    for (const id of physIds) {
+      const v = targetByModel[id][i];
+      set('m_' + id, E.finite(v) ? v : NaN);
+    }
+    set('aifs_val', aifsV);
+    set('phys_mean', pMean);
+    set('phys_median', pMed);
+    set('phys_std', pStd);
+    set('phys_min', pMin);
+    set('phys_max', pMax);
+    set('aifs_minus_phys', E.finite(aifsV) && E.finite(pMean) ? aifsV - pMean : NaN);
+    set('all8_mean', a8Mean);
+    set('all8_std', a8Std);
+    for (const xKey of Object.keys(crossMap)) set(xKey, crossMeans[xKey][i]);
+    set('phys_diff_m3h', i >= 3 && E.finite(pMean) && E.finite(physMeanArr[i - 3]) ? pMean - physMeanArr[i - 3] : NaN);
+    set('phys_diff_p3h', i + 3 < times.length && E.finite(pMean) && E.finite(physMeanArr[i + 3]) ? physMeanArr[i + 3] - pMean : NaN);
+    set('sin_h', Math.sin(ang1));
+    set('cos_h', Math.cos(ang1));
+    set('sin_2h', Math.sin(ang2));
+    set('cos_2h', Math.cos(ang2));
+
+    let yBase = base.intercept;
+    for (let j = 0; j < linearIdx.length; j++) {
+      const colName = base.cols[j];
+      const idx = linearIdx[j];
+      let v = idx != null ? row[idx] : NaN;
+      if (!Number.isFinite(v)) v = base.impute[j];
+      else if (base.logModels && (colName.startsWith('m_') || colName === 'aifs_val')) {
+        v = Math.log1p(Math.max(0, v));
+      }
+      yBase += base.weights[j] * ((v - base.means[j]) / base.stds[j]);
+    }
+
+    let treeSum = 0;
+    const wRes = bundle.wRes || 0;
+    if (wRes > 0 && Array.isArray(bundle.trees) && bundle.trees.length) {
+      for (const tree of bundle.trees) treeSum += evalCompactTree(tree, row);
+    }
+    const yHatT = yBase + wRes * treeSum;
+
+    const conf = bundle.conformal || { sFloor: 0.2, zLo: -1.28, zHi: 1.28 };
+    const spreadRaw = all8StdIdx != null && Number.isFinite(row[all8StdIdx]) ? row[all8StdIdx] : 0;
+    const spreadT = useLog ? Math.log1p(Math.max(0, spreadRaw)) : spreadRaw;
+    const s = Math.max(spreadT, conf.sFloor);
+
+    const p10 = clip(inv(yHatT + conf.zLo * s));
+    const median = clip(inv(yHatT));
+    const p90 = clip(inv(yHatT + conf.zHi * s));
+    return {
+      median,
+      p10: Math.min(p10, median),
+      p90: Math.max(p90, median),
+    };
+  });
+
+  const out = { sourceLabel: picked.sourceLabel, isPooled: picked.isPooled, series };
+  aiCache.set(key, out);
+  return out;
+}
+
 function renderAiComparison() {
   const box = $('aiCompareBox');
   if (!box || !live) return;
-  if (!live.ai) {
-    box.innerHTML = `<div class="ai-head"><span class="ai-title">🤖 Đối chiếu AI · ${esc(AI_MODEL.name)}</span><span class="ai-badge mild">Tạm thiếu dữ liệu</span></div>` +
-      `<p class="small" style="margin:0">ECMWF AIFS 0,25° (AI) tạm chưa trả dữ liệu cho điểm/thời điểm này — biểu đồ vẫn dùng 7 hệ thống vật lý và dải hiệu chỉnh ATMOS.</p>`;
-    return;
-  }
   const times = activeTimes(live.base).slice(0, 24);
   if (!times.length) { box.innerHTML = ''; return; }
-  const aiT = seriesFor(live.ai, 'temperature_2m', times).filter(E.finite);
-  const aiR = seriesFor(live.ai, 'precipitation', times).filter(E.finite);
-  const aiW = seriesFor(live.ai, 'wind_speed_10m', times).filter(E.finite);
+
+  const aiT = live.ai ? seriesFor(live.ai, 'temperature_2m', times).filter(E.finite) : [];
+  const aiR = live.ai ? seriesFor(live.ai, 'precipitation', times).filter(E.finite) : [];
+  const aiW = live.ai ? seriesFor(live.ai, 'wind_speed_10m', times).filter(E.finite) : [];
+
+  const hybT = aiHybridFor('temperature_2m', times);
+  const hybR = aiHybridFor('precipitation', times);
+  const hybW = aiHybridFor('wind_speed_10m', times);
+  const hybTMean = hybT ? E.meanS(hybT.series.map(x => x?.median).filter(E.finite)) : null;
+  const hybRSumArr = hybR ? hybR.series.map(x => x?.median).filter(E.finite) : [];
+  const hybRSum = hybRSumArr.length ? hybRSumArr.reduce((s, v) => s + v, 0) : null;
+  const hybWMaxArr = hybW ? hybW.series.map(x => x?.median).filter(E.finite) : [];
+  const hybWMax = hybWMaxArr.length ? Math.max(...hybWMaxArr) : null;
+
   const calT = calFor('temperature_2m').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
   const calR = calFor('precipitation').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
   const calW = calFor('wind_speed_10m').series.slice(0, times.length).map(x => x?.median).filter(E.finite);
@@ -2649,9 +2858,10 @@ function renderAiComparison() {
   const aiWMax = aiW.length ? Math.max(...aiW) : null;
   const calWMax = calW.length ? Math.max(...calW) : null;
 
-  const dT = (E.finite(aiTMean) && E.finite(calTMean)) ? aiTMean - calTMean : null;
-  const dR = (E.finite(aiRSum) && E.finite(calRSum)) ? aiRSum - calRSum : null;
-  const dW = (E.finite(aiWMax) && E.finite(calWMax)) ? aiWMax - calWMax : null;
+  const refT = E.finite(hybTMean) ? hybTMean : aiTMean;
+  const refR = E.finite(hybRSum) ? hybRSum : aiRSum;
+  const dT = (E.finite(refT) && E.finite(calTMean)) ? refT - calTMean : null;
+  const dR = (E.finite(refR) && E.finite(calRSum)) ? refR - calRSum : null;
 
   let badgeCls = 'agree', badgeTxt = 'Đồng thuận cao';
   if ((dT != null && Math.abs(dT) >= 2.2) || (dR != null && Math.abs(dR) >= 8)) {
@@ -2659,16 +2869,18 @@ function renderAiComparison() {
   } else if ((dT != null && Math.abs(dT) >= 1.2) || (dR != null && Math.abs(dR) >= 3)) {
     badgeCls = 'mild'; badgeTxt = 'Chênh lệch nhẹ';
   }
+  const hybSource = hybT?.sourceLabel || hybR?.sourceLabel || null;
+  const subTag = hybSource ? `<span class="ai-subtag">⚡ AI Hybrid: ${esc(hybSource)}</span>` : '';
   const signed = (v, u, d = 1) => !E.finite(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, d)} ${u}`;
   box.innerHTML =
     `<div class="ai-head">` +
-      `<span class="ai-title">🤖 Đối chiếu trực tiếp 24h · ${esc(AI_MODEL.name)} vs Tổ hợp hiệu chỉnh</span>` +
+      `<span class="ai-title">🤖 Đối chiếu trực tiếp 24h · AI Hybrid &amp; ECMWF AIFS vs EMOS${subTag}</span>` +
       `<span class="ai-badge ${badgeCls}">${badgeTxt}</span>` +
     `</div>` +
     `<div class="ai-grid">` +
-      `<div class="ai-cell"><small>Nhiệt TB 24h (AI)</small><strong>${E.finite(aiTMean) ? fmt(aiTMean, 1) + ' °C' : '—'}</strong><span>ATMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + ' °C' : '—'} · Δ ${signed(dT, '°C', 1)}</span></div>` +
-      `<div class="ai-cell"><small>Tổng mưa 24h (AI)</small><strong>${E.finite(aiRSum) ? fmt(aiRSum, 1) + ' mm' : '—'}</strong><span>ATMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + ' mm' : '—'} · Δ ${signed(dR, 'mm', 1)}</span></div>` +
-      `<div class="ai-cell"><small>Gió cực đại 24h (AI)</small><strong>${E.finite(aiWMax) ? fmt(aiWMax, 0) + ' km/h' : '—'}</strong><span>ATMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) + ' km/h' : '—'} · Δ ${signed(dW, 'km/h', 0)}</span></div>` +
+      `<div class="ai-cell"><small>Nhiệt TB 24h</small><strong>⚡ ${E.finite(hybTMean) ? fmt(hybTMean, 1) + ' °C' : '—'}</strong><span>AIFS thô: ${E.finite(aiTMean) ? fmt(aiTMean, 1) + '°' : '—'} · EMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + '°' : '—'} (${signed(dT, '°C', 1)})</span></div>` +
+      `<div class="ai-cell"><small>Tổng mưa 24h</small><strong>⚡ ${E.finite(hybRSum) ? fmt(hybRSum, 1) + ' mm' : '—'}</strong><span>AIFS thô: ${E.finite(aiRSum) ? fmt(aiRSum, 1) + ' mm' : '—'} · EMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + ' mm' : '—'} (${signed(dR, 'mm', 1)})</span></div>` +
+      `<div class="ai-cell"><small>Gió cực đại 24h</small><strong>⚡ ${E.finite(hybWMax) ? fmt(hybWMax, 0) + ' km/h' : '—'}</strong><span>AIFS thô: ${E.finite(aiWMax) ? fmt(aiWMax, 0) : '—'} · EMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) : '—'} km/h</span></div>` +
     `</div>`;
 }
 
@@ -2682,6 +2894,7 @@ function renderChart() {
   const full = calFor(variable).series;
   const cal = full.slice(0, horizon);
   const showBands = $('showBands').checked;
+  const showHyb = $('showAiHybrid') ? $('showAiHybrid').checked : true;
 
   if (spec.kind === 'code') { renderCodeChart(view, cal); return; }
   if (spec.kind === 'direction') { renderDirectionChart(view, cal); return; }
@@ -2689,22 +2902,28 @@ function renderChart() {
   const rows = MODELS.map(m => seriesFor(live.byId[m.id], variable, view));
   const aiRow = live.ai ? seriesFor(live.ai, variable, view) : null;
   const hasAi = !!(aiRow && aiRow.some(E.finite));
+  const hybRes = showHyb ? aiHybridFor(variable, view) : null;
+  const hybSeries = hybRes?.series || null;
+  const hasHyb = !!(hybSeries && hybSeries.some(x => x && E.finite(x.median)));
 
   $('legend').innerHTML = MODELS.map((m, i) =>
     `<span><i style="background:${COLORS[i]}"></i>${esc(m.name)}${rows[i].some(v => !E.finite(v)) ? ' · thiếu' : ''}</span>`).join('')
     + (hasAi ? `<span class="legend-ai"><i style="background:${AI_MODEL.color}"></i>🤖 ${esc(AI_MODEL.name)}</span>` : '')
+    + (hasHyb ? `<span class="legend-ai-hybrid"><i style="background:${AI_HYBRID_COLOR}"></i>⚡ AI Hybrid (LightGBM + Conformal)</span>` : '')
     + `<span><i style="background:#172736"></i>Dự báo đã hiệu chỉnh</span>`
     + (showBands ? `<span><i class="band"></i>Dải 10–90%</span>` : '');
 
   const values = [];
   for (const r of rows) for (const v of r) if (E.finite(v)) values.push(v);
   if (hasAi) for (const v of aiRow) if (E.finite(v)) values.push(v);
+  if (hasHyb) for (const x of hybSeries) if (x && E.finite(x.median)) values.push(x.median);
   for (const r of cal) if (r) values.push(r.p10, r.p90, r.median);
-  drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null);
+  drawChart(view, rows, cal, values, spec, showBands, variable, hasAi ? aiRow : null, hasHyb ? hybSeries : null);
 
   const here = calibrationFor(variable, report.leads[0]);
   $('spreadNote').textContent = cal.some(Boolean)
     ? 'Dải 10–90% là phân phối hiệu chỉnh: độ rộng được mô hình hóa từ mức bất đồng giữa các hệ thống, không phải khoảng tin cậy thống kê của một mô hình đơn. '
+    + (hasHyb ? `Đường xanh ngọc (⚡ AI Hybrid) suy luận trực tiếp trên trình duyệt theo bộ tham số ${hybRes.sourceLabel}. ` : '')
     + (here?.pooled ? 'Dùng bản gộp do địa điểm chưa có hiệu chỉnh riêng. ' : '')
     + 'Di chuột để xem từng giờ.'
     : 'Không có hiệu chỉnh cho biến này tại địa điểm đã chọn.';
@@ -2750,7 +2969,7 @@ function renderDirectionChart(view, cal) {
   $('spreadNote').textContent = 'Hướng gió là đại lượng vòng: 359° và 1° là hai hướng gần nhau, nên không vẽ đường thẳng qua 0°. Biểu đồ hiển thị hướng và tốc độ theo giờ.';
 }
 
-function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null) {
+function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = null, hybSeries = null) {
   if (!values.length) { $('chart').textContent = 'Không có dữ liệu cho biến này.'; return; }
   const W = 1040, H = 300, pad = { l: 56, r: 16, t: 18, b: 44 };
   let lo = Math.min(...values), hi = Math.max(...values);
@@ -2808,6 +3027,19 @@ function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = 
     }
   }
 
+  if (hybSeries) {
+    let dHyb = '', openHyb = false;
+    hybSeries.forEach((pt, i) => {
+      const v = pt?.median;
+      if (!E.finite(v)) { openHyb = false; return; }
+      dHyb += (openHyb ? 'L' : 'M') + x(i).toFixed(2) + ' ' + y(v).toFixed(2) + ' ';
+      openHyb = true;
+    });
+    if (dHyb) {
+      svg += `<path d="${dHyb}" fill="none" stroke="${AI_HYBRID_COLOR}" stroke-width="2.6" opacity="0.95"/>`;
+    }
+  }
+
   let d = '', open = false;
   for (let i = 0; i < times.length; i++) {
     if (!cal[i]) { open = false; continue; }
@@ -2825,9 +3057,11 @@ function drawChart(times, rows, cal, values, spec, showBands, variable, aiRow = 
   const dg = spec.digits;
   times.forEach((t, i) => {
     const c = cal[i];
+    const hyb = hybSeries?.[i];
     const title = t.replace('T', ' ') + '\n'
       + MODELS.map((m, j) => m.name + ': ' + fmt(rows[j][i], dg)).join('\n')
       + (aiRow && E.finite(aiRow[i]) ? `\n🤖 ${AI_MODEL.name}: ${fmt(aiRow[i], dg)}` : '')
+      + (hyb && E.finite(hyb.median) ? `\n⚡ AI Hybrid: ${fmt(hyb.median, dg)} (10–90%: ${fmt(hyb.p10, dg)} – ${fmt(hyb.p90, dg)})` : '')
       + (c ? `\nHiệu chỉnh: ${fmt(c.median, dg)} (10–90%: ${fmt(c.p10, dg)} – ${fmt(c.p90, dg)})` : '');
     svg += `<rect x="${x(i) - 3}" y="${pad.t}" width="6" height="${H - pad.t - pad.b}" fill="transparent"><title>${esc(title)}</title></rect>`;
   });
@@ -3498,10 +3732,10 @@ function renderAiBenchmark() {
   const signedPct = v => E.finite(v) ? `${v >= 0 ? '+' : ''}${fmt(v, 1)}%` : '—';
   sum.innerHTML =
     `<div class="ai-bench-kpis">` +
-      `<div class="metric"><span class="small">Trạm thực đo WMO</span><strong>${h.stations || 0} trạm</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} giờ kiểm thử ngoài mẫu</span></div>` +
-      `<div class="metric"><span class="small">AI LightGBM vs TB 7 Vật lý</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">Cải thiện RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div>` +
-      `<div class="metric"><span class="small">AI LightGBM vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">Vượt tuyến tính: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div>` +
-      `<div class="metric"><span class="small">Độ phủ dải 10–90% thực tế</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS thắng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div>` +
+      `<div class="metric"><span class="small">Trạm thực đo WMO (12 tháng)</span><strong>${h.stations || 0} trạm</strong><span class="small">${fmt(h.totalTestHours || 0, 0)} giờ kiểm thử ngoài mẫu</span></div>` +
+      `<div class="metric"><span class="small">AI Hybrid vs TB 7 Vật lý</span><strong>${h.aiBetterThanEqualWeight || 0}/${h.evaluated || 0}</strong><span class="small">Cải thiện RMSE TB: ${signedPct(h.meanSkillAiVsEqualPct)}</span></div>` +
+      `<div class="metric"><span class="small">AI Hybrid vs EMOS Ridge</span><strong>${h.aiBetterThanEmos || 0}/${h.evaluated || 0}</strong><span class="small">Vượt tuyến tính: ${signedPct(h.meanSkillAiVsEmosPct)}</span></div>` +
+      `<div class="metric"><span class="small">Phủ Conformal 10–90%</span><strong>${fmt(h.meanCoverage80Pct, 1)}%</strong><span class="small">AIFS thắng IFS: ${h.aifsBetterThanIfs || 0}/${h.evaluated || 0}</span></div>` +
     `</div>`;
 
   const fmtR = (m, key, dg = 2) => {
@@ -3509,9 +3743,10 @@ function renderAiBenchmark() {
     return E.finite(val) ? fmt(val, dg) : '—';
   };
   wrap.innerHTML =
-    `<table><thead><tr><th>Trạm WMO</th><th>Biến</th><th>Giờ test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 Vật lý</th><th>EMOS Ridge</th><th>AI LightGBM</th><th>AI vs TB7</th><th>Phủ 80%</th></tr></thead><tbody>` +
+    `<table><thead><tr><th>Trạm WMO</th><th>Biến</th><th>Giờ test</th><th>ECMWF IFS</th><th>AIFS (AI)</th><th>TB 7 Vật lý</th><th>EMOS Ridge</th><th>AI Hybrid</th><th>AI vs TB7</th><th>Phủ 80%</th></tr></thead><tbody>` +
     AI_BENCH.results.map(r => {
       const m = r.methods || {};
+      const aiKey = m.ai_hybrid ? 'ai_hybrid' : 'ai_lgbm';
       const sk = r.skillAiVsEqualPct;
       const cls = E.finite(sk) && sk > 0 ? 'pos' : 'neg';
       const rainTip = r.rainEvents ? ` · CSI ${fmt(r.rainEvents.csi, 2)}, BSS ${fmt(r.rainEvents.bss, 2)}` : '';
@@ -3523,7 +3758,7 @@ function renderAiBenchmark() {
         `<td>${fmtR(m, 'ecmwf_aifs')}</td>` +
         `<td>${fmtR(m, 'equal_weight')}</td>` +
         `<td>${fmtR(m, 'emos_ridge')}</td>` +
-        `<td><strong>${fmtR(m, 'ai_lgbm')}</strong></td>` +
+        `<td><strong>${fmtR(m, aiKey)}</strong></td>` +
         `<td class="${cls}">${signedPct(sk)}</td>` +
         `<td>${E.finite(r.coverage80Pct) ? fmt(r.coverage80Pct, 1) + '%' : '—'}</td>` +
       `</tr>`;
@@ -3549,10 +3784,11 @@ function exportForecast() {
   if (!live) return;
   const times = activeTimes(live.base);
   const offsets = forecastOffsetSeries(times);
-  const raw = {}, rawAi = {};
+  const raw = {}, rawAi = {}, rawHyb = {};
   for (const v of LIVE_VARS) {
     raw[v] = MODELS.map(m => seriesFor(live.byId[m.id], v, times));
     rawAi[v] = live.ai ? seriesFor(live.ai, v, times) : null;
+    rawHyb[v] = aiHybridFor(v, times)?.series || null;
   }
   const header = ['time_local', 'timezone', 'hours_ahead'];
   for (const v of LIVE_VARS) {
@@ -3560,6 +3796,7 @@ function exportForecast() {
     header.push(`${v}_median`, `${v}_p10`, `${v}_p90`);
     MODELS.forEach(m => header.push(`${v}_${m.id}`));
     header.push(`${v}_${AI_MODEL.id}`);
+    header.push(`${v}_ai_hybrid`);
   }
   const lines = [header.join(',')];
   times.forEach((t, i) => {
@@ -3571,6 +3808,7 @@ function exportForecast() {
       row.push(put(c?.median), put(c?.p10), put(c?.p90));
       for (const arr of raw[v]) row.push(put(arr[i]));
       row.push(put(rawAi[v]?.[i]));
+      row.push(put(rawHyb[v]?.[i]?.median));
     }
     lines.push(row.join(','));
   });
@@ -5574,6 +5812,8 @@ function wireForecastControls() {
   if (hor) hor.onchange = () => renderChart();
   const bands = $('showBands');
   if (bands) bands.onchange = () => renderChart();
+  const aiHybToggle = $('showAiHybrid');
+  if (aiHybToggle) aiHybToggle.onchange = () => renderChart();
   const reloadNewsBtn = $('btnReloadNews');
   if (reloadNewsBtn) reloadNewsBtn.onclick = () => fetchLatestNchmf();
 }

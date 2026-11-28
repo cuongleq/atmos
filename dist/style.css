@@ -663,6 +663,9 @@ footer strong{color:#fff}
 .ai-cell strong{display:block;font-size:14.5px;font-weight:750;color:var(--ink);margin-top:2px}
 .ai-cell span{display:block;font-size:11.5px;color:var(--ink-2);margin-top:1px}
 .legend-ai{font-weight:700;color:#6b21a8}
+.legend-ai-hybrid{font-weight:750;color:#047857}
+.ai-toggle{font-weight:650;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:999px;padding:5px 11px}
+.ai-subtag{display:inline-block;font-size:11px;font-weight:700;color:#065f46;background:#d1fae5;padding:2px 8px;border-radius:999px;margin-left:6px}
 .ai-bench-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0 14px}
 @media(max-width:900px){
   .ai-bench-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}

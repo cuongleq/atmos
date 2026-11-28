@@ -71,6 +71,20 @@ STATIONS: dict[str, dict[str, Any]] = {
         "lat": 13.7700,
         "lon": 109.2200,
     },
+    "vinh": {
+        "name": "Vinh (Nghệ An)",
+        "wmo": "48845",
+        "icao": "VVVH",
+        "lat": 18.7376,
+        "lon": 105.6708,
+    },
+    "hue": {
+        "name": "Huế (Phú Bài)",
+        "wmo": "48852",
+        "icao": "VVPB",
+        "lat": 16.4015,
+        "lon": 107.7026,
+    },
 }
 
 PHYSICS_MODELS = [
@@ -115,7 +129,7 @@ USER_AGENT = "ATMOS-AI-Research/1.0"
 
 def fetch_bytes(url: str, timeout: int = 45, retries: int = 3) -> bytes:
     """Fetch raw bytes with exponential backoff retries."""
-    backoffs = [4, 10, 20]
+    backoffs = [5, 15, 30]
     last_err: Exception | None = None
     for attempt in range(retries + 1):
         try:
@@ -198,15 +212,16 @@ def fetch_meteostat_station(
     return df
 
 
-def fetch_previous_runs_model(
+def _fetch_previous_runs_chunk(
     sid: str,
     info: dict[str, Any],
     model: str,
     start: str,
     end: str,
     cache_dir: Path,
+    sleep_s: float,
 ) -> pd.DataFrame | None:
-    """Fetch 1 model's +24h lead (_previous_day1) hourly series from Open-Meteo previous-runs-api."""
+    """Fetch 1 model's +24h lead (_previous_day1) hourly series for a single contiguous chunk."""
     cache_file = cache_dir / f"prev_{sid}_{model}_{start}_{end}.json"
     data: dict[str, Any] | None = None
     if cache_file.exists() and cache_file.stat().st_size > 100:
@@ -235,9 +250,9 @@ def fetch_previous_runs_model(
             if "hourly" not in data or not data["hourly"].get("time"):
                 raise ValueError(f"Missing hourly payload for {sid}/{model}: {str(data)[:160]}")
             cache_file.write_text(json.dumps(data), encoding="utf-8")
-            time.sleep(1.8)
+            time.sleep(sleep_s)
         except Exception as exc:
-            print(f"  [WARN] Skipping {sid}/{model}: {exc}")
+            print(f"  [WARN] Skipping {sid}/{model} ({start}..{end}): {exc}")
             return None
 
     hourly = data.get("hourly", {})
@@ -246,7 +261,6 @@ def fetch_previous_runs_model(
         return None
     out: dict[str, Any] = {"time_utc": [str(t)[:16] for t in times]}
     for api_col, short_var in HOURLY_VAR_MAP.items():
-        # Open-Meteo sometimes appends _{model} when models param is passed or leaves base name
         vals = hourly.get(api_col)
         if vals is None:
             vals = hourly.get(f"{api_col}_{model}")
@@ -254,6 +268,35 @@ def fetch_previous_runs_model(
             vals = [None] * len(times)
         out[f"{short_var}_{model}"] = vals
     return pd.DataFrame(out).drop_duplicates(subset=["time_utc"])
+
+
+def fetch_previous_runs_model(
+    sid: str,
+    info: dict[str, Any],
+    model: str,
+    start: str,
+    end: str,
+    cache_dir: Path,
+    sleep_s: float = 1.5,
+) -> pd.DataFrame | None:
+    """Fetch 1 model's +24h lead series, splitting 12m requests at 2025-09-01 to reuse cached 6m chunks."""
+    start_dt = pd.Timestamp(start)
+    end_dt = pd.Timestamp(end)
+    if (end_dt - start_dt).days > 190 and start < "2025-09-01" <= end:
+        chunks = [(start, "2025-08-31"), ("2025-09-01", end)]
+    else:
+        chunks = [(start, end)]
+
+    frames = []
+    for c_start, c_end in chunks:
+        df_c = _fetch_previous_runs_chunk(sid, info, model, c_start, c_end, cache_dir, sleep_s)
+        if df_c is not None and not df_c.empty:
+            frames.append(df_c)
+    if not frames:
+        return None
+    if len(frames) == 1:
+        return frames[0]
+    return pd.concat(frames, ignore_index=True).drop_duplicates(subset=["time_utc"]).sort_values("time_utc")
 
 
 def fetch_live_metar(out_dir: Path) -> dict[str, Any]:
@@ -302,7 +345,7 @@ def collect(args: argparse.Namespace) -> None:
 
         loaded_models: list[str] = []
         for model in ALL_MODELS:
-            mdf = fetch_previous_runs_model(sid, info, model, args.start, args.end, cache_dir)
+            mdf = fetch_previous_runs_model(sid, info, model, args.start, args.end, cache_dir, args.sleep)
             if mdf is not None:
                 merged = merged.merge(mdf, on="time_utc", how="left")
                 loaded_models.append(model)
@@ -349,9 +392,10 @@ def collect(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Collect real historical station obs + Open-Meteo previous-runs forecasts")
-    parser.add_argument("--start", default="2025-09-01", help="Start UTC date YYYY-MM-DD")
+    parser.add_argument("--start", default="2025-03-01", help="Start UTC date YYYY-MM-DD")
     parser.add_argument("--end", default="2026-02-25", help="End UTC date YYYY-MM-DD")
     parser.add_argument("--stations", default="all", help="Comma-separated station IDs or 'all'")
+    parser.add_argument("--sleep", type=float, default=1.5, help="Polite sleep seconds between uncached API calls")
     parser.add_argument("--out", default="raw/ground_history", help="Output directory")
     parser.add_argument("--no-live-metar", dest="live_metar", action="store_false", help="Skip live METAR fetch")
     parser.set_defaults(live_metar=True)

@@ -3002,7 +3002,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var radarInitialized = false;
   var radarBaseLayer = null;
   var radarLabelLayer = null;
-  var radarDarkMode = true;
+  var radarBasemap = "dark";
   var radarFrames = null;
   var radarTimer = 0;
   var radarFadeLayer = null;
@@ -3109,10 +3109,15 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       title: disasterLoc.name
     }).addTo(radarMap).bindTooltip(esc(disasterLoc.name));
   }
-  function applyRadarBasemap(dark) {
-    radarDarkMode = !!dark;
-    const btn = $("mapBasemapToggle");
-    if (btn) btn.textContent = radarDarkMode ? "\u{1F6F0}\uFE0F V\u1EC7 tinh" : "\u{1F319} N\u1EC1n t\u1ED1i";
+  function basemapButtonsHtml(mode) {
+    return '<button type="button" class="map-pill-btn' + (mode === "dark" ? " active" : "") + '" data-basemap="dark" title="N\u1EC1n t\u1ED1i t\u01B0\u01A1ng ph\u1EA3n cao + nh\xE3n ti\u1EBFng Vi\u1EC7t">\u{1F319} N\u1EC1n t\u1ED1i</button><button type="button" class="map-pill-btn' + (mode === "satellite" ? " active" : "") + '" data-basemap="satellite" title="\u1EA2nh v\u1EC7 tinh Google tr\u1EF1c tuy\u1EBFn m\u1EDBi nh\u1EA5t">\u{1F6F0}\uFE0F V\u1EC7 tinh</button><button type="button" class="map-pill-btn' + (mode === "roadmap" ? " active" : "") + '" data-basemap="roadmap" title="B\u1EA3n \u0111\u1ED3 h\xE0nh ch\xEDnh & giao th\xF4ng Google Maps">\u{1F5FA}\uFE0F B\u1EA3n \u0111\u1ED3</button>';
+  }
+  function applyRadarBasemap(mode) {
+    const m = mode === "satellite" || mode === "roadmap" ? mode : "dark";
+    radarBasemap = m;
+    document.querySelectorAll("#mapTopTools [data-basemap]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.basemap === m);
+    });
     if (!radarMap || typeof L === "undefined") return;
     if (radarBaseLayer) {
       try {
@@ -3131,23 +3136,41 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       lp.style.zIndex = "430";
       lp.style.pointerEvents = "none";
     }
-    if (radarDarkMode) {
+    const gSubs = ["0", "1", "2", "3"];
+    const gLabelsUrl = "https://mt{s}.google.com/vt/lyrs=h&hl=vi&gl=VN&x={x}&y={y}&z={z}";
+    if (m === "dark") {
       radarBaseLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 16,
-        attribution: "Tiles &copy; Esri"
+        attribution: "Tiles &copy; Esri \xB7 &copy; Google Maps"
       }).addTo(radarMap);
-      radarLabelLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 16,
+      radarLabelLayer = L.tileLayer(gLabelsUrl, {
+        subdomains: gSubs,
+        maxZoom: 20,
+        pane: "labelsPane",
+        opacity: 0.96
+      }).addTo(radarMap);
+    } else if (m === "satellite") {
+      radarBaseLayer = L.tileLayer("https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", {
+        subdomains: gSubs,
+        maxZoom: 20,
+        attribution: "&copy; Google Maps"
+      }).addTo(radarMap);
+      radarLabelLayer = L.tileLayer(gLabelsUrl, {
+        subdomains: gSubs,
+        maxZoom: 20,
         pane: "labelsPane"
       }).addTo(radarMap);
     } else {
-      radarBaseLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 19,
-        attribution: "Tiles &copy; Esri"
+      radarBaseLayer = L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}", {
+        subdomains: gSubs,
+        maxZoom: 20,
+        attribution: "&copy; Google Maps"
       }).addTo(radarMap);
-      radarLabelLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 16,
-        pane: "labelsPane"
+      radarLabelLayer = L.tileLayer(gLabelsUrl, {
+        subdomains: gSubs,
+        maxZoom: 20,
+        pane: "labelsPane",
+        opacity: 0.92
       }).addTo(radarMap);
     }
     radarBaseLayer.bringToBack();
@@ -3173,11 +3196,11 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         center,
         zoom: 6,
         minZoom: 2,
-        maxZoom: 18,
+        maxZoom: 19,
         worldCopyJump: true,
         attributionControl: true
       });
-      applyRadarBasemap(radarDarkMode);
+      applyRadarBasemap(radarBasemap);
       radarFrames = { host: data.host, frames, index: frames.length - 1 };
       const latest = frames[frames.length - 1];
       const radarTileOpts = { tileSize: 512, zoomOffset: -1, maxNativeZoom: 7, maxZoom: 18, attribution: "RainViewer" };
@@ -4655,7 +4678,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       radarFadeLayer = null;
       radarBaseLayer = null;
       radarLabelLayer = null;
-      document.getElementById("radarMap").innerHTML = '<div id="radarMsg" class="notice">\u0110ang t\u1EA3i l\u1EA1i radar\u2026</div><canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><div id="mapTopTools" class="map-top-tools"><button type="button" id="mapBasemapToggle" class="map-pill-btn" title="Chuy\u1EC3n gi\u1EEFa n\u1EC1n t\u1ED1i t\u01B0\u01A1ng ph\u1EA3n cao v\xE0 \u1EA3nh v\u1EC7 tinh">' + (radarDarkMode ? "\u{1F6F0}\uFE0F V\u1EC7 tinh" : "\u{1F319} N\u1EC1n t\u1ED1i") + '</button></div><div id="animHud" class="anim-hud" hidden></div>';
+      document.getElementById("radarMap").innerHTML = '<div id="radarMsg" class="notice">\u0110ang t\u1EA3i l\u1EA1i radar\u2026</div><canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas><div id="mapTopTools" class="map-top-tools">' + basemapButtonsHtml(radarBasemap) + '</div><div id="animHud" class="anim-hud" hidden></div>';
       radarInitialized = false;
       anim.grid = null;
       anim.vel = null;
@@ -4698,8 +4721,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (p) p.onclick = () => animPlay(!anim.playing);
     const v = $("animVar");
     if (v) v.onchange = () => animSetVar(v.value);
-    const bm = $("mapBasemapToggle");
-    if (bm) bm.onclick = () => applyRadarBasemap(!radarDarkMode);
+    document.querySelectorAll("#mapTopTools [data-basemap]").forEach((btn) => {
+      btn.onclick = () => applyRadarBasemap(btn.dataset.basemap);
+    });
     document.querySelectorAll("#animQuickModes [data-anim-var]").forEach((btn) => {
       btn.onclick = () => animSetVar(btn.dataset.animVar);
     });

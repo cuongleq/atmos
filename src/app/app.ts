@@ -3524,7 +3524,7 @@ $('introNote').innerHTML = `Mỗi giá trị kèm dải 10–90% và xác suất
 /* ---------- disaster tab: radar + live alerts ---------- */
 
 let radarMap = null, radarLayer = null, alertLayer = null, radarInitialized = false;
-let radarBaseLayer = null, radarLabelLayer = null, radarDarkMode = true;
+let radarBaseLayer = null, radarLabelLayer = null, radarBasemap = 'dark';
 let radarFrames = null;   // chuỗi khung RainViewer để phát hoạt hình
 let radarTimer = 0;
 let radarFadeLayer = null;   // lớp tile thứ hai, dùng để mờ chuyển khung
@@ -3646,10 +3646,18 @@ function drawDisasterPin() {
   }).addTo(radarMap).bindTooltip(esc(disasterLoc.name));
 }
 
-function applyRadarBasemap(dark) {
-  radarDarkMode = !!dark;
-  const btn = $('mapBasemapToggle');
-  if (btn) btn.textContent = radarDarkMode ? '🛰️ Vệ tinh' : '🌙 Nền tối';
+function basemapButtonsHtml(mode) {
+  return '<button type="button" class="map-pill-btn' + (mode === 'dark' ? ' active' : '') + '" data-basemap="dark" title="Nền tối tương phản cao + nhãn tiếng Việt">🌙 Nền tối</button>'
+    + '<button type="button" class="map-pill-btn' + (mode === 'satellite' ? ' active' : '') + '" data-basemap="satellite" title="Ảnh vệ tinh Google trực tuyến mới nhất">🛰️ Vệ tinh</button>'
+    + '<button type="button" class="map-pill-btn' + (mode === 'roadmap' ? ' active' : '') + '" data-basemap="roadmap" title="Bản đồ hành chính & giao thông Google Maps">🗺️ Bản đồ</button>';
+}
+
+function applyRadarBasemap(mode) {
+  const m = (mode === 'satellite' || mode === 'roadmap') ? mode : 'dark';
+  radarBasemap = m;
+  document.querySelectorAll('#mapTopTools [data-basemap]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.basemap === m);
+  });
   if (!radarMap || typeof L === 'undefined') return;
   if (radarBaseLayer) { try { radarMap.removeLayer(radarBaseLayer); } catch (_e) {} }
   if (radarLabelLayer) { try { radarMap.removeLayer(radarLabelLayer); } catch (_e) {} }
@@ -3658,21 +3666,31 @@ function applyRadarBasemap(dark) {
     lp.style.zIndex = '430';
     lp.style.pointerEvents = 'none';
   }
-  if (radarDarkMode) {
+  const gSubs = ['0', '1', '2', '3'];
+  const gLabelsUrl = 'https://mt{s}.google.com/vt/lyrs=h&hl=vi&gl=VN&x={x}&y={y}&z={z}';
+  if (m === 'dark') {
     radarBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 16,
-      attribution: 'Tiles &copy; Esri',
+      attribution: 'Tiles &copy; Esri · &copy; Google Maps',
     }).addTo(radarMap);
-    radarLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 16, pane: 'labelsPane',
+    radarLabelLayer = L.tileLayer(gLabelsUrl, {
+      subdomains: gSubs, maxZoom: 20, pane: 'labelsPane', opacity: 0.96,
+    }).addTo(radarMap);
+  } else if (m === 'satellite') {
+    radarBaseLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      subdomains: gSubs, maxZoom: 20,
+      attribution: '&copy; Google Maps',
+    }).addTo(radarMap);
+    radarLabelLayer = L.tileLayer(gLabelsUrl, {
+      subdomains: gSubs, maxZoom: 20, pane: 'labelsPane',
     }).addTo(radarMap);
   } else {
-    radarBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Tiles &copy; Esri',
+    radarBaseLayer = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&hl=vi&gl=VN&x={x}&y={y}&z={z}', {
+      subdomains: gSubs, maxZoom: 20,
+      attribution: '&copy; Google Maps',
     }).addTo(radarMap);
-    radarLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 16, pane: 'labelsPane',
+    radarLabelLayer = L.tileLayer(gLabelsUrl, {
+      subdomains: gSubs, maxZoom: 20, pane: 'labelsPane', opacity: 0.92,
     }).addTo(radarMap);
   }
   radarBaseLayer.bringToBack();
@@ -3703,9 +3721,9 @@ async function initRadar() {
     if (!frames.length) throw new Error('no radar frames');
 
     radarMap = L.map('radarMap', {
-      center, zoom: 6, minZoom: 2, maxZoom: 18, worldCopyJump: true, attributionControl: true,
+      center, zoom: 6, minZoom: 2, maxZoom: 19, worldCopyJump: true, attributionControl: true,
     });
-    applyRadarBasemap(radarDarkMode);
+    applyRadarBasemap(radarBasemap);
 
     // Giữ cả chuỗi khung để phát hoạt hình. RainViewer trả về khung quá khứ và
     // khung dự báo nhiều giờ; chỉ dùng khung cuối thì bản đồ đứng yên.
@@ -5225,7 +5243,7 @@ function initDisasterTab() {
     document.getElementById('radarMap').innerHTML = '<div id="radarMsg" class="notice">Đang tải lại radar…</div>'
       + '<canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>'
       + '<canvas id="animParticles" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>'
-      + '<div id="mapTopTools" class="map-top-tools"><button type="button" id="mapBasemapToggle" class="map-pill-btn" title="Chuyển giữa nền tối tương phản cao và ảnh vệ tinh">' + (radarDarkMode ? '🛰️ Vệ tinh' : '🌙 Nền tối') + '</button></div>'
+      + '<div id="mapTopTools" class="map-top-tools">' + basemapButtonsHtml(radarBasemap) + '</div>'
       + '<div id="animHud" class="anim-hud" hidden></div>';
     radarInitialized = false;
     anim.grid = null; anim.vel = null; anim.cache.clear();
@@ -5265,8 +5283,9 @@ function initAnimControls() {
   if (p) p.onclick = () => animPlay(!anim.playing);
   const v = $('animVar');
   if (v) v.onchange = () => animSetVar(v.value);
-  const bm = $('mapBasemapToggle');
-  if (bm) bm.onclick = () => applyRadarBasemap(!radarDarkMode);
+  document.querySelectorAll('#mapTopTools [data-basemap]').forEach(btn => {
+    btn.onclick = () => applyRadarBasemap(btn.dataset.basemap);
+  });
   document.querySelectorAll('#animQuickModes [data-anim-var]').forEach(btn => {
     btn.onclick = () => animSetVar(btn.dataset.animVar);
   });

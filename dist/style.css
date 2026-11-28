@@ -707,5 +707,19 @@ footer strong{color:#fff}
   .ai-drawer{right:8px;bottom:66px;width:calc(100vw - 16px);max-height:calc(100vh - 84px)}
 }
 
+/* Upgraded River Basin Summary & Radius Toolbar */
+.river-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 12px}
+.river-toolbar .chips{margin:0}
+.river-basin-summary{margin:0 0 12px}
+.basin-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:8px}
+.basin-alert{padding:10px 13px;border-radius:11px;border:1px solid #d5e3f3;background:#f4f8fe;font-size:13px;line-height:1.45;color:var(--ink)}
+.basin-alert.warn{background:#fff6ea;border-color:#f3c88b;color:#7a3e00}
+@media(max-width:900px){
+  .basin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+  .basin-kpis{grid-template-columns:minmax(0,1fr)}
+}
+
 
 

@@ -89,6 +89,7 @@ let AI_BENCH = parseEmbeddedJson('ai-benchmark-data', { stub: true, results: [] 
 const DAKLAK_BENCH = parseEmbeddedJson('daklak-benchmark-data', { stub: true, results: [] });
 const NATIONAL_BENCH = parseEmbeddedJson('national-benchmark-data', { stub: true, nationalChronological: [], leaveLocationOut: [], anchorResults: [] });
 const AI_MODELS = parseEmbeddedJson('ai-models-data', { stub: true, featureNames: [], stations: {}, pooled: {} });
+const VN_RIVERS = parseEmbeddedJson('vn-rivers-data', { rivers: [] });
 let latestAqi = null;
 const CODE_FALLBACK_FIELDS = ['cloud_cover', 'precipitation', 'wind_speed_10m', 'apparent_temperature', 'relative_humidity_2m'];
 const VAR_LIST = Object.keys(report.variables);
@@ -743,56 +744,87 @@ async function pLimit(items, limit, worker) {
  * 5x5 phủ tới 10 km mỗi phía, và mọi ô trả về số liệu đều được giữ lại — không
  * cắt còn "12 con gần nhất" như trước, vì cắt bỏ là mất sông.
  */
-const RIVER_RADIUS_KM = 10;
-const RIVER_DEG = RIVER_RADIUS_KM / 111.2;      // ~0.09°
-const RIVER_STEP = 5 / 111.2;                   // đúng bước lưới GloFAS
+let riverRadiusKm = 25;
+const RIVER_STEP = 5 / 111.2;                   // đúng bước lưới GloFAS 5 km
 
 const floodCellKey = c => c.lat.toFixed(3) + ',' + c.lon.toFixed(3);
 
-/** Một lần quét: trả về danh sách ô lưới có sông, đã loại trùng. */
-async function scanRiverCells() {
-  const offs = [];
-  for (let k = -2; k <= 2; k++) offs.push(k * RIVER_STEP);
+function isoDayOffset(days) {
+  const d = new Date(Date.now() + days * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Quét theo lô toàn bộ các ô lưới GloFAS 5 km trong bán kính riverRadiusKm (10/25/40 km). */
+async function scanRiverCells(radiusKm = riverRadiusKm) {
+  const nSteps = Math.ceil(radiusKm / 5);
   const jobs = [];
-  for (const dy of offs) for (const dx of offs) jobs.push({ lat: place.lat + dy, lon: place.lon + dx });
-  const seen = await pLimit(jobs, 6, async p => {
+  for (let iy = -nSteps; iy <= nSteps; iy++) {
+    for (let ix = -nSteps; ix <= nSteps; ix++) {
+      if (Math.hypot(ix, iy) * 5 > radiusKm + 2.5) continue;
+      jobs.push({
+        lat: +(place.lat + iy * RIVER_STEP).toFixed(4),
+        lon: +(place.lon + ix * RIVER_STEP).toFixed(4),
+      });
+    }
+  }
+  const chunks = [];
+  for (let i = 0; i < jobs.length; i += 75) chunks.push(jobs.slice(i, i + 75));
+
+  const seen = await pLimit(chunks, 3, async chunk => {
     const u = new URLSearchParams({
-      latitude: p.lat.toFixed(4), longitude: p.lon.toFixed(4),
-      daily: 'river_discharge', forecast_days: 1,
+      latitude: chunk.map(p => p.lat).join(','),
+      longitude: chunk.map(p => p.lon).join(','),
+      daily: 'river_discharge,river_discharge_median,river_discharge_max',
+      forecast_days: '14',
     });
     const j = await api('https://flood-api.open-meteo.com/v1/flood', u);
-    const q = j.daily?.river_discharge || [];
-    if (!q.some(v => E.finite(v) && v > 0)) return null;   // ô không có sông
-    return { lat: j.latitude, lon: j.longitude };
+    const list = Array.isArray(j) ? j : [j];
+    const active = [];
+    for (const item of list) {
+      const q = item.daily?.river_discharge || [];
+      const qm = item.daily?.river_discharge_max || [];
+      if (!q.some(v => E.finite(v) && v > 0.1) && !qm.some(v => E.finite(v) && v > 0.1)) continue;
+      active.push({ lat: item.latitude, lon: item.longitude });
+    }
+    return active;
   });
+
   const byCell = new Map();
-  for (const c of seen) {
-    if (!c) continue;
-    const km = E.distanceKm(place, c);
-    if (km > RIVER_RADIUS_KM) continue;
-    byCell.set(floodCellKey(c), { cell: c, km: E.round(km, 1) });
+  for (const batch of seen) {
+    if (!batch) continue;
+    for (const c of batch) {
+      const km = E.distanceKm(place, c);
+      if (km > radiusKm) continue;
+      const key = floodCellKey(c);
+      if (!byCell.has(key)) byCell.set(key, { cell: c, km: E.round(km, 1) });
+    }
   }
   return [...byCell.values()].sort((a, b) => a.km - b.km);
 }
 
-/** Tải lịch sử 12 tháng + 7 ngày dự báo cho MỘT ô đã biết là có sông. */
-async function fetchRiverSeries(entry) {
-  const u = new URLSearchParams({
-    latitude: entry.cell.lat.toFixed(4), longitude: entry.cell.lon.toFixed(4),
-    daily: 'river_discharge,river_discharge_median,river_discharge_p25,river_discharge_p75',
-    past_days: 365, forecast_days: 7,
-  });
-  const j = await api('https://flood-api.open-meteo.com/v1/flood', u);
-  const time = j.daily.time || [];
-  const q = j.daily.river_discharge || [];
-  const median = j.daily.river_discharge_median || [];
-  const p25 = j.daily.river_discharge_p25 || [];
-  const p75 = j.daily.river_discharge_p75 || [];
-  const today = new Date().toISOString().slice(0, 10);
-  // Chỉ những ngày có số mới tính được "hôm nay" và "đỉnh 7 ngày tới".
+function parseFloodDailyEntry(entry, item, today) {
+  const time = item.daily?.time || [];
+  const q = item.daily?.river_discharge || [];
+  const median = item.daily?.river_discharge_median || [];
+  const p25 = item.daily?.river_discharge_p25 || [];
+  const p75 = item.daily?.river_discharge_p75 || [];
+  const qMax = item.daily?.river_discharge_max || [];
   let iToday = time.lastIndexOf(today);
   if (iToday < 0) iToday = time.findIndex(t => t >= today);
   if (iToday < 0 || iToday >= time.length || !E.finite(q[iToday])) return null;
+
+  const fcMed = median.slice(iToday).map((v, k) => (E.finite(v) ? v : q[iToday + k])).filter(v => E.finite(v));
+  const fcMaxArr = qMax.slice(iToday).filter(v => E.finite(v));
+  const qMax14 = fcMaxArr.length ? Math.max(...fcMaxArr) : null;
+  let peakMed14 = null, peakInDays14 = null;
+  for (let i = 1; i < fcMed.length; i++) {
+    if (peakMed14 === null || fcMed[i] > peakMed14) {
+      peakMed14 = fcMed[i];
+      peakInDays14 = i;
+    }
+  }
+  const qToday = q[iToday];
+  const qMedToday = E.finite(median[iToday]) ? median[iToday] : qToday;
   return {
     ...entry,
     time,
@@ -800,27 +832,70 @@ async function fetchRiverSeries(entry) {
     median,
     p25,
     p75,
+    qMax,
     iToday,
-    qToday: q[iToday],
-    qMedianToday: E.finite(median[iToday]) ? median[iToday] : q[iToday],
-    p25Today: p25[iToday], p75Today: p75[iToday],
-    // Lịch sử: mọi ngày trước hôm nay có số liệu.
+    qToday,
+    qMedianToday: qMedToday,
+    p25Today: p25[iToday],
+    p75Today: p75[iToday],
+    qMax14,
+    peakMed14,
+    peakInDays14,
     history: q.slice(0, iToday).filter(v => E.finite(v)),
-    forecast: q.slice(iToday).filter(v => E.finite(v)),
+    forecast: fcMed,
   };
 }
 
+/** Tải lịch sử 36 tháng (~1.095 ngày) + 14 ngày dự báo tổ hợp theo lô nhiều ô GloFAS. */
+async function fetchRiverSeriesBatch(cells) {
+  const today = isoDayOffset(0);
+  const startDate = isoDayOffset(-1095);
+  const endDate = isoDayOffset(14);
+  const batches = [];
+  for (let i = 0; i < cells.length; i += 8) batches.push(cells.slice(i, i + 8));
+
+  const nested = await pLimit(batches, 3, async batch => {
+    const baseParams = {
+      latitude: batch.map(b => b.cell.lat.toFixed(4)).join(','),
+      longitude: batch.map(b => b.cell.lon.toFixed(4)).join(','),
+      daily: 'river_discharge,river_discharge_median,river_discharge_p25,river_discharge_p75,river_discharge_max',
+    };
+    let j;
+    try {
+      j = await api('https://flood-api.open-meteo.com/v1/flood', new URLSearchParams({
+        ...baseParams,
+        start_date: startDate,
+        end_date: endDate,
+      }));
+    } catch (_e) {
+      j = await api('https://flood-api.open-meteo.com/v1/flood', new URLSearchParams({
+        ...baseParams,
+        past_days: '365',
+        forecast_days: '14',
+      }));
+    }
+    const list = Array.isArray(j) ? j : [j];
+    const parsed = [];
+    for (let i = 0; i < list.length && i < batch.length; i++) {
+      const rec = parseFloodDailyEntry(batch[i], list[i], today);
+      if (rec) parsed.push(rec);
+    }
+    return parsed;
+  });
+  return nested.flat().filter(Boolean);
+}
+
 async function fetchRivers() {
-  const cells = await scanRiverCells();
+  const cells = await scanRiverCells(riverRadiusKm);
   if (!cells.length) return [];
-  const out = await pLimit(cells, 3, entry => fetchRiverSeries(entry));
-  const merged = mergeDuplicateRivers(out.filter(Boolean).sort((a, b) => a.km - b.km));
+  const rawList = await fetchRiverSeriesBatch(cells);
+  const merged = mergeDuplicateRivers(rawList.sort((a, b) => a.km - b.km));
   let biggest = null;
   for (const r of merged) {
     const v = r.qMedianToday;
     if (E.finite(v) && (!biggest || v > biggest.v)) biggest = { v, km: r.km };
   }
-  return merged.map(r => ({
+  const enriched = merged.map(r => ({
     ...r,
     isLargest: !!biggest && Math.abs(r.km - biggest.km) < 0.05,
     levels: E.floodLevels({
@@ -830,35 +905,48 @@ async function fetchRivers() {
       rating: ratingFor(r.qMedianToday),
     }),
   }));
+  // Sắp xếp ưu tiên: mức cảnh báo lũ (hiện tại / 14 ngày) -> sông lớn gần điểm xem
+  enriched.sort((a, b) => {
+    const lvA = Math.max(a.levels?.now?.level ?? -1, a.levels?.peakBand?.level ?? -1);
+    const lvB = Math.max(b.levels?.now?.level ?? -1, b.levels?.peakBand?.level ?? -1);
+    if (lvB !== lvA) return lvB - lvA;
+    const scoreA = (a.qMedianToday || 0) / (1 + a.km * 0.25);
+    const scoreB = (b.qMedianToday || 0) / (1 + b.km * 0.25);
+    return scoreB - scoreA;
+  });
+  assignLocalVietnamRiverNames(enriched);
+  return enriched;
 }
 
 /*
  * Gộp các ô lưới GloFAS cùng trả về một dòng chảy.
- *
- * GloFAS lấy con sông lớn nhất nằm trong ô, và ở vùng đồng bằng như đồng bằng
- * sông Cửu Long, một dòng chảy duy nhất có thể chiếm nhiều ô liền nhau. Không
- * gộp thì người dùng thấy năm "con sông" khác nhau mà lưu lượng, trung bình và
- * đỉnh gần như giống hệt nhau — đúng là dữ liệu lặp, không phải năm con sông.
- *
- * Hai ô được coi là cùng một tuyến khi chuỗi lưu lượng khớp nhau từng ngày.
- * Ô đại diện là ô gần người dùng nhất, và số ô bị gộp được ghi lại để nói rõ
- * với người đọc thay vì lặng lẽ bớt dòng.
  */
 function mergeDuplicateRivers(list) {
   const out = [];
   for (const r of list) {
+    const coordEntry = { lat: r.cell.lat, lon: r.cell.lon, km: r.km };
     const prev = out.find(o => sameRiver(o, r));
-    if (!prev) { out.push({ ...r, mergedCells: 1 }); continue; }
+    if (!prev) {
+      out.push({
+        ...r,
+        mergedCells: 1,
+        mergedCoords: [coordEntry],
+        maxQInChannel: r.qMedianToday,
+      });
+      continue;
+    }
     prev.mergedCells = (prev.mergedCells || 1) + 1;
     prev.mergedKm = [...(prev.mergedKm || []), r.km];
+    prev.mergedCoords = [...(prev.mergedCoords || []), coordEntry];
+    if (E.finite(r.qMedianToday) && r.qMedianToday > (prev.maxQInChannel ?? 0)) {
+      prev.maxQInChannel = r.qMedianToday;
+    }
   }
   return out;
 }
 
 function sameRiver(a, b) {
-  // Hai ô phải là lân cận. Hai ô cách xa mà trùng chuỗi thì nhiều khả năng
-  // chỉ là hai tuyến cùng chịu một nhịp điều hoà, không phải một tuyến.
-  if (Math.abs(a.km - b.km) > 12) return false;
+  if (Math.abs(a.km - b.km) > 14 && E.distanceKm(a.cell, b.cell) > 18) return false;
   const n = Math.min(a.history.length, b.history.length);
   if (n < 30) return false;
   const A = a.history.slice(-n), B = b.history.slice(-n);
@@ -866,18 +954,9 @@ function sameRiver(a, b) {
   for (let i = 0; i < n; i++) {
     if (!E.finite(A[i]) || !E.finite(B[i])) continue;
     seen++;
-    // Ngưỡng tương đối: cùng một dòng chảy có thể lệch tới 5% giữa hai ô (có
-    // nhánh nhập thêm giữa chừng, và GloFAS tự định lượng lưu lượng riêng cho
-    // từng ô), nhưng khác gấp đôi là hai dòng khác nhau.
-    const tol = Math.max(0.05, 0.05 * Math.abs(A[i]));
+    const tol = Math.max(0.08, 0.08 * Math.abs(A[i]));
     if (Math.abs(A[i] - B[i]) <= tol) same++;
   }
-  /*
-   * Ngưỡng 70%, không phải 98%. Đo thực nghiệm trên dữ liệu GloFAS cho thấy hai
-   * ô của cùng một dòng chảy khớp nhau khoảng 78–86% số ngày, còn hai kênh nhỏ
-   * khác nhau chỉ khớp 30–43%. Ngưỡng 98% không gộp được gì cả, còn 50% thì
-   * nuốt nhầm các kênh con.
-   */
   return seen >= 30 && same / seen > 0.7;
 }
 
@@ -900,12 +979,57 @@ function riverAlert(r) {
   return { level: now, peak, outranked: !!(peak && (!now || peak.level > now.level)) };
 }
 
+function renderRiverBasinSummary() {
+  const host = $('riverBasinSummary');
+  if (!host) return;
+  if (!rivers) { host.innerHTML = ''; return; }
+  if (!rivers.length) {
+    host.innerHTML = `<div class="basin-alert">Không phát hiện dòng chảy GloFAS trong bán kính ${riverRadiusKm} km quanh ${esc(place.name)}. Thử mở rộng lên 25 km hoặc 40 km ở thanh chọn phía trên.</div>`;
+    return;
+  }
+  const namedCount = rivers.filter(r => r.name).length;
+  const topRisk = [...rivers].sort((a, b) => {
+    const la = Math.max(a.levels?.now?.level ?? -1, a.levels?.peakBand?.level ?? -1);
+    const lb = Math.max(b.levels?.now?.level ?? -1, b.levels?.peakBand?.level ?? -1);
+    if (lb !== la) return lb - la;
+    return (b.qMax14 ?? b.qMedianToday ?? 0) - (a.qMax14 ?? a.qMedianToday ?? 0);
+  })[0];
+  const calRain = live?.base ? (calFor('precipitation')?.series || []) : [];
+  const rain24 = calRain.slice(0, 24).filter(Boolean).reduce((s, x) => s + (x.median ?? 0), 0);
+  const rain72 = calRain.slice(0, 72).filter(Boolean).reduce((s, x) => s + (x.median ?? 0), 0);
+  const hasAnyAlert = rivers.some(r => r.levels?.now || r.levels?.peakBand);
+  const heavyBasinRain = rain72 >= 60;
+  const risingCount = rivers.filter(r => {
+    const q24 = r.q?.[Math.min((r.q?.length || 1) - 1, (r.iToday || 0) + 1)];
+    return E.finite(q24) && E.finite(r.qMedianToday) && r.qMedianToday > 0 && (q24 - r.qMedianToday) / r.qMedianToday >= 0.15;
+  }).length;
+
+  const topLabel = topRisk?.name || `Ô sông cách ${fmt(topRisk?.km, 1)} km`;
+  const maxHistDays = Math.max(...rivers.map(r => r.levels?.n || r.history?.length || 0), 0);
+  const adviceCls = (hasAnyAlert || (heavyBasinRain && risingCount > 0)) ? ' warn' : '';
+  const adviceTxt = hasAnyAlert
+    ? `⚠️ Lưu ý thủy văn: <strong>${esc(topLabel)}</strong> có tín hiệu chạm/vượt ngưỡng tham chiếu (${topRisk.levels?.now?.label || topRisk.levels?.peakBand?.label})${heavyBasinRain ? ` kết hợp mưa lưu vực 72h tới ~${fmt(rain72, 0)} mm` : ''}. Theo dõi bản tin cơ quan thủy văn địa phương.`
+    : heavyBasinRain
+      ? `🌧️ Mưa lưu vực 72 giờ tới dự báo khá lớn (~${fmt(rain72, 0)} mm): cần đề phòng lũ lên nhanh trên ${risingCount ? risingCount + ' tuyến đang tăng' : 'các sông suối nhỏ'} thuộc bán kính ${riverRadiusKm} km.`
+      : `✅ Dòng chảy ${rivers.length} tuyến sông trong bán kính ${riverRadiusKm} km hiện ở mức bình thường so với nền ${fmt(maxHistDays, 0)} ngày lịch sử.`;
+
+  host.innerHTML =
+    `<div class="basin-kpis">` +
+      `<div class="metric"><span class="small">Tuyến sông thu thập (${riverRadiusKm} km)</span><strong>${rivers.length} tuyến</strong><span class="small">${namedCount}/${rivers.length} tuyến đã định danh</span></div>` +
+      `<div class="metric"><span class="small">Tuyến chính / chú ý nhất</span><strong>${esc(topLabel)}</strong><span class="small">${fmt(topRisk?.qMedianToday, 1)} m³/s · đỉnh 14n: ${E.finite(topRisk?.levels?.peakQ) ? fmt(topRisk.levels.peakQ, 1) : '—'}</span></div>` +
+      `<div class="metric"><span class="small">Cưỡng bức mưa lưu vực</span><strong>${fmt(rain72, 1)} mm</strong><span class="small">72 giờ tới (24h: ${fmt(rain24, 1)} mm)</span></div>` +
+      `<div class="metric"><span class="small">Nền lịch sử &amp; dự báo</span><strong>${fmt(maxHistDays, 0)} ngày</strong><span class="small">36 tháng nền + 14 ngày tổ hợp</span></div>` +
+    `</div>` +
+    `<div class="basin-alert${adviceCls}">${adviceTxt}</div>`;
+}
+
 function renderRivers() {
   const box = $('riverList');
   if (!box) return;
+  renderRiverBasinSummary();
   if (!rivers) { box.innerHTML = '<p class="muted">Đang tải lưu lượng sông…</p>'; return; }
   if (!rivers.length) {
-    box.innerHTML = `<p class="muted">Không có ô lưới GloFAS nào có sông trong bán kính ${RIVER_RADIUS_KM} km. Các vùng ven biển phẳng thường rơi vào tình huống này vì GloFAS chỉ mô tả lưu lượng trên dòng sông có đủ lưu lượng để ghi nhận.</p>`;
+    box.innerHTML = `<p class="muted">Không có ô lưới GloFAS nào có sông trong bán kính ${riverRadiusKm} km. Thử chọn bán kính 25 km hoặc 40 km ở phía trên.</p>`;
     return;
   }
   if (riverSel >= rivers.length) riverSel = 0;
@@ -915,26 +1039,22 @@ function renderRivers() {
     const tone = !k ? '' : (k.vsRecent >= 0.25 ? 'high' : k.vsRecent <= -0.25 ? 'low' : '');
     const rt = ratingFor(k?.q);
     const H = E.nominalStage(k?.q, rt.a, rt.b, rt.q0);
+    const rTitle = r.name || (r.nameTried ? 'Nhánh chưa rõ tên' : 'Đang tra tên…');
     return `<button class="river-card${i === riverSel ? ' selected' : ''}" data-river="${i}">
-      <span class="river-top"><strong>${fmt(r.km, 1)} km</strong><span class="small">${r.isLargest ? 'sông lớn nhất · ' : ''}${compass(E.bearingDeg(place, r.cell))}</span></span>
+      <span class="river-top"><strong>${esc(rTitle)}</strong><span class="small">${fmt(r.km, 1)} km · ${compass(E.bearingDeg(place, r.cell))}</span></span>
       <span class="river-q">${k ? fmt(k.q, 1) : '—'}<em> m³/s</em></span>
       <span class="river-h${a?.level ? ' lv ' + a.level.tone : ''}">${E.finite(H) ? fmt(H, 2) : '—'}<em> m quy ước</em></span>
       <span class="river-bar"><i style="width:${Math.max(4, Math.min(100, k ? k.vsRecent * 100 + 50 : 50))}%" class="${tone}"></i></span>
-      ${a?.level ? `<span class="warn-chip ${a.level.tone}">${a.level.label}</span>` : '<span class="small">dưới ngưỡng tham chiếu</span>'}
-      <span class="small">${k && E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? '+' : '') + fmt(k.vsRecent * 100, 0) + '% so với TB 30 ngày' : '—'}</span>
+      ${a?.level ? `<span class="warn-chip ${a.level.tone}">${a.level.label}</span>` : (a?.peak ? `<span class="warn-chip ${a.peak.tone}">Đỉnh 14n: ${a.peak.label}</span>` : '<span class="small">dưới ngưỡng 3 năm</span>')}
+      <span class="small">${k && E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? '+' : '') + fmt(k.vsRecent * 100, 0) + '% so TB 30 ngày' : '—'}</span>
     </button>`;
   }).join('');
   box.querySelectorAll('[data-river]').forEach(b => {
-    b.onclick = () => { riverSel = +b.dataset.river; renderRivers(); };
+    b.onclick = () => { riverSel = +b.dataset.river; renderRivers(); renderRiverLevels(); };
   });
   renderRiverChart();
 }
 
-/*
- * Đường hydrograph: 120 ngày gần nhất + 7 ngày dự báo, kèm các ngưỡng tham
- * chiếu. Không vẽ cả năm — 372 điểm trên một khung nhỏ là một vệt đen, và
- * người đọc không nhìn ra được giá trị nào là hôm nay.
- */
 const RIVER_CHART_DAYS = 120;
 
 function renderRiverChart() {
@@ -951,6 +1071,7 @@ function renderRiverChart() {
   const vals = [];
   for (let i = lo; i <= hi; i++) {
     for (const c of [series, r.p25, r.p75]) if (E.finite(c?.[i])) vals.push(c[i]);
+    if (i >= today && E.finite(r.qMax?.[i])) vals.push(r.qMax[i]);
   }
   for (const t of r.levels?.thresholds || []) if (E.finite(t.q)) vals.push(t.q);
   if (!vals.length) { host.innerHTML = '<p class="muted">Không có số liệu.</p>'; return; }
@@ -963,32 +1084,35 @@ function renderRiverChart() {
     const a = r.p25?.[i], b = r.p75?.[i];
     return E.finite(a) && E.finite(b) ? `<rect x="${(sx(i) - (W - PAD * 2) / (hi - lo) / 2).toFixed(1)}" y="${sy(b).toFixed(1)}" width="${Math.max(1, (W - PAD * 2) / (hi - lo)).toFixed(1)}" height="${Math.max(1, sy(a) - sy(b)).toFixed(1)}" fill="#2a5f96" opacity=".16"/>` : '';
   };
-  const path = (from, to) => {
+  const pathFn = (from, to, getter) => {
     let d = '', pen = false;
     for (let i = from; i <= to; i++) {
-      const v = series(i);
+      const v = getter(i);
       if (!E.finite(v)) { pen = false; continue; }
       d += (pen ? 'L' : 'M') + sx(i).toFixed(1) + ' ' + sy(v).toFixed(1) + ' ';
       pen = true;
     }
     return d;
   };
-  const hist = path(lo, today), fc = path(today, hi);
+  const hist = pathFn(lo, today, series);
+  const fc = pathFn(today, hi, series);
+  const fcMax = pathFn(today, hi, i => r.qMax?.[i]);
   const ticks = [];
   for (let i = lo; i <= hi; i += 14) ticks.push(`<text x="${sx(i).toFixed(1)}" y="${H - 14}" class="tvb" text-anchor="middle">${String(at(i)).slice(5, 7)}/${String(at(i)).slice(8, 10)}</text>`);
   const cut = today > lo ? `<line x1="${sx(today).toFixed(1)}" y1="${PAD}" x2="${sx(today).toFixed(1)}" y2="${H - PB}" stroke="#b54ae0" stroke-dasharray="4 3"/><text x="${(sx(today) + 5).toFixed(1)}" y="${PAD + 12}" class="tvb">nay</text>` : '';
   const levels = (r.levels?.thresholds || []).filter(t => E.finite(t.q)).map(t =>
     `<line x1="${PAD}" y1="${sy(t.q).toFixed(1)}" x2="${W - PAD}" y2="${sy(t.q).toFixed(1)}" stroke="${LEVEL_COLOR[t.tone]}" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
      <text x="${W - PAD - 4}" y="${(sy(t.q) - 4).toFixed(1)}" class="tvb" text-anchor="end" fill="${LEVEL_COLOR[t.tone]}">${t.label} ${fmt(t.q, 0)} m³/s</text>`).join('');
-  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph">
+  host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph 14 ngày">
     <line x1="${PAD}" y1="${H - PB}" x2="${W - PAD}" y2="${H - PB}" stroke="#c7d2dc"/>
     ${[0.25, 0.5, 0.75, 1].map(f => `<text x="${PAD - 6}" y="${sy(vmax * f) + 4}" class="tvb" text-anchor="end">${fmt(vmax * f, 0)}</text>`).join('')}
     ${Array.from({ length: n }, (_, i) => band(lo + i)).join('')}
     ${levels}${cut}
     <path d="${hist}" fill="none" stroke="#2a5f96" stroke-width="2"/>
     <path d="${fc}" fill="none" stroke="#2a5f96" stroke-width="2" stroke-dasharray="5 4"/>
+    ${fcMax ? `<path d="${fcMax}" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="3 3"/>` : ''}
     ${ticks.join('')}</svg>
-    <details class="info-collapse compact"><summary>Chú thích biểu đồ lưu lượng (GloFAS v4)</summary><p class="small">Đường đậm là lưu lượng trung vị quan sát, đường đứt là 7 ngày dự báo; dải xanh nhạt là khoảng p25–p75 của bộ thành viên tổ hợp GloFAS, phản ánh mức chắc chắn của dòng chảy chứ không phải mực nước tính bằng mét. Các đường ngang là ngưỡng <strong>tham chiếu</strong> lấy từ phân vị lịch sử 12 tháng của chính tuyến này, không phải báo động chính thức. Nguồn: Global Flood Awareness System (GloFAS v4) qua Open-Meteo.</p></details>`;
+    <details class="info-collapse compact"><summary>Chú thích biểu đồ lưu lượng (GloFAS v4 · 36 tháng + 14 ngày)</summary><p class="small">Đường xanh đậm là lưu lượng trung vị lịch sử, đường đứt xanh là dự báo 14 ngày tới, đường đứt cam là biên cực đại tổ hợp (<code>river_discharge_max</code>) và dải mờ là khoảng p25–p75. Ngưỡng tham chiếu tính trên <strong>36 tháng lịch sử</strong> của chính tuyến này (${esc(r.name || 'ô lưới ' + fmt(r.km, 1) + ' km')}). Nguồn: GloFAS v4 qua Open-Meteo.</p></details>`;
 }
 
 /* ---------------------------------------------------------------------
@@ -1225,12 +1349,47 @@ function stormBars(rows, bands) {
     + ' p80, vàng là p80–p95, cam là p95–p99, tím là trên p99 của 12 tháng tại điểm tham chiếu'
     + (marks.length ? ` (lần lượt ${marks.map(m => m.toFixed(2)).join(' / ')})` : '') + '.</p>';
 }
+async function refreshRiversOnly() {
+  const token = ++levelsToken;
+  rivers = null;
+  const riverBox = $('riverList');
+  if (riverBox) riverBox.innerHTML = `<p class="muted">Đang quét lưu lượng các sông trong bán kính ${riverRadiusKm} km…</p>`;
+  renderRiverBasinSummary();
+  try {
+    const r = await fetchRivers();
+    if (token !== levelsToken) return;
+    rivers = r;
+    renderRivers();
+    renderRiverLevels();
+    await fetchRiverNames(rivers);
+    if (token !== levelsToken) return;
+    renderRivers();
+    renderRiverLevels();
+  } catch (_e) {
+    if (riverBox) riverBox.innerHTML = '<p class="small">Không lấy được dữ liệu sông.</p>';
+  }
+}
+
+function wireRiverRadiusControls() {
+  const host = $('riverRadiusControls');
+  if (!host) return;
+  host.querySelectorAll('[data-river-radius]').forEach(btn => {
+    btn.onclick = () => {
+      const val = Number(btn.dataset.riverRadius);
+      if (!E.finite(val) || val === riverRadiusKm) return;
+      riverRadiusKm = val;
+      host.querySelectorAll('[data-river-radius]').forEach(b => b.classList.toggle('selected', b === btn));
+      void refreshRiversOnly();
+    };
+  });
+}
+
 async function loadAirMassAndRivers() {
   const token = ++levelsToken;
   levels = null; rivers = null;
   const massBox = $('airMassBox'), riverBox = $('riverList');
   if (massBox) massBox.innerHTML = '<p class="muted">Đang tải trường mức áp lực 850/500 hPa…</p>';
-  if (riverBox) riverBox.innerHTML = '<p class="muted">Đang quét lưu lượng các sông quanh đây…</p>';
+  if (riverBox) riverBox.innerHTML = `<p class="muted">Đang quét lưu lượng các sông trong bán kính ${riverRadiusKm} km…</p>`;
   const notes = [];
   try {
     levels = await fetchLevels();
@@ -1244,12 +1403,12 @@ async function loadAirMassAndRivers() {
   const rTok = token;
   fetchRivers().then(async r => {
     if (rTok !== levelsToken) return;
-    rivers = r; renderRivers();
+    rivers = r;
+    renderRivers();
     renderRiverLevels();
-    // Tên sông tra sau, không chặn phần lưu lượng: nếu OSM chậm hoặc lỗi thì
-    // bảng vẫn hiện lưu lượng và mực nước như thường.
     await fetchRiverNames(rivers);
     if (rTok !== levelsToken) return;
+    renderRivers();
     renderRiverLevels();
   }).catch(() => { if (riverBox) riverBox.innerHTML = '<p class="small">Không lấy được dữ liệu sông.</p>'; });
   const tn = $('massMeta');
@@ -1584,82 +1743,131 @@ let airGridRetry = null;
  * nằm sát mép ô vẫn hợp lý. Quá ngần thì tên sẽ thuộc về một con kênh khác
  * hoặc về nhánh sông ở xa — tên có thật nhưng không phải tên của tuyến này.
  */
-const NAME_MATCH_KM = 4;
-
+const NAME_MATCH_KM = 6;
+const WATERWAY_VALUES = new Set(['river', 'stream', 'canal', 'ditch']);
+const PLACEHOLDER_NAME = /^(Sông|Rạch|Kênh|Suối|Ngòi|Ao|Ruộng)\s*\d*$/i;
 let osmToken = 0;
 
 /**
- * Tên sông gần ô lưới GloFAS. GloFAS không trả tên.
- *
- * Nguồn: Photon (Komoot) — dịch vụ địa danh OSM, cho phép gọi chéo miền và
- * trả đúng osm_key/osm_value nên lọc được đường nước. Overpass và Nominatim
- * đều chặn CORS từ trình duyệt nên không dùng được ở đây.
- *
- * Chỉ nhận feature có osm_key=waterway và osm_value=river/stream/canal, rồi tự
- * tính khoảng cách để chọn tên gần ô lưới nhất. Không tìm được thì ghi rõ là
- * không có tên, không đoán theo vùng.
+ * Tier 1: Đối chiếu tức thì (0 ms) mạng lưới sông Việt Nam (OSM trích xuất sẵn trong dist)
+ * qua toàn bộ cụm ô GloFAS của mỗi dòng chảy trước khi gọi mạng Photon.
+ */
+function assignLocalVietnamRiverNames(riverList) {
+  const catalog = Array.isArray(VN_RIVERS?.rivers) ? VN_RIVERS.rivers : [];
+  if (!riverList?.length || !catalog.length) return;
+
+  for (const r of riverList) {
+    const coords = Array.isArray(r.mergedCoords) && r.mergedCoords.length ? r.mergedCoords : [r.cell];
+    const maxKm = (r.qMedianToday ?? 0) >= 100 ? 8.5 : 6.0;
+    const candidates = [];
+
+    for (const entry of catalog) {
+      const nm = entry[0], tc = entry[1], pts = entry[2];
+      if (!nm || !Array.isArray(pts) || !pts.length) continue;
+      // Lọc nhanh theo khoảng cách đại số trước khi tính Haversine
+      let bestDist = Infinity;
+      for (const p of pts) {
+        for (const c of coords) {
+          if (Math.abs(p[0] - c.lat) > 0.12 || Math.abs(p[1] - c.lon) > 0.12) continue;
+          const d = E.distanceKm({ lat: p[0], lon: p[1] }, { lat: c.lat, lon: c.lon });
+          if (d < bestDist) bestDist = d;
+        }
+      }
+      if (bestDist <= maxKm) {
+        const prioBonus = tc === 'r' && (r.qMedianToday ?? 0) >= 15 ? -0.8 : (tc === 's' && (r.qMedianToday ?? 0) >= 30 ? 1.0 : 0);
+        candidates.push({ name: nm, km: bestDist, score: bestDist + prioBonus });
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    if (candidates.length) {
+      r.name = candidates[0].name;
+      r.nameKm = E.round(candidates[0].km, 1);
+      r.nameOthers = candidates.slice(1, 3).map(u => u.name);
+      r.nameSource = 'VN-OSM';
+      r.nameTried = true;
+    } else {
+      r.nameTried = false;
+    }
+  }
+
+  // Mỗi tên chỉ gán cho 1 tuyến khớp sát nhất (nếu trùng nhường tuyến gần hơn)
+  const byName = new Map();
+  for (const r of riverList) {
+    if (!r.name) continue;
+    const k = r.name.toLowerCase();
+    const prev = byName.get(k);
+    if (!prev || (r.nameKm ?? 1e9) < (prev.nameKm ?? 1e9)) byName.set(k, r);
+  }
+  for (const r of riverList) {
+    if (!r.name) continue;
+    const owner = byName.get(r.name.toLowerCase());
+    if (owner && owner !== r) {
+      // Thử chuyển sang tên ứng viên dự phòng khác nếu có
+      const alt = (r.nameOthers || []).find(nm => !byName.has(nm.toLowerCase()));
+      if (alt) {
+        r.name = alt;
+        r.nameOthers = [];
+        byName.set(alt.toLowerCase(), r);
+      } else {
+        r.duplicateOf = owner.km;
+        r.name = null;
+        r.nameOthers = [];
+        r.nameTried = false;
+      }
+    }
+  }
+}
+
+/**
+ * Tier 2: Chỉ hỏi Photon (OSM) cho các nhánh nhỏ chưa khớp được từ danh mục VN offline.
  */
 async function fetchRiverNames(riverList) {
   const token = ++osmToken;
   const meta = $('riverNameMeta');
   const riverListMeta = $('riverMeta');
-  if (meta) meta.textContent = 'đang tra tên sông…';
+  const pending = riverList.filter(r => !r.name);
+  if (!pending.length) {
+    const named = riverList.filter(r => r.name).length;
+    if (riverListMeta) riverListMeta.textContent = `${riverList.length} tuyến sông (bán kính ${riverRadiusKm} km)`;
+    if (meta) meta.textContent = `${named}/${riverList.length} tuyến định danh tức thì từ danh mục Việt Nam (OSM)`;
+    return;
+  }
+  if (meta) meta.textContent = `đang tra thêm ${pending.length} nhánh qua OSM…`;
   let done = 0;
-  await pLimit(riverList, 1, async r => {
+  await pLimit(pending, 1, async r => {
     if (token !== osmToken) return null;
     const found = [];
-    let anyOk = false;   // có ít nhất một lần trả về dữ liệu thật không
-    // Dò cả ba từ khóa địa danh rồi tự chọn tên gần nhất. Photon cho phép
-    // gọi chéo miền và không giới hạn như Nominatim, nên dò đủ ba từ khóa vẫn
-    // chịu tải được; chỉ ô đầu tiên có tên mới dừng sớm.
-    for (const term of ['Sông', 'Rạch', 'Kênh']) {
+    let anyOk = false;
+    const coords = Array.isArray(r.mergedCoords) && r.mergedCoords.length ? r.mergedCoords : [r.cell];
+    for (const term of ['Sông', 'Suối', 'Krông', 'Rạch', 'Kênh', 'Ngòi']) {
       try {
         const u = new URLSearchParams({
           q: term, lat: r.cell.lat.toFixed(4), lon: r.cell.lon.toFixed(4),
           limit: '50',
         });
-        const res = await fetch('https://photon.komoot.io/api/?' + u, { signal: timeoutSignal(18000) });
+        const res = await fetch('https://photon.komoot.io/api/?' + u, { signal: timeoutSignal(15000) });
         if (!res.ok) continue;
         const j = await res.json();
         anyOk = true;
         for (const f of (j.features || [])) {
           const p = f.properties || {};
-          // Chỉ nhận đường nước thật, dựa trên nhãn OSM chứ không đoán theo tên.
           if (p.osm_key !== 'waterway') continue;
           if (!WATERWAY_VALUES.has(p.osm_value)) continue;
-          // Tên chỉ gồm từ khóa ("Kênh", "Kênh 1") không mang thông tin địa
-          // danh; hiển thị như vậy cũng không cho biết đó là con kênh nào.
           const name = (p.name || '').trim();
-          if (!name) continue;
-          if (PLACEHOLDER_NAME.test(name)) continue;
-          // OSM có cả tên tiếng Anh ("Cho Dem River"). Trang này phục vụ
-          // người dùng Việt, và tên song ngữ rất dễ gây nhầm với tên khác.
-          if (/\b(river|stream|canal|creek|waterway)\b/i.test(name)) continue;
-          // GeoJSON luôn là [kinh độ, vĩ độ]. Đảo thứ tự là đo 8.600 km thay
-          // vì 12 km — lỗi này rất dễ mắc vì cùng một cặp số nhưng thứ tự khác.
+          if (!name || PLACEHOLDER_NAME.test(name) || /\b(river|stream|canal|creek|waterway)\b/i.test(name)) continue;
           const c = f.geometry?.coordinates;
           const pt = Array.isArray(c) && Array.isArray(c[0]) ? c[0] : c;
           if (!Array.isArray(pt) || pt.length < 2) continue;
           const lon = pt[0], lat = pt[1];
           if (!E.finite(lat) || !E.finite(lon)) continue;
-          const km = E.distanceKm(r.cell, { lat, lon });
-          // Chỉ nhận tên nằm thật gần ô lưới. Một đường nước cách ô GloFAS
-          // mấy chục km không phải là con sông mà ô đó đại diện — gán tên ấy
-          // vào là bịa dữ liệu, dù nó là tên có thật trong OSM.
+          const km = Math.min(...coords.map(mc => E.distanceKm(mc, { lat, lon })));
           if (km > NAME_MATCH_KM) continue;
           found.push({ name, km });
         }
-        // Đã có tên rất gần thì không cần dò tiếp.
-        if (found.some(f => f.km <= 5)) break;
-      } catch { /* không phân biệt được lỗi mạng với không có tên; đánh dấu bên dưới */ }
+        if (found.some(f => f.km <= 4)) break;
+      } catch {}
     }
-    // Chỉ coi là "không tra được" khi KHÔNG request nào thành công. Nếu nguồn
-    // đã trả dữ liệu mà vẫn không có tên trong 25 km thì đó là kết quả thật:
-    // phải ghi "chưa có tên", không phải "nguồn chặn".
     r.nameFailed = !anyOk && !found.length;
-    // Loại trùng tên. Phải trả về đúng giá trị boolean ở CUỐI thân hàm: viết
-    // kiểu { if (...) return false; seen.add(k); } mà thiếu mệnh đề return cuối
-    // sẽ trả undefined cho mọi phần tử, khiến danh sách luôn rỗng.
     const seen = new Set();
     const uniq = found.filter(f => {
       const k = f.name.toLowerCase();
@@ -1668,26 +1876,21 @@ async function fetchRiverNames(riverList) {
       return true;
     }).sort((a, b) => a.km - b.km);
     r.name = uniq[0]?.name || null;
-    r.nameKm = uniq[0]?.km ?? null;
+    r.nameKm = uniq[0]?.km != null ? E.round(uniq[0].km, 1) : null;
     r.nameOthers = uniq.slice(1, 3).map(u => u.name);
+    r.nameSource = r.name ? 'OSM Live' : null;
     r.nameTried = true;
     done++;
-    if (token === osmToken && meta) meta.textContent = 'đã tra ' + done + '/' + riverList.length + ' ô';
-    // Nghỉ nhẹ giữa các ô để không dồn tải lên một dịch vụ miễn phí.
-    await new Promise(res => setTimeout(res, 400));
-    // Vẽ lại ngay từng ô: người dùng thấy tên xuất hiện dần, không phải đợi
-    // hết cả bảng rồi mới có gì.
+    if (token === osmToken && meta) meta.textContent = `đã tra thêm ${done}/${pending.length} nhánh`;
+    await new Promise(res => setTimeout(res, 320));
     if (token === osmToken && rivers && rivers.includes(r)) {
+      renderRivers();
       renderRiverLevels();
-      if (riverListMeta) riverListMeta.textContent = 'đang tra tên ' + done + '/' + riverList.length + '…';
+      if (riverListMeta) riverListMeta.textContent = `đang định danh nhánh ${done}/${pending.length}…`;
     }
     return r;
   });
-  /*
-   * Một tên chỉ thuộc về một ô. Hai ô GloFAS cách nhau vài km có thể cùng khớp
-   * một tên OSM, và hiển thị cùng một cái tên cho hai dòng chảy khác nhau là
-   * sai. Ô nào khớp tên xa hơn thì nhường tên cho ô khớp gần hơn.
-   */
+
   const byName = new Map();
   for (const r of riverList) {
     if (!r.name) continue;
@@ -1704,70 +1907,29 @@ async function fetchRiverNames(riverList) {
       r.nameOthers = [];
     }
   }
-  if (token === osmToken && riverListMeta) riverListMeta.textContent = riverList.length + ' ô lưới đã quét';
+  if (token === osmToken && riverListMeta) riverListMeta.textContent = `${riverList.length} tuyến sông (bán kính ${riverRadiusKm} km)`;
   if (token === osmToken && meta) {
     const named = riverList.filter(r => r.name).length;
     const failed = riverList.filter(r => r.nameFailed).length;
-    // Phân biệt rõ hai tình huống: không có tên trong OSM, và không tra được do
-    // nguồn chặn. Gộp chung sẽ khiến người dùng tưởng dữ liệu không tồn tại.
     meta.textContent = failed
-      ? named + '/' + riverList.length + ' ô có tên · ' + failed + ' ô không tra được (nguồn chặn yêu cầu)'
+      ? `${named}/${riverList.length} tuyến có tên · ${failed} nhánh nguồn từ chối`
       : named
-        ? named + '/' + riverList.length + ' ô có tên trong OSM'
-        : 'OSM chưa ghi tên cho các ô này';
+        ? `${named}/${riverList.length} tuyến đã định danh (Danh mục VN + OSM)`
+        : 'OSM chưa ghi tên cho các nhánh này';
+  }
+  if (token === osmToken && rivers) {
+    renderRivers();
+    renderRiverLevels();
   }
 }
 
-/**
- * Chọn MỘT từ khóa tìm tên đường nước theo quy mô lưu lượng: tuyến lớn gọi
- * "Sông", kênh vừa gọi "Rạch", kênh nhỏ gọi "Kênh". Đây là cách gọi phổ biến
- * ở Việt Nam, dùng để tìm nhanh; tên hiển thị lấy y nguyên từ OSM.
- */
-function waterTermFor(q) {
-  if (!E.finite(q)) return 'Sông';
-  if (q >= 300) return 'Sông';
-  if (q >= 30) return 'Rạch';
-  return 'Kênh';
-}
-
-// osm_value hợp lệ cho đường nước có tên. Chỉ dùng danh sách này, không suy
-// diễn từ việc tên chứa chữ "sông".
-const WATERWAY_VALUES = new Set(['river', 'stream', 'canal', 'ditch']);
-
-// Tên đường nước chỉ gồm từ khóa rồi số ("Kênh", "Kênh 1", "Rạch 2") không
-// mang thông tin địa danh — hiển thị như vậy không cho biết đó là con kênh nào.
-const PLACEHOLDER_NAME = /^(Sông|Rạch|Kênh|Suối|Ao|Ruộng)\s*\d*$/i;
-
 /* ---------- D. muc nuoc quy uoc ---------- */
 
-/*
- * Mực nước quy ước — đọc kỹ trước khi dùng.
- *
- * H = a * (Q / q0)^b  với H tính bằng mét, Q tính bằng m³/s.
- *
- * Đường đo đạc thật (rating curve) là đặc thù từng trạm, có độ trễ và do
- * cơ quan thủy văn quản lý, không có trong bất kỳ nguồn mở nào. Bộ hệ số
- * dưới đây là số tham khảu chọn để hợp lý với quy mô từng loại tuyến:
- *   sông lớn  (q0 = 1000 m³/s, b = 0.54): Q = 2500 → 3,3 m; Q = 10000 → 7,0 m
- *   kênh nhỏ  (q0 = 10 m³/s,   b = 0.50): Q = 2 → 0,4 m
- * Chúng chỉ để SO SÁNH GIỮA CÁC NGÀY của cùng một tuyến. Tuyệt đối không
- * dùng làm số đo đối chiếu với số đo đạc chính thức.
- */
 const RATING = {
   river: { a: 2.02, b: 0.54, q0: 1000, label: 'tuyến sông lớn (tham khảo)', ref: 2.0 },
   channel: { a: 0.9, b: 0.5, q0: 10, label: 'kênh/rạch nhỏ (tham khảo)', ref: null },
 };
 
-/**
- * Chọn bộ hệ số theo quy mô lưu lượng. Ngưỡng 100 m³/s phân tách tuyến sông
- * với kênh nhỏ; đây là đường phân loại của riêng ứng dụng, không phải phân
- * loại của cơ quan quản lý.
- *
- * Ngưỡng 100 chứ không phải 300 vì một dòng chảy 100 m³/s đã là sông thật, và
- * bộ hệ số của kênh nhỏ sẽ nâng nó lên 3 m — cao hơn cả sông lớn. Sai ở đây
- * làm mực nước quy ước vô nghĩa, mà mức này chính là thứ người đọc nhìn vào
- * để quyết định có phải lo lắng hay không.
- */
 function ratingFor(q) {
   return q >= 100 ? RATING.river : RATING.channel;
 }
@@ -1777,7 +1939,7 @@ const LEVEL_COLOR = { low: '#2e8b57', mid: '#c9a227', high: '#e07b39', severe: '
 function renderRiverLevels() {
   const host = $('riverLevels');
   if (!host) return;
-  if (!rivers || !rivers.length) { host.innerHTML = '<p class="small">Chưa có dữ liệu sông.</p>'; return; }
+  if (!rivers || !rivers.length) { host.innerHTML = '<p class="small">Chưa có dữ liệu sông trong bán kính đã chọn.</p>'; return; }
   const anyPending = rivers.some(r => !r.nameTried);
   host.innerHTML = rivers.map((r, i) => {
     const k = riverRiskOf(r);
@@ -1788,43 +1950,47 @@ function renderRiverLevels() {
     const p75H = E.nominalStage(k.p75, rt.a, rt.b, rt.q0);
     const L = r.levels;
 
-    // +24h
     const idx24h = Math.min(r.q.length - 1, r.iToday + 1);
     const q24h = r.q[idx24h];
     const trend = (E.finite(q24h) && E.finite(k.q)) ? (q24h > k.q + 0.1 ? '↑' : q24h < k.q - 0.1 ? '↓' : '→') : '';
     const h24h = E.nominalStage(q24h, rt.a, rt.b, rt.q0);
+    const peak14Q = L?.peakQ;
+    const qMax14 = r.qMax14;
 
-    // Ba trạng thái khác nhau: đang tra, tra lỗi, và thật sự không có tên.
     const name = r.name || (r.duplicateOf != null
-      ? 'cùng tên với ô cách ' + fmt(r.duplicateOf, 1) + ' km'
-      : r.nameFailed ? 'Không tra được tên' : r.nameTried ? 'Chưa có tên trong OSM' : 'đang tra tên…');
+      ? 'nhánh nối với tuyến cách ' + fmt(r.duplicateOf, 1) + ' km'
+      : r.nameFailed ? 'Không tra được tên' : r.nameTried ? 'Nhánh chưa có tên trong OSM' : 'đang định danh…');
 
     const alertCell = !L ? '<span class="tiny">chưa đủ lịch sử</span>'
       : (L.now
         ? `<span class="warn-chip ${L.now.tone}">${L.now.label}</span><br><span class="tiny">≥ ${fmt(L.now.q, 1)} m³/s</span>`
         : `<span class="tiny">dưới ngưỡng</span><br><span class="tiny">cần ${fmt(L.thresholds[0].q, 1)} m³/s</span>`)
       + (L.peakBand && (!L.now || L.peakBand.level > L.now.level)
-        ? `<br><span class="warn-chip ${L.peakBand.tone}">7 ngày tới: ${L.peakBand.label}</span>` : '');
+        ? `<br><span class="warn-chip ${L.peakBand.tone}">14 ngày tới: ${L.peakBand.label}</span>` : '');
 
     const pctCell = !L || !E.finite(L.percent) ? '<span class="tiny">—</span>'
-      : `thứ <strong>${L.rankFromTop}</strong> / ${L.n}<br><span class="tiny">TB ${fmt(L.p50, 1)} · max ${fmt(L.max, 1)} m³/s</span>`;
+      : `thứ <strong>${L.rankFromTop}</strong> / ${L.n} ngày<br><span class="tiny">TB ${fmt(L.p50, 1)} · đỉnh 3n ${fmt(L.max, 1)} m³/s</span>`;
+
+    const fc24And14 = (E.finite(h24h) ? fmt(h24h, 2) + ' m ' + trend : '—') +
+      (E.finite(peak14Q) ? `<br><span class="tiny">Đỉnh 14n: <strong>${fmt(peak14Q, 1)} m³/s</strong>${E.finite(qMax14) ? ' (max tổ hợp ' + fmt(qMax14, 0) + ')' : ''}</span>` : '');
 
     return '<tr' + (i === riverSel ? ' class="chosen"' : '') + ' data-river="' + i + '">' +
-      '<td><strong>' + esc(name) + '</strong>' + (r.nameOthers?.length ? '<br><span class="tiny">còn gọi: ' + esc(r.nameOthers.join(', ')) + '</span>' : '') +
-      '<br><span class="tiny">ô lưới cách bạn ' + fmt(r.km, 1) + ' km · ' + compass(E.bearingDeg(place, r.cell)) +
-      (r.nameKm != null ? ' · tên đường nước cách ô lưới ' + fmt(r.nameKm, 1) + ' km' : '') +
-      (r.mergedCells > 1 ? '<br><span class="tiny">ô lưới này gộp ' + r.mergedCells + ' ô GloFAS cùng dòng chảy (cách thêm: ' + (r.mergedKm || []).map(x => fmt(x, 1)).join(', ') + ' km)</span>' : '') + '</span></td>' +
+      '<td><strong>' + esc(name) + '</strong>' + (r.nameSource ? ' <span class="tiny">[' + esc(r.nameSource) + ']</span>' : '') +
+      (r.nameOthers?.length ? '<br><span class="tiny">nhánh gần: ' + esc(r.nameOthers.join(', ')) + '</span>' : '') +
+      '<br><span class="tiny">cách ' + fmt(r.km, 1) + ' km · ' + compass(E.bearingDeg(place, r.cell)) +
+      (r.nameKm != null ? ' · khớp ' + fmt(r.nameKm, 1) + ' km' : '') +
+      (r.mergedCells > 1 ? ' · gộp ' + r.mergedCells + ' ô lưới' : '') + '</span></td>' +
       '<td>' + fmt(k.q, 1) + '<span class="tiny"> m³/s</span></td>' +
       '<td><strong class="lv">' + (E.finite(H) ? fmt(H, 2) : '—') + ' m</strong>' +
       (E.finite(p25H) && E.finite(p75H) ? '<br><span class="tiny">' + fmt(p25H, 2) + '–' + fmt(p75H, 2) + ' m</span>' : '') +
       '<br><span class="tiny">' + rt.label + '</span></td>' +
       '<td>' + pctCell + '</td>' +
       '<td>' + (E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? '+' : '') + fmt(k.vsRecent * 100, 0) + '%' : '—') + '</td>' +
-      '<td>' + (E.finite(h24h) ? fmt(h24h, 2) + ' m <span class="tiny">' + trend + '</span>' : '—') + '</td>' +
+      '<td>' + fc24And14 + '</td>' +
       '<td>' + alertCell + '</td>' +
       '</tr>';
   }).join('')
-    + (anyPending ? '<tr><td colspan="7" class="muted tiny">Đang tra tên sông trong OSM cho các ô còn lại…</td></tr>' : '');
+    + (anyPending ? '<tr><td colspan="7" class="muted tiny">Đang tra thêm tên sông trong OSM cho các nhánh còn lại…</td></tr>' : '');
   host.querySelectorAll('[data-river]').forEach(tr => {
     tr.onclick = () => { riverSel = +tr.dataset.river; renderRivers(); renderRiverLevels(); };
   });
@@ -6106,14 +6272,19 @@ function buildLiveTelemetryContext() {
   const aifsTMean = E.meanS(aifsT);
   const aifsRSum = aifsR.length ? aifsR.reduce((a, v) => a + v, 0) : null;
 
+  const r72Med = times.slice(0, 72).reduce((s, _, i) => s + (E.finite(calR[i]?.median) ? calR[i].median : 0), 0);
   const riverPeak = Array.isArray(rivers) && rivers.length
     ? rivers.map(r => ({
-        name: r.name || `Ô sông cách ${fmt(r.km, 1)} km`,
+        name: r.name || `Tuyến sông cách ${fmt(r.km, 1)} km`,
         km: r.km,
         qToday: r.qMedianToday ?? r.qToday,
+        qMax14d: r.qMax14 ?? null,
+        peak14d: r.levels?.peakQ ?? null,
+        peakInDays: r.levels?.peakInDays ?? null,
+        historyDays: r.levels?.n ?? r.history?.length ?? 0,
         alert: r.levels?.now?.label || 'dưới ngưỡng',
-        peak7d: r.levels?.peakBand?.label || null,
-      })).slice(0, 3)
+        peak14Label: r.levels?.peakBand?.label || null,
+      })).slice(0, 8)
     : [];
 
   const nchmfAlerts = nchmfBannerFor(place.id).slice(0, 3).map(w => ({ title: w.title, level: w.level }));
@@ -6141,6 +6312,7 @@ function buildLiveTelemetryContext() {
       tMinC: t24Vals.length ? Math.min(...t24Vals) : null,
       tMaxC: t24Vals.length ? Math.max(...t24Vals) : null,
       rainSumMm: Number(r24Med.toFixed(1)),
+      rain72hMm: Number(r72Med.toFixed(1)),
       rainLoMm: Number(r24Lo.toFixed(1)),
       rainHiMm: Number(r24Hi.toFixed(1)),
       rainProbPct: Math.round(probRain24 * 100),
@@ -6162,6 +6334,8 @@ function buildLiveTelemetryContext() {
     },
     daily7,
     aqi: latestAqi,
+    riverRadiusKm,
+    riverCount: Array.isArray(rivers) ? rivers.length : 0,
     rivers: riverPeak,
     nchmfAlerts,
     benchmarks: {
@@ -6188,7 +6362,18 @@ function answerWeatherLocally(rawQuery) {
     ? `\n🚨 **Cảnh báo NCHMF đang kích hoạt:** ${ctx.nchmfAlerts[0].title}`
     : '';
 
-  if (has('mưa', 'áo mưa', 'ngập', 'mấy giờ', 'lũ', 'dông')) {
+  if (has('sông', 'lũ', 'thủy văn', 'mực nước', 'lưu lượng')) {
+    const rTxt = ctx.rivers.length
+      ? ctx.rivers.map(r =>
+          `• **${r.name}** (cách ${fmt(r.km, 1)} km): hôm nay **${fmt(r.qToday, 1)} m³/s** (${r.alert}) · Đỉnh 14 ngày **${E.finite(r.peak14d) ? fmt(r.peak14d, 1) + ' m³/s' : '—'}**${r.peak14Label ? ' ⚠️ ' + r.peak14Label : ''} (nền ${fmt(r.historyDays, 0)} ngày)`
+        ).join('\n')
+      : `Không phát hiện sông GloFAS trong bán kính ${ctx.riverRadiusKm} km (có thể mở rộng lên 25–40 km ở Tab 02).`;
+    return `🌊 **Thủy văn & Các con sông quanh ${p.name} (bán kính ${ctx.riverRadiusKm} km · ${ctx.riverCount} tuyến):**\n` +
+      `${rTxt}\n` +
+      `• **Mưa lưu vực 72 giờ tới:** ~**${fmt(n24.rain72hMm, 1)} mm** (24h tới: ${fmt(n24.rainSumMm, 1)} mm)${alertLine}`;
+  }
+
+  if (has('mưa', 'áo mưa', 'ngập', 'mấy giờ', 'dông')) {
     const slotTxt = n24.rainySlots.length
       ? n24.rainySlots.map(s => `${s.time} (${s.probPct}%, ~${s.mm} mm)`).join(', ')
       : 'Chưa thấy khung giờ nào mưa đáng kể trong 24h tới.';
@@ -6458,6 +6643,7 @@ export async function initApp() {
 
   wireTabs();
   wireForecastControls();
+  wireRiverRadiusControls();
   initDisasterTab();
   initNewsTab();
 

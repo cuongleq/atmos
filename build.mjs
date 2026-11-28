@@ -270,6 +270,15 @@ async function assembleHtml() {
   }
   const nationalBenchStr = JSON.stringify(nationalBench).replace(/</g, '\\u003c');
   html = html.replace('/*NATIONAL_BENCHMARK_JSON*/', () => nationalBenchStr);
+
+  // Vietnam named rivers gazetteer (optional)
+  const vnRiversPath = join(DIST, 'vn-rivers.json');
+  let vnRivers = { rivers: [] };
+  if (existsSync(vnRiversPath)) {
+    vnRivers = JSON.parse(readFileSync(vnRiversPath, 'utf8'));
+  }
+  const vnRiversStr = JSON.stringify(vnRivers).replace(/</g, '\\u003c');
+  html = html.replace('/*VN_RIVERS_JSON*/', () => vnRiversStr);
   
   writeFileSync(join(DIST, 'index.html'), html);
   console.log('✅ Standalone HTML assembled:', Buffer.byteLength(html), 'bytes');

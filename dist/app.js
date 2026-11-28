@@ -116,6 +116,7 @@ var AtmosApp = (() => {
   var DAKLAK_BENCH = parseEmbeddedJson("daklak-benchmark-data", { stub: true, results: [] });
   var NATIONAL_BENCH = parseEmbeddedJson("national-benchmark-data", { stub: true, nationalChronological: [], leaveLocationOut: [], anchorResults: [] });
   var AI_MODELS = parseEmbeddedJson("ai-models-data", { stub: true, featureNames: [], stations: {}, pooled: {} });
+  var VN_RIVERS = parseEmbeddedJson("vn-rivers-data", { rivers: [] });
   var latestAqi = null;
   var CODE_FALLBACK_FIELDS = ["cloud_cover", "precipitation", "wind_speed_10m", "apparent_temperature", "relative_humidity_2m"];
   var VAR_LIST = Object.keys(report.variables);
@@ -751,54 +752,79 @@ var AtmosApp = (() => {
     await Promise.all(runners);
     return out;
   }
-  var RIVER_RADIUS_KM = 10;
-  var RIVER_DEG = RIVER_RADIUS_KM / 111.2;
+  var riverRadiusKm = 25;
   var RIVER_STEP = 5 / 111.2;
   var floodCellKey = (c) => c.lat.toFixed(3) + "," + c.lon.toFixed(3);
-  async function scanRiverCells() {
-    const offs = [];
-    for (let k = -2; k <= 2; k++) offs.push(k * RIVER_STEP);
+  function isoDayOffset(days) {
+    const d = new Date(Date.now() + days * 864e5);
+    return d.toISOString().slice(0, 10);
+  }
+  async function scanRiverCells(radiusKm = riverRadiusKm) {
+    const nSteps = Math.ceil(radiusKm / 5);
     const jobs = [];
-    for (const dy of offs) for (const dx of offs) jobs.push({ lat: place.lat + dy, lon: place.lon + dx });
-    const seen = await pLimit(jobs, 6, async (p) => {
+    for (let iy = -nSteps; iy <= nSteps; iy++) {
+      for (let ix = -nSteps; ix <= nSteps; ix++) {
+        if (Math.hypot(ix, iy) * 5 > radiusKm + 2.5) continue;
+        jobs.push({
+          lat: +(place.lat + iy * RIVER_STEP).toFixed(4),
+          lon: +(place.lon + ix * RIVER_STEP).toFixed(4)
+        });
+      }
+    }
+    const chunks = [];
+    for (let i = 0; i < jobs.length; i += 75) chunks.push(jobs.slice(i, i + 75));
+    const seen = await pLimit(chunks, 3, async (chunk) => {
       const u = new URLSearchParams({
-        latitude: p.lat.toFixed(4),
-        longitude: p.lon.toFixed(4),
-        daily: "river_discharge",
-        forecast_days: 1
+        latitude: chunk.map((p) => p.lat).join(","),
+        longitude: chunk.map((p) => p.lon).join(","),
+        daily: "river_discharge,river_discharge_median,river_discharge_max",
+        forecast_days: "14"
       });
       const j = await api("https://flood-api.open-meteo.com/v1/flood", u);
-      const q = j.daily?.river_discharge || [];
-      if (!q.some((v) => E.finite(v) && v > 0)) return null;
-      return { lat: j.latitude, lon: j.longitude };
+      const list = Array.isArray(j) ? j : [j];
+      const active = [];
+      for (const item of list) {
+        const q = item.daily?.river_discharge || [];
+        const qm = item.daily?.river_discharge_max || [];
+        if (!q.some((v) => E.finite(v) && v > 0.1) && !qm.some((v) => E.finite(v) && v > 0.1)) continue;
+        active.push({ lat: item.latitude, lon: item.longitude });
+      }
+      return active;
     });
     const byCell = /* @__PURE__ */ new Map();
-    for (const c of seen) {
-      if (!c) continue;
-      const km = E.distanceKm(place, c);
-      if (km > RIVER_RADIUS_KM) continue;
-      byCell.set(floodCellKey(c), { cell: c, km: E.round(km, 1) });
+    for (const batch of seen) {
+      if (!batch) continue;
+      for (const c of batch) {
+        const km = E.distanceKm(place, c);
+        if (km > radiusKm) continue;
+        const key = floodCellKey(c);
+        if (!byCell.has(key)) byCell.set(key, { cell: c, km: E.round(km, 1) });
+      }
     }
     return [...byCell.values()].sort((a, b) => a.km - b.km);
   }
-  async function fetchRiverSeries(entry) {
-    const u = new URLSearchParams({
-      latitude: entry.cell.lat.toFixed(4),
-      longitude: entry.cell.lon.toFixed(4),
-      daily: "river_discharge,river_discharge_median,river_discharge_p25,river_discharge_p75",
-      past_days: 365,
-      forecast_days: 7
-    });
-    const j = await api("https://flood-api.open-meteo.com/v1/flood", u);
-    const time = j.daily.time || [];
-    const q = j.daily.river_discharge || [];
-    const median = j.daily.river_discharge_median || [];
-    const p25 = j.daily.river_discharge_p25 || [];
-    const p75 = j.daily.river_discharge_p75 || [];
-    const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  function parseFloodDailyEntry(entry, item, today) {
+    const time = item.daily?.time || [];
+    const q = item.daily?.river_discharge || [];
+    const median = item.daily?.river_discharge_median || [];
+    const p25 = item.daily?.river_discharge_p25 || [];
+    const p75 = item.daily?.river_discharge_p75 || [];
+    const qMax = item.daily?.river_discharge_max || [];
     let iToday = time.lastIndexOf(today);
     if (iToday < 0) iToday = time.findIndex((t) => t >= today);
     if (iToday < 0 || iToday >= time.length || !E.finite(q[iToday])) return null;
+    const fcMed = median.slice(iToday).map((v, k) => E.finite(v) ? v : q[iToday + k]).filter((v) => E.finite(v));
+    const fcMaxArr = qMax.slice(iToday).filter((v) => E.finite(v));
+    const qMax14 = fcMaxArr.length ? Math.max(...fcMaxArr) : null;
+    let peakMed14 = null, peakInDays14 = null;
+    for (let i = 1; i < fcMed.length; i++) {
+      if (peakMed14 === null || fcMed[i] > peakMed14) {
+        peakMed14 = fcMed[i];
+        peakInDays14 = i;
+      }
+    }
+    const qToday = q[iToday];
+    const qMedToday = E.finite(median[iToday]) ? median[iToday] : qToday;
     return {
       ...entry,
       time,
@@ -806,27 +832,66 @@ var AtmosApp = (() => {
       median,
       p25,
       p75,
+      qMax,
       iToday,
-      qToday: q[iToday],
-      qMedianToday: E.finite(median[iToday]) ? median[iToday] : q[iToday],
+      qToday,
+      qMedianToday: qMedToday,
       p25Today: p25[iToday],
       p75Today: p75[iToday],
-      // Lịch sử: mọi ngày trước hôm nay có số liệu.
+      qMax14,
+      peakMed14,
+      peakInDays14,
       history: q.slice(0, iToday).filter((v) => E.finite(v)),
-      forecast: q.slice(iToday).filter((v) => E.finite(v))
+      forecast: fcMed
     };
   }
+  async function fetchRiverSeriesBatch(cells) {
+    const today = isoDayOffset(0);
+    const startDate = isoDayOffset(-1095);
+    const endDate = isoDayOffset(14);
+    const batches = [];
+    for (let i = 0; i < cells.length; i += 8) batches.push(cells.slice(i, i + 8));
+    const nested = await pLimit(batches, 3, async (batch) => {
+      const baseParams = {
+        latitude: batch.map((b) => b.cell.lat.toFixed(4)).join(","),
+        longitude: batch.map((b) => b.cell.lon.toFixed(4)).join(","),
+        daily: "river_discharge,river_discharge_median,river_discharge_p25,river_discharge_p75,river_discharge_max"
+      };
+      let j;
+      try {
+        j = await api("https://flood-api.open-meteo.com/v1/flood", new URLSearchParams({
+          ...baseParams,
+          start_date: startDate,
+          end_date: endDate
+        }));
+      } catch (_e) {
+        j = await api("https://flood-api.open-meteo.com/v1/flood", new URLSearchParams({
+          ...baseParams,
+          past_days: "365",
+          forecast_days: "14"
+        }));
+      }
+      const list = Array.isArray(j) ? j : [j];
+      const parsed = [];
+      for (let i = 0; i < list.length && i < batch.length; i++) {
+        const rec = parseFloodDailyEntry(batch[i], list[i], today);
+        if (rec) parsed.push(rec);
+      }
+      return parsed;
+    });
+    return nested.flat().filter(Boolean);
+  }
   async function fetchRivers() {
-    const cells = await scanRiverCells();
+    const cells = await scanRiverCells(riverRadiusKm);
     if (!cells.length) return [];
-    const out = await pLimit(cells, 3, (entry) => fetchRiverSeries(entry));
-    const merged = mergeDuplicateRivers(out.filter(Boolean).sort((a, b) => a.km - b.km));
+    const rawList = await fetchRiverSeriesBatch(cells);
+    const merged = mergeDuplicateRivers(rawList.sort((a, b) => a.km - b.km));
     let biggest = null;
     for (const r of merged) {
       const v = r.qMedianToday;
       if (E.finite(v) && (!biggest || v > biggest.v)) biggest = { v, km: r.km };
     }
-    return merged.map((r) => ({
+    const enriched = merged.map((r) => ({
       ...r,
       isLargest: !!biggest && Math.abs(r.km - biggest.km) < 0.05,
       levels: E.floodLevels({
@@ -836,22 +901,42 @@ var AtmosApp = (() => {
         rating: ratingFor(r.qMedianToday)
       })
     }));
+    enriched.sort((a, b) => {
+      const lvA = Math.max(a.levels?.now?.level ?? -1, a.levels?.peakBand?.level ?? -1);
+      const lvB = Math.max(b.levels?.now?.level ?? -1, b.levels?.peakBand?.level ?? -1);
+      if (lvB !== lvA) return lvB - lvA;
+      const scoreA = (a.qMedianToday || 0) / (1 + a.km * 0.25);
+      const scoreB = (b.qMedianToday || 0) / (1 + b.km * 0.25);
+      return scoreB - scoreA;
+    });
+    assignLocalVietnamRiverNames(enriched);
+    return enriched;
   }
   function mergeDuplicateRivers(list) {
     const out = [];
     for (const r of list) {
+      const coordEntry = { lat: r.cell.lat, lon: r.cell.lon, km: r.km };
       const prev = out.find((o) => sameRiver(o, r));
       if (!prev) {
-        out.push({ ...r, mergedCells: 1 });
+        out.push({
+          ...r,
+          mergedCells: 1,
+          mergedCoords: [coordEntry],
+          maxQInChannel: r.qMedianToday
+        });
         continue;
       }
       prev.mergedCells = (prev.mergedCells || 1) + 1;
       prev.mergedKm = [...prev.mergedKm || [], r.km];
+      prev.mergedCoords = [...prev.mergedCoords || [], coordEntry];
+      if (E.finite(r.qMedianToday) && r.qMedianToday > (prev.maxQInChannel ?? 0)) {
+        prev.maxQInChannel = r.qMedianToday;
+      }
     }
     return out;
   }
   function sameRiver(a, b) {
-    if (Math.abs(a.km - b.km) > 12) return false;
+    if (Math.abs(a.km - b.km) > 14 && E.distanceKm(a.cell, b.cell) > 18) return false;
     const n = Math.min(a.history.length, b.history.length);
     if (n < 30) return false;
     const A = a.history.slice(-n), B = b.history.slice(-n);
@@ -859,7 +944,7 @@ var AtmosApp = (() => {
     for (let i = 0; i < n; i++) {
       if (!E.finite(A[i]) || !E.finite(B[i])) continue;
       seen++;
-      const tol = Math.max(0.05, 0.05 * Math.abs(A[i]));
+      const tol = Math.max(0.08, 0.08 * Math.abs(A[i]));
       if (Math.abs(A[i] - B[i]) <= tol) same++;
     }
     return seen >= 30 && same / seen > 0.7;
@@ -881,15 +966,49 @@ var AtmosApp = (() => {
     const peak = L2.peakBand;
     return { level: now, peak, outranked: !!(peak && (!now || peak.level > now.level)) };
   }
+  function renderRiverBasinSummary() {
+    const host = $("riverBasinSummary");
+    if (!host) return;
+    if (!rivers) {
+      host.innerHTML = "";
+      return;
+    }
+    if (!rivers.length) {
+      host.innerHTML = `<div class="basin-alert">Kh\xF4ng ph\xE1t hi\u1EC7n d\xF2ng ch\u1EA3y GloFAS trong b\xE1n k\xEDnh ${riverRadiusKm} km quanh ${esc(place.name)}. Th\u1EED m\u1EDF r\u1ED9ng l\xEAn 25 km ho\u1EB7c 40 km \u1EDF thanh ch\u1ECDn ph\xEDa tr\xEAn.</div>`;
+      return;
+    }
+    const namedCount = rivers.filter((r) => r.name).length;
+    const topRisk = [...rivers].sort((a, b) => {
+      const la = Math.max(a.levels?.now?.level ?? -1, a.levels?.peakBand?.level ?? -1);
+      const lb = Math.max(b.levels?.now?.level ?? -1, b.levels?.peakBand?.level ?? -1);
+      if (lb !== la) return lb - la;
+      return (b.qMax14 ?? b.qMedianToday ?? 0) - (a.qMax14 ?? a.qMedianToday ?? 0);
+    })[0];
+    const calRain = live?.base ? calFor("precipitation")?.series || [] : [];
+    const rain24 = calRain.slice(0, 24).filter(Boolean).reduce((s, x) => s + (x.median ?? 0), 0);
+    const rain72 = calRain.slice(0, 72).filter(Boolean).reduce((s, x) => s + (x.median ?? 0), 0);
+    const hasAnyAlert = rivers.some((r) => r.levels?.now || r.levels?.peakBand);
+    const heavyBasinRain = rain72 >= 60;
+    const risingCount = rivers.filter((r) => {
+      const q24 = r.q?.[Math.min((r.q?.length || 1) - 1, (r.iToday || 0) + 1)];
+      return E.finite(q24) && E.finite(r.qMedianToday) && r.qMedianToday > 0 && (q24 - r.qMedianToday) / r.qMedianToday >= 0.15;
+    }).length;
+    const topLabel = topRisk?.name || `\xD4 s\xF4ng c\xE1ch ${fmt(topRisk?.km, 1)} km`;
+    const maxHistDays = Math.max(...rivers.map((r) => r.levels?.n || r.history?.length || 0), 0);
+    const adviceCls = hasAnyAlert || heavyBasinRain && risingCount > 0 ? " warn" : "";
+    const adviceTxt = hasAnyAlert ? `\u26A0\uFE0F L\u01B0u \xFD th\u1EE7y v\u0103n: <strong>${esc(topLabel)}</strong> c\xF3 t\xEDn hi\u1EC7u ch\u1EA1m/v\u01B0\u1EE3t ng\u01B0\u1EE1ng tham chi\u1EBFu (${topRisk.levels?.now?.label || topRisk.levels?.peakBand?.label})${heavyBasinRain ? ` k\u1EBFt h\u1EE3p m\u01B0a l\u01B0u v\u1EF1c 72h t\u1EDBi ~${fmt(rain72, 0)} mm` : ""}. Theo d\xF5i b\u1EA3n tin c\u01A1 quan th\u1EE7y v\u0103n \u0111\u1ECBa ph\u01B0\u01A1ng.` : heavyBasinRain ? `\u{1F327}\uFE0F M\u01B0a l\u01B0u v\u1EF1c 72 gi\u1EDD t\u1EDBi d\u1EF1 b\xE1o kh\xE1 l\u1EDBn (~${fmt(rain72, 0)} mm): c\u1EA7n \u0111\u1EC1 ph\xF2ng l\u0169 l\xEAn nhanh tr\xEAn ${risingCount ? risingCount + " tuy\u1EBFn \u0111ang t\u0103ng" : "c\xE1c s\xF4ng su\u1ED1i nh\u1ECF"} thu\u1ED9c b\xE1n k\xEDnh ${riverRadiusKm} km.` : `\u2705 D\xF2ng ch\u1EA3y ${rivers.length} tuy\u1EBFn s\xF4ng trong b\xE1n k\xEDnh ${riverRadiusKm} km hi\u1EC7n \u1EDF m\u1EE9c b\xECnh th\u01B0\u1EDDng so v\u1EDBi n\u1EC1n ${fmt(maxHistDays, 0)} ng\xE0y l\u1ECBch s\u1EED.`;
+    host.innerHTML = `<div class="basin-kpis"><div class="metric"><span class="small">Tuy\u1EBFn s\xF4ng thu th\u1EADp (${riverRadiusKm} km)</span><strong>${rivers.length} tuy\u1EBFn</strong><span class="small">${namedCount}/${rivers.length} tuy\u1EBFn \u0111\xE3 \u0111\u1ECBnh danh</span></div><div class="metric"><span class="small">Tuy\u1EBFn ch\xEDnh / ch\xFA \xFD nh\u1EA5t</span><strong>${esc(topLabel)}</strong><span class="small">${fmt(topRisk?.qMedianToday, 1)} m\xB3/s \xB7 \u0111\u1EC9nh 14n: ${E.finite(topRisk?.levels?.peakQ) ? fmt(topRisk.levels.peakQ, 1) : "\u2014"}</span></div><div class="metric"><span class="small">C\u01B0\u1EE1ng b\u1EE9c m\u01B0a l\u01B0u v\u1EF1c</span><strong>${fmt(rain72, 1)} mm</strong><span class="small">72 gi\u1EDD t\u1EDBi (24h: ${fmt(rain24, 1)} mm)</span></div><div class="metric"><span class="small">N\u1EC1n l\u1ECBch s\u1EED &amp; d\u1EF1 b\xE1o</span><strong>${fmt(maxHistDays, 0)} ng\xE0y</strong><span class="small">36 th\xE1ng n\u1EC1n + 14 ng\xE0y t\u1ED5 h\u1EE3p</span></div></div><div class="basin-alert${adviceCls}">${adviceTxt}</div>`;
+  }
   function renderRivers() {
     const box = $("riverList");
     if (!box) return;
+    renderRiverBasinSummary();
     if (!rivers) {
       box.innerHTML = '<p class="muted">\u0110ang t\u1EA3i l\u01B0u l\u01B0\u1EE3ng s\xF4ng\u2026</p>';
       return;
     }
     if (!rivers.length) {
-      box.innerHTML = `<p class="muted">Kh\xF4ng c\xF3 \xF4 l\u01B0\u1EDBi GloFAS n\xE0o c\xF3 s\xF4ng trong b\xE1n k\xEDnh ${RIVER_RADIUS_KM} km. C\xE1c v\xF9ng ven bi\u1EC3n ph\u1EB3ng th\u01B0\u1EDDng r\u01A1i v\xE0o t\xECnh hu\u1ED1ng n\xE0y v\xEC GloFAS ch\u1EC9 m\xF4 t\u1EA3 l\u01B0u l\u01B0\u1EE3ng tr\xEAn d\xF2ng s\xF4ng c\xF3 \u0111\u1EE7 l\u01B0u l\u01B0\u1EE3ng \u0111\u1EC3 ghi nh\u1EADn.</p>`;
+      box.innerHTML = `<p class="muted">Kh\xF4ng c\xF3 \xF4 l\u01B0\u1EDBi GloFAS n\xE0o c\xF3 s\xF4ng trong b\xE1n k\xEDnh ${riverRadiusKm} km. Th\u1EED ch\u1ECDn b\xE1n k\xEDnh 25 km ho\u1EB7c 40 km \u1EDF ph\xEDa tr\xEAn.</p>`;
       return;
     }
     if (riverSel >= rivers.length) riverSel = 0;
@@ -899,19 +1018,21 @@ var AtmosApp = (() => {
       const tone = !k ? "" : k.vsRecent >= 0.25 ? "high" : k.vsRecent <= -0.25 ? "low" : "";
       const rt = ratingFor(k?.q);
       const H = E.nominalStage(k?.q, rt.a, rt.b, rt.q0);
+      const rTitle = r.name || (r.nameTried ? "Nh\xE1nh ch\u01B0a r\xF5 t\xEAn" : "\u0110ang tra t\xEAn\u2026");
       return `<button class="river-card${i === riverSel ? " selected" : ""}" data-river="${i}">
-      <span class="river-top"><strong>${fmt(r.km, 1)} km</strong><span class="small">${r.isLargest ? "s\xF4ng l\u1EDBn nh\u1EA5t \xB7 " : ""}${compass(E.bearingDeg(place, r.cell))}</span></span>
+      <span class="river-top"><strong>${esc(rTitle)}</strong><span class="small">${fmt(r.km, 1)} km \xB7 ${compass(E.bearingDeg(place, r.cell))}</span></span>
       <span class="river-q">${k ? fmt(k.q, 1) : "\u2014"}<em> m\xB3/s</em></span>
       <span class="river-h${a?.level ? " lv " + a.level.tone : ""}">${E.finite(H) ? fmt(H, 2) : "\u2014"}<em> m quy \u01B0\u1EDBc</em></span>
       <span class="river-bar"><i style="width:${Math.max(4, Math.min(100, k ? k.vsRecent * 100 + 50 : 50))}%" class="${tone}"></i></span>
-      ${a?.level ? `<span class="warn-chip ${a.level.tone}">${a.level.label}</span>` : '<span class="small">d\u01B0\u1EDBi ng\u01B0\u1EE1ng tham chi\u1EBFu</span>'}
-      <span class="small">${k && E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? "+" : "") + fmt(k.vsRecent * 100, 0) + "% so v\u1EDBi TB 30 ng\xE0y" : "\u2014"}</span>
+      ${a?.level ? `<span class="warn-chip ${a.level.tone}">${a.level.label}</span>` : a?.peak ? `<span class="warn-chip ${a.peak.tone}">\u0110\u1EC9nh 14n: ${a.peak.label}</span>` : '<span class="small">d\u01B0\u1EDBi ng\u01B0\u1EE1ng 3 n\u0103m</span>'}
+      <span class="small">${k && E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? "+" : "") + fmt(k.vsRecent * 100, 0) + "% so TB 30 ng\xE0y" : "\u2014"}</span>
     </button>`;
     }).join("");
     box.querySelectorAll("[data-river]").forEach((b) => {
       b.onclick = () => {
         riverSel = +b.dataset.river;
         renderRivers();
+        renderRiverLevels();
       };
     });
     renderRiverChart();
@@ -937,6 +1058,7 @@ var AtmosApp = (() => {
     const vals = [];
     for (let i = lo; i <= hi; i++) {
       for (const c of [series, r.p25, r.p75]) if (E.finite(c?.[i])) vals.push(c[i]);
+      if (i >= today && E.finite(r.qMax?.[i])) vals.push(r.qMax[i]);
     }
     for (const t of r.levels?.thresholds || []) if (E.finite(t.q)) vals.push(t.q);
     if (!vals.length) {
@@ -952,10 +1074,10 @@ var AtmosApp = (() => {
       const a = r.p25?.[i], b = r.p75?.[i];
       return E.finite(a) && E.finite(b) ? `<rect x="${(sx(i) - (W - PAD * 2) / (hi - lo) / 2).toFixed(1)}" y="${sy(b).toFixed(1)}" width="${Math.max(1, (W - PAD * 2) / (hi - lo)).toFixed(1)}" height="${Math.max(1, sy(a) - sy(b)).toFixed(1)}" fill="#2a5f96" opacity=".16"/>` : "";
     };
-    const path = (from, to) => {
+    const pathFn = (from, to, getter) => {
       let d = "", pen = false;
       for (let i = from; i <= to; i++) {
-        const v = series(i);
+        const v = getter(i);
         if (!E.finite(v)) {
           pen = false;
           continue;
@@ -965,21 +1087,24 @@ var AtmosApp = (() => {
       }
       return d;
     };
-    const hist = path(lo, today), fc = path(today, hi);
+    const hist = pathFn(lo, today, series);
+    const fc = pathFn(today, hi, series);
+    const fcMax = pathFn(today, hi, (i) => r.qMax?.[i]);
     const ticks = [];
     for (let i = lo; i <= hi; i += 14) ticks.push(`<text x="${sx(i).toFixed(1)}" y="${H - 14}" class="tvb" text-anchor="middle">${String(at(i)).slice(5, 7)}/${String(at(i)).slice(8, 10)}</text>`);
     const cut = today > lo ? `<line x1="${sx(today).toFixed(1)}" y1="${PAD}" x2="${sx(today).toFixed(1)}" y2="${H - PB}" stroke="#b54ae0" stroke-dasharray="4 3"/><text x="${(sx(today) + 5).toFixed(1)}" y="${PAD + 12}" class="tvb">nay</text>` : "";
     const levels2 = (r.levels?.thresholds || []).filter((t) => E.finite(t.q)).map((t) => `<line x1="${PAD}" y1="${sy(t.q).toFixed(1)}" x2="${W - PAD}" y2="${sy(t.q).toFixed(1)}" stroke="${LEVEL_COLOR[t.tone]}" stroke-width="1" stroke-dasharray="2 4" opacity=".85"/>
      <text x="${W - PAD - 4}" y="${(sy(t.q) - 4).toFixed(1)}" class="tvb" text-anchor="end" fill="${LEVEL_COLOR[t.tone]}">${t.label} ${fmt(t.q, 0)} m\xB3/s</text>`).join("");
-    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph">
+    host.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Hydrograph 14 ng\xE0y">
     <line x1="${PAD}" y1="${H - PB}" x2="${W - PAD}" y2="${H - PB}" stroke="#c7d2dc"/>
     ${[0.25, 0.5, 0.75, 1].map((f) => `<text x="${PAD - 6}" y="${sy(vmax * f) + 4}" class="tvb" text-anchor="end">${fmt(vmax * f, 0)}</text>`).join("")}
     ${Array.from({ length: n }, (_, i) => band(lo + i)).join("")}
     ${levels2}${cut}
     <path d="${hist}" fill="none" stroke="#2a5f96" stroke-width="2"/>
     <path d="${fc}" fill="none" stroke="#2a5f96" stroke-width="2" stroke-dasharray="5 4"/>
+    ${fcMax ? `<path d="${fcMax}" fill="none" stroke="#d97706" stroke-width="1.6" stroke-dasharray="3 3"/>` : ""}
     ${ticks.join("")}</svg>
-    <details class="info-collapse compact"><summary>Ch\xFA th\xEDch bi\u1EC3u \u0111\u1ED3 l\u01B0u l\u01B0\u1EE3ng (GloFAS v4)</summary><p class="small">\u0110\u01B0\u1EDDng \u0111\u1EADm l\xE0 l\u01B0u l\u01B0\u1EE3ng trung v\u1ECB quan s\xE1t, \u0111\u01B0\u1EDDng \u0111\u1EE9t l\xE0 7 ng\xE0y d\u1EF1 b\xE1o; d\u1EA3i xanh nh\u1EA1t l\xE0 kho\u1EA3ng p25\u2013p75 c\u1EE7a b\u1ED9 th\xE0nh vi\xEAn t\u1ED5 h\u1EE3p GloFAS, ph\u1EA3n \xE1nh m\u1EE9c ch\u1EAFc ch\u1EAFn c\u1EE7a d\xF2ng ch\u1EA3y ch\u1EE9 kh\xF4ng ph\u1EA3i m\u1EF1c n\u01B0\u1EDBc t\xEDnh b\u1EB1ng m\xE9t. C\xE1c \u0111\u01B0\u1EDDng ngang l\xE0 ng\u01B0\u1EE1ng <strong>tham chi\u1EBFu</strong> l\u1EA5y t\u1EEB ph\xE2n v\u1ECB l\u1ECBch s\u1EED 12 th\xE1ng c\u1EE7a ch\xEDnh tuy\u1EBFn n\xE0y, kh\xF4ng ph\u1EA3i b\xE1o \u0111\u1ED9ng ch\xEDnh th\u1EE9c. Ngu\u1ED3n: Global Flood Awareness System (GloFAS v4) qua Open-Meteo.</p></details>`;
+    <details class="info-collapse compact"><summary>Ch\xFA th\xEDch bi\u1EC3u \u0111\u1ED3 l\u01B0u l\u01B0\u1EE3ng (GloFAS v4 \xB7 36 th\xE1ng + 14 ng\xE0y)</summary><p class="small">\u0110\u01B0\u1EDDng xanh \u0111\u1EADm l\xE0 l\u01B0u l\u01B0\u1EE3ng trung v\u1ECB l\u1ECBch s\u1EED, \u0111\u01B0\u1EDDng \u0111\u1EE9t xanh l\xE0 d\u1EF1 b\xE1o 14 ng\xE0y t\u1EDBi, \u0111\u01B0\u1EDDng \u0111\u1EE9t cam l\xE0 bi\xEAn c\u1EF1c \u0111\u1EA1i t\u1ED5 h\u1EE3p (<code>river_discharge_max</code>) v\xE0 d\u1EA3i m\u1EDD l\xE0 kho\u1EA3ng p25\u2013p75. Ng\u01B0\u1EE1ng tham chi\u1EBFu t\xEDnh tr\xEAn <strong>36 th\xE1ng l\u1ECBch s\u1EED</strong> c\u1EE7a ch\xEDnh tuy\u1EBFn n\xE0y (${esc(r.name || "\xF4 l\u01B0\u1EDBi " + fmt(r.km, 1) + " km")}). Ngu\u1ED3n: GloFAS v4 qua Open-Meteo.</p></details>`;
   }
   var STORM = (() => {
     try {
@@ -1163,13 +1288,46 @@ var AtmosApp = (() => {
     }).join("");
     return out + '<p class="tiny muted">C\u1ED9t cao l\xE0 gi\u1EDD c\xF3 ch\u1EC9 s\u1ED1 cao; m\xE0u theo m\u1EE9c: xanh l\xE1 l\xE0 d\u01B0\u1EDBi p80, v\xE0ng l\xE0 p80\u2013p95, cam l\xE0 p95\u2013p99, t\xEDm l\xE0 tr\xEAn p99 c\u1EE7a 12 th\xE1ng t\u1EA1i \u0111i\u1EC3m tham chi\u1EBFu' + (marks.length ? ` (l\u1EA7n l\u01B0\u1EE3t ${marks.map((m) => m.toFixed(2)).join(" / ")})` : "") + ".</p>";
   }
+  async function refreshRiversOnly() {
+    const token = ++levelsToken;
+    rivers = null;
+    const riverBox = $("riverList");
+    if (riverBox) riverBox.innerHTML = `<p class="muted">\u0110ang qu\xE9t l\u01B0u l\u01B0\u1EE3ng c\xE1c s\xF4ng trong b\xE1n k\xEDnh ${riverRadiusKm} km\u2026</p>`;
+    renderRiverBasinSummary();
+    try {
+      const r = await fetchRivers();
+      if (token !== levelsToken) return;
+      rivers = r;
+      renderRivers();
+      renderRiverLevels();
+      await fetchRiverNames(rivers);
+      if (token !== levelsToken) return;
+      renderRivers();
+      renderRiverLevels();
+    } catch (_e) {
+      if (riverBox) riverBox.innerHTML = '<p class="small">Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u s\xF4ng.</p>';
+    }
+  }
+  function wireRiverRadiusControls() {
+    const host = $("riverRadiusControls");
+    if (!host) return;
+    host.querySelectorAll("[data-river-radius]").forEach((btn) => {
+      btn.onclick = () => {
+        const val = Number(btn.dataset.riverRadius);
+        if (!E.finite(val) || val === riverRadiusKm) return;
+        riverRadiusKm = val;
+        host.querySelectorAll("[data-river-radius]").forEach((b) => b.classList.toggle("selected", b === btn));
+        void refreshRiversOnly();
+      };
+    });
+  }
   async function loadAirMassAndRivers() {
     const token = ++levelsToken;
     levels = null;
     rivers = null;
     const massBox = $("airMassBox"), riverBox = $("riverList");
     if (massBox) massBox.innerHTML = '<p class="muted">\u0110ang t\u1EA3i tr\u01B0\u1EDDng m\u1EE9c \xE1p l\u1EF1c 850/500 hPa\u2026</p>';
-    if (riverBox) riverBox.innerHTML = '<p class="muted">\u0110ang qu\xE9t l\u01B0u l\u01B0\u1EE3ng c\xE1c s\xF4ng quanh \u0111\xE2y\u2026</p>';
+    if (riverBox) riverBox.innerHTML = `<p class="muted">\u0110ang qu\xE9t l\u01B0u l\u01B0\u1EE3ng c\xE1c s\xF4ng trong b\xE1n k\xEDnh ${riverRadiusKm} km\u2026</p>`;
     const notes = [];
     try {
       levels = await fetchLevels();
@@ -1188,6 +1346,7 @@ var AtmosApp = (() => {
       renderRiverLevels();
       await fetchRiverNames(rivers);
       if (rTok !== levelsToken) return;
+      renderRivers();
       renderRiverLevels();
     }).catch(() => {
       if (riverBox) riverBox.innerHTML = '<p class="small">Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u s\xF4ng.</p>';
@@ -1502,19 +1661,88 @@ var AtmosApp = (() => {
       return false;
     }
   }
-  var NAME_MATCH_KM = 4;
+  var NAME_MATCH_KM = 6;
+  var WATERWAY_VALUES = /* @__PURE__ */ new Set(["river", "stream", "canal", "ditch"]);
+  var PLACEHOLDER_NAME = /^(Sông|Rạch|Kênh|Suối|Ngòi|Ao|Ruộng)\s*\d*$/i;
   var osmToken = 0;
+  function assignLocalVietnamRiverNames(riverList) {
+    const catalog = Array.isArray(VN_RIVERS?.rivers) ? VN_RIVERS.rivers : [];
+    if (!riverList?.length || !catalog.length) return;
+    for (const r of riverList) {
+      const coords = Array.isArray(r.mergedCoords) && r.mergedCoords.length ? r.mergedCoords : [r.cell];
+      const maxKm = (r.qMedianToday ?? 0) >= 100 ? 8.5 : 6;
+      const candidates = [];
+      for (const entry of catalog) {
+        const nm = entry[0], tc = entry[1], pts = entry[2];
+        if (!nm || !Array.isArray(pts) || !pts.length) continue;
+        let bestDist = Infinity;
+        for (const p of pts) {
+          for (const c of coords) {
+            if (Math.abs(p[0] - c.lat) > 0.12 || Math.abs(p[1] - c.lon) > 0.12) continue;
+            const d = E.distanceKm({ lat: p[0], lon: p[1] }, { lat: c.lat, lon: c.lon });
+            if (d < bestDist) bestDist = d;
+          }
+        }
+        if (bestDist <= maxKm) {
+          const prioBonus = tc === "r" && (r.qMedianToday ?? 0) >= 15 ? -0.8 : tc === "s" && (r.qMedianToday ?? 0) >= 30 ? 1 : 0;
+          candidates.push({ name: nm, km: bestDist, score: bestDist + prioBonus });
+        }
+      }
+      candidates.sort((a, b) => a.score - b.score);
+      if (candidates.length) {
+        r.name = candidates[0].name;
+        r.nameKm = E.round(candidates[0].km, 1);
+        r.nameOthers = candidates.slice(1, 3).map((u) => u.name);
+        r.nameSource = "VN-OSM";
+        r.nameTried = true;
+      } else {
+        r.nameTried = false;
+      }
+    }
+    const byName = /* @__PURE__ */ new Map();
+    for (const r of riverList) {
+      if (!r.name) continue;
+      const k = r.name.toLowerCase();
+      const prev = byName.get(k);
+      if (!prev || (r.nameKm ?? 1e9) < (prev.nameKm ?? 1e9)) byName.set(k, r);
+    }
+    for (const r of riverList) {
+      if (!r.name) continue;
+      const owner = byName.get(r.name.toLowerCase());
+      if (owner && owner !== r) {
+        const alt = (r.nameOthers || []).find((nm) => !byName.has(nm.toLowerCase()));
+        if (alt) {
+          r.name = alt;
+          r.nameOthers = [];
+          byName.set(alt.toLowerCase(), r);
+        } else {
+          r.duplicateOf = owner.km;
+          r.name = null;
+          r.nameOthers = [];
+          r.nameTried = false;
+        }
+      }
+    }
+  }
   async function fetchRiverNames(riverList) {
     const token = ++osmToken;
     const meta = $("riverNameMeta");
     const riverListMeta = $("riverMeta");
-    if (meta) meta.textContent = "\u0111ang tra t\xEAn s\xF4ng\u2026";
+    const pending = riverList.filter((r) => !r.name);
+    if (!pending.length) {
+      const named = riverList.filter((r) => r.name).length;
+      if (riverListMeta) riverListMeta.textContent = `${riverList.length} tuy\u1EBFn s\xF4ng (b\xE1n k\xEDnh ${riverRadiusKm} km)`;
+      if (meta) meta.textContent = `${named}/${riverList.length} tuy\u1EBFn \u0111\u1ECBnh danh t\u1EE9c th\xEC t\u1EEB danh m\u1EE5c Vi\u1EC7t Nam (OSM)`;
+      return;
+    }
+    if (meta) meta.textContent = `\u0111ang tra th\xEAm ${pending.length} nh\xE1nh qua OSM\u2026`;
     let done = 0;
-    await pLimit(riverList, 1, async (r) => {
+    await pLimit(pending, 1, async (r) => {
       if (token !== osmToken) return null;
       const found = [];
       let anyOk = false;
-      for (const term of ["S\xF4ng", "R\u1EA1ch", "K\xEAnh"]) {
+      const coords = Array.isArray(r.mergedCoords) && r.mergedCoords.length ? r.mergedCoords : [r.cell];
+      for (const term of ["S\xF4ng", "Su\u1ED1i", "Kr\xF4ng", "R\u1EA1ch", "K\xEAnh", "Ng\xF2i"]) {
         try {
           const u = new URLSearchParams({
             q: term,
@@ -1522,7 +1750,7 @@ var AtmosApp = (() => {
             lon: r.cell.lon.toFixed(4),
             limit: "50"
           });
-          const res = await fetch("https://photon.komoot.io/api/?" + u, { signal: timeoutSignal(18e3) });
+          const res = await fetch("https://photon.komoot.io/api/?" + u, { signal: timeoutSignal(15e3) });
           if (!res.ok) continue;
           const j = await res.json();
           anyOk = true;
@@ -1531,19 +1759,17 @@ var AtmosApp = (() => {
             if (p.osm_key !== "waterway") continue;
             if (!WATERWAY_VALUES.has(p.osm_value)) continue;
             const name = (p.name || "").trim();
-            if (!name) continue;
-            if (PLACEHOLDER_NAME.test(name)) continue;
-            if (/\b(river|stream|canal|creek|waterway)\b/i.test(name)) continue;
+            if (!name || PLACEHOLDER_NAME.test(name) || /\b(river|stream|canal|creek|waterway)\b/i.test(name)) continue;
             const c = f.geometry?.coordinates;
             const pt = Array.isArray(c) && Array.isArray(c[0]) ? c[0] : c;
             if (!Array.isArray(pt) || pt.length < 2) continue;
             const lon = pt[0], lat = pt[1];
             if (!E.finite(lat) || !E.finite(lon)) continue;
-            const km = E.distanceKm(r.cell, { lat, lon });
+            const km = Math.min(...coords.map((mc) => E.distanceKm(mc, { lat, lon })));
             if (km > NAME_MATCH_KM) continue;
             found.push({ name, km });
           }
-          if (found.some((f) => f.km <= 5)) break;
+          if (found.some((f) => f.km <= 4)) break;
         } catch {
         }
       }
@@ -1556,15 +1782,17 @@ var AtmosApp = (() => {
         return true;
       }).sort((a, b) => a.km - b.km);
       r.name = uniq[0]?.name || null;
-      r.nameKm = uniq[0]?.km ?? null;
+      r.nameKm = uniq[0]?.km != null ? E.round(uniq[0].km, 1) : null;
       r.nameOthers = uniq.slice(1, 3).map((u) => u.name);
+      r.nameSource = r.name ? "OSM Live" : null;
       r.nameTried = true;
       done++;
-      if (token === osmToken && meta) meta.textContent = "\u0111\xE3 tra " + done + "/" + riverList.length + " \xF4";
-      await new Promise((res) => setTimeout(res, 400));
+      if (token === osmToken && meta) meta.textContent = `\u0111\xE3 tra th\xEAm ${done}/${pending.length} nh\xE1nh`;
+      await new Promise((res) => setTimeout(res, 320));
       if (token === osmToken && rivers && rivers.includes(r)) {
+        renderRivers();
         renderRiverLevels();
-        if (riverListMeta) riverListMeta.textContent = "\u0111ang tra t\xEAn " + done + "/" + riverList.length + "\u2026";
+        if (riverListMeta) riverListMeta.textContent = `\u0111ang \u0111\u1ECBnh danh nh\xE1nh ${done}/${pending.length}\u2026`;
       }
       return r;
     });
@@ -1584,15 +1812,17 @@ var AtmosApp = (() => {
         r.nameOthers = [];
       }
     }
-    if (token === osmToken && riverListMeta) riverListMeta.textContent = riverList.length + " \xF4 l\u01B0\u1EDBi \u0111\xE3 qu\xE9t";
+    if (token === osmToken && riverListMeta) riverListMeta.textContent = `${riverList.length} tuy\u1EBFn s\xF4ng (b\xE1n k\xEDnh ${riverRadiusKm} km)`;
     if (token === osmToken && meta) {
       const named = riverList.filter((r) => r.name).length;
       const failed = riverList.filter((r) => r.nameFailed).length;
-      meta.textContent = failed ? named + "/" + riverList.length + " \xF4 c\xF3 t\xEAn \xB7 " + failed + " \xF4 kh\xF4ng tra \u0111\u01B0\u1EE3c (ngu\u1ED3n ch\u1EB7n y\xEAu c\u1EA7u)" : named ? named + "/" + riverList.length + " \xF4 c\xF3 t\xEAn trong OSM" : "OSM ch\u01B0a ghi t\xEAn cho c\xE1c \xF4 n\xE0y";
+      meta.textContent = failed ? `${named}/${riverList.length} tuy\u1EBFn c\xF3 t\xEAn \xB7 ${failed} nh\xE1nh ngu\u1ED3n t\u1EEB ch\u1ED1i` : named ? `${named}/${riverList.length} tuy\u1EBFn \u0111\xE3 \u0111\u1ECBnh danh (Danh m\u1EE5c VN + OSM)` : "OSM ch\u01B0a ghi t\xEAn cho c\xE1c nh\xE1nh n\xE0y";
+    }
+    if (token === osmToken && rivers) {
+      renderRivers();
+      renderRiverLevels();
     }
   }
-  var WATERWAY_VALUES = /* @__PURE__ */ new Set(["river", "stream", "canal", "ditch"]);
-  var PLACEHOLDER_NAME = /^(Sông|Rạch|Kênh|Suối|Ao|Ruộng)\s*\d*$/i;
   var RATING = {
     river: { a: 2.02, b: 0.54, q0: 1e3, label: "tuy\u1EBFn s\xF4ng l\u1EDBn (tham kh\u1EA3o)", ref: 2 },
     channel: { a: 0.9, b: 0.5, q0: 10, label: "k\xEAnh/r\u1EA1ch nh\u1ECF (tham kh\u1EA3o)", ref: null }
@@ -1605,7 +1835,7 @@ var AtmosApp = (() => {
     const host = $("riverLevels");
     if (!host) return;
     if (!rivers || !rivers.length) {
-      host.innerHTML = '<p class="small">Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u s\xF4ng.</p>';
+      host.innerHTML = '<p class="small">Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u s\xF4ng trong b\xE1n k\xEDnh \u0111\xE3 ch\u1ECDn.</p>';
       return;
     }
     const anyPending = rivers.some((r) => !r.nameTried);
@@ -1621,11 +1851,14 @@ var AtmosApp = (() => {
       const q24h = r.q[idx24h];
       const trend = E.finite(q24h) && E.finite(k.q) ? q24h > k.q + 0.1 ? "\u2191" : q24h < k.q - 0.1 ? "\u2193" : "\u2192" : "";
       const h24h = E.nominalStage(q24h, rt.a, rt.b, rt.q0);
-      const name = r.name || (r.duplicateOf != null ? "c\xF9ng t\xEAn v\u1EDBi \xF4 c\xE1ch " + fmt(r.duplicateOf, 1) + " km" : r.nameFailed ? "Kh\xF4ng tra \u0111\u01B0\u1EE3c t\xEAn" : r.nameTried ? "Ch\u01B0a c\xF3 t\xEAn trong OSM" : "\u0111ang tra t\xEAn\u2026");
-      const alertCell = !L2 ? '<span class="tiny">ch\u01B0a \u0111\u1EE7 l\u1ECBch s\u1EED</span>' : (L2.now ? `<span class="warn-chip ${L2.now.tone}">${L2.now.label}</span><br><span class="tiny">\u2265 ${fmt(L2.now.q, 1)} m\xB3/s</span>` : `<span class="tiny">d\u01B0\u1EDBi ng\u01B0\u1EE1ng</span><br><span class="tiny">c\u1EA7n ${fmt(L2.thresholds[0].q, 1)} m\xB3/s</span>`) + (L2.peakBand && (!L2.now || L2.peakBand.level > L2.now.level) ? `<br><span class="warn-chip ${L2.peakBand.tone}">7 ng\xE0y t\u1EDBi: ${L2.peakBand.label}</span>` : "");
-      const pctCell = !L2 || !E.finite(L2.percent) ? '<span class="tiny">\u2014</span>' : `th\u1EE9 <strong>${L2.rankFromTop}</strong> / ${L2.n}<br><span class="tiny">TB ${fmt(L2.p50, 1)} \xB7 max ${fmt(L2.max, 1)} m\xB3/s</span>`;
-      return "<tr" + (i === riverSel ? ' class="chosen"' : "") + ' data-river="' + i + '"><td><strong>' + esc(name) + "</strong>" + (r.nameOthers?.length ? '<br><span class="tiny">c\xF2n g\u1ECDi: ' + esc(r.nameOthers.join(", ")) + "</span>" : "") + '<br><span class="tiny">\xF4 l\u01B0\u1EDBi c\xE1ch b\u1EA1n ' + fmt(r.km, 1) + " km \xB7 " + compass(E.bearingDeg(place, r.cell)) + (r.nameKm != null ? " \xB7 t\xEAn \u0111\u01B0\u1EDDng n\u01B0\u1EDBc c\xE1ch \xF4 l\u01B0\u1EDBi " + fmt(r.nameKm, 1) + " km" : "") + (r.mergedCells > 1 ? '<br><span class="tiny">\xF4 l\u01B0\u1EDBi n\xE0y g\u1ED9p ' + r.mergedCells + " \xF4 GloFAS c\xF9ng d\xF2ng ch\u1EA3y (c\xE1ch th\xEAm: " + (r.mergedKm || []).map((x) => fmt(x, 1)).join(", ") + " km)</span>" : "") + "</span></td><td>" + fmt(k.q, 1) + '<span class="tiny"> m\xB3/s</span></td><td><strong class="lv">' + (E.finite(H) ? fmt(H, 2) : "\u2014") + " m</strong>" + (E.finite(p25H) && E.finite(p75H) ? '<br><span class="tiny">' + fmt(p25H, 2) + "\u2013" + fmt(p75H, 2) + " m</span>" : "") + '<br><span class="tiny">' + rt.label + "</span></td><td>" + pctCell + "</td><td>" + (E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? "+" : "") + fmt(k.vsRecent * 100, 0) + "%" : "\u2014") + "</td><td>" + (E.finite(h24h) ? fmt(h24h, 2) + ' m <span class="tiny">' + trend + "</span>" : "\u2014") + "</td><td>" + alertCell + "</td></tr>";
-    }).join("") + (anyPending ? '<tr><td colspan="7" class="muted tiny">\u0110ang tra t\xEAn s\xF4ng trong OSM cho c\xE1c \xF4 c\xF2n l\u1EA1i\u2026</td></tr>' : "");
+      const peak14Q = L2?.peakQ;
+      const qMax14 = r.qMax14;
+      const name = r.name || (r.duplicateOf != null ? "nh\xE1nh n\u1ED1i v\u1EDBi tuy\u1EBFn c\xE1ch " + fmt(r.duplicateOf, 1) + " km" : r.nameFailed ? "Kh\xF4ng tra \u0111\u01B0\u1EE3c t\xEAn" : r.nameTried ? "Nh\xE1nh ch\u01B0a c\xF3 t\xEAn trong OSM" : "\u0111ang \u0111\u1ECBnh danh\u2026");
+      const alertCell = !L2 ? '<span class="tiny">ch\u01B0a \u0111\u1EE7 l\u1ECBch s\u1EED</span>' : (L2.now ? `<span class="warn-chip ${L2.now.tone}">${L2.now.label}</span><br><span class="tiny">\u2265 ${fmt(L2.now.q, 1)} m\xB3/s</span>` : `<span class="tiny">d\u01B0\u1EDBi ng\u01B0\u1EE1ng</span><br><span class="tiny">c\u1EA7n ${fmt(L2.thresholds[0].q, 1)} m\xB3/s</span>`) + (L2.peakBand && (!L2.now || L2.peakBand.level > L2.now.level) ? `<br><span class="warn-chip ${L2.peakBand.tone}">14 ng\xE0y t\u1EDBi: ${L2.peakBand.label}</span>` : "");
+      const pctCell = !L2 || !E.finite(L2.percent) ? '<span class="tiny">\u2014</span>' : `th\u1EE9 <strong>${L2.rankFromTop}</strong> / ${L2.n} ng\xE0y<br><span class="tiny">TB ${fmt(L2.p50, 1)} \xB7 \u0111\u1EC9nh 3n ${fmt(L2.max, 1)} m\xB3/s</span>`;
+      const fc24And14 = (E.finite(h24h) ? fmt(h24h, 2) + " m " + trend : "\u2014") + (E.finite(peak14Q) ? `<br><span class="tiny">\u0110\u1EC9nh 14n: <strong>${fmt(peak14Q, 1)} m\xB3/s</strong>${E.finite(qMax14) ? " (max t\u1ED5 h\u1EE3p " + fmt(qMax14, 0) + ")" : ""}</span>` : "");
+      return "<tr" + (i === riverSel ? ' class="chosen"' : "") + ' data-river="' + i + '"><td><strong>' + esc(name) + "</strong>" + (r.nameSource ? ' <span class="tiny">[' + esc(r.nameSource) + "]</span>" : "") + (r.nameOthers?.length ? '<br><span class="tiny">nh\xE1nh g\u1EA7n: ' + esc(r.nameOthers.join(", ")) + "</span>" : "") + '<br><span class="tiny">c\xE1ch ' + fmt(r.km, 1) + " km \xB7 " + compass(E.bearingDeg(place, r.cell)) + (r.nameKm != null ? " \xB7 kh\u1EDBp " + fmt(r.nameKm, 1) + " km" : "") + (r.mergedCells > 1 ? " \xB7 g\u1ED9p " + r.mergedCells + " \xF4 l\u01B0\u1EDBi" : "") + "</span></td><td>" + fmt(k.q, 1) + '<span class="tiny"> m\xB3/s</span></td><td><strong class="lv">' + (E.finite(H) ? fmt(H, 2) : "\u2014") + " m</strong>" + (E.finite(p25H) && E.finite(p75H) ? '<br><span class="tiny">' + fmt(p25H, 2) + "\u2013" + fmt(p75H, 2) + " m</span>" : "") + '<br><span class="tiny">' + rt.label + "</span></td><td>" + pctCell + "</td><td>" + (E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? "+" : "") + fmt(k.vsRecent * 100, 0) + "%" : "\u2014") + "</td><td>" + fc24And14 + "</td><td>" + alertCell + "</td></tr>";
+    }).join("") + (anyPending ? '<tr><td colspan="7" class="muted tiny">\u0110ang tra th\xEAm t\xEAn s\xF4ng trong OSM cho c\xE1c nh\xE1nh c\xF2n l\u1EA1i\u2026</td></tr>' : "");
     host.querySelectorAll("[data-river]").forEach((tr) => {
       tr.onclick = () => {
         riverSel = +tr.dataset.river;
@@ -5467,13 +5700,18 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const calTMean = E.meanS(t24Vals);
     const aifsTMean = E.meanS(aifsT);
     const aifsRSum = aifsR.length ? aifsR.reduce((a, v) => a + v, 0) : null;
+    const r72Med = times.slice(0, 72).reduce((s, _, i) => s + (E.finite(calR[i]?.median) ? calR[i].median : 0), 0);
     const riverPeak = Array.isArray(rivers) && rivers.length ? rivers.map((r) => ({
-      name: r.name || `\xD4 s\xF4ng c\xE1ch ${fmt(r.km, 1)} km`,
+      name: r.name || `Tuy\u1EBFn s\xF4ng c\xE1ch ${fmt(r.km, 1)} km`,
       km: r.km,
       qToday: r.qMedianToday ?? r.qToday,
+      qMax14d: r.qMax14 ?? null,
+      peak14d: r.levels?.peakQ ?? null,
+      peakInDays: r.levels?.peakInDays ?? null,
+      historyDays: r.levels?.n ?? r.history?.length ?? 0,
       alert: r.levels?.now?.label || "d\u01B0\u1EDBi ng\u01B0\u1EE1ng",
-      peak7d: r.levels?.peakBand?.label || null
-    })).slice(0, 3) : [];
+      peak14Label: r.levels?.peakBand?.label || null
+    })).slice(0, 8) : [];
     const nchmfAlerts = nchmfBannerFor(place.id).slice(0, 3).map((w) => ({ title: w.title, level: w.level }));
     return {
       place: {
@@ -5498,6 +5736,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         tMinC: t24Vals.length ? Math.min(...t24Vals) : null,
         tMaxC: t24Vals.length ? Math.max(...t24Vals) : null,
         rainSumMm: Number(r24Med.toFixed(1)),
+        rain72hMm: Number(r72Med.toFixed(1)),
         rainLoMm: Number(r24Lo.toFixed(1)),
         rainHiMm: Number(r24Hi.toFixed(1)),
         rainProbPct: Math.round(probRain24 * 100),
@@ -5519,6 +5758,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       },
       daily7,
       aqi: latestAqi,
+      riverRadiusKm,
+      riverCount: Array.isArray(rivers) ? rivers.length : 0,
       rivers: riverPeak,
       nchmfAlerts,
       benchmarks: {
@@ -5541,7 +5782,15 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const has = (...words) => words.some((w) => q.includes(w));
     const alertLine = ctx.nchmfAlerts.length ? `
 \u{1F6A8} **C\u1EA3nh b\xE1o NCHMF \u0111ang k\xEDch ho\u1EA1t:** ${ctx.nchmfAlerts[0].title}` : "";
-    if (has("m\u01B0a", "\xE1o m\u01B0a", "ng\u1EADp", "m\u1EA5y gi\u1EDD", "l\u0169", "d\xF4ng")) {
+    if (has("s\xF4ng", "l\u0169", "th\u1EE7y v\u0103n", "m\u1EF1c n\u01B0\u1EDBc", "l\u01B0u l\u01B0\u1EE3ng")) {
+      const rTxt = ctx.rivers.length ? ctx.rivers.map(
+        (r) => `\u2022 **${r.name}** (c\xE1ch ${fmt(r.km, 1)} km): h\xF4m nay **${fmt(r.qToday, 1)} m\xB3/s** (${r.alert}) \xB7 \u0110\u1EC9nh 14 ng\xE0y **${E.finite(r.peak14d) ? fmt(r.peak14d, 1) + " m\xB3/s" : "\u2014"}**${r.peak14Label ? " \u26A0\uFE0F " + r.peak14Label : ""} (n\u1EC1n ${fmt(r.historyDays, 0)} ng\xE0y)`
+      ).join("\n") : `Kh\xF4ng ph\xE1t hi\u1EC7n s\xF4ng GloFAS trong b\xE1n k\xEDnh ${ctx.riverRadiusKm} km (c\xF3 th\u1EC3 m\u1EDF r\u1ED9ng l\xEAn 25\u201340 km \u1EDF Tab 02).`;
+      return `\u{1F30A} **Th\u1EE7y v\u0103n & C\xE1c con s\xF4ng quanh ${p.name} (b\xE1n k\xEDnh ${ctx.riverRadiusKm} km \xB7 ${ctx.riverCount} tuy\u1EBFn):**
+${rTxt}
+\u2022 **M\u01B0a l\u01B0u v\u1EF1c 72 gi\u1EDD t\u1EDBi:** ~**${fmt(n24.rain72hMm, 1)} mm** (24h t\u1EDBi: ${fmt(n24.rainSumMm, 1)} mm)${alertLine}`;
+    }
+    if (has("m\u01B0a", "\xE1o m\u01B0a", "ng\u1EADp", "m\u1EA5y gi\u1EDD", "d\xF4ng")) {
       const slotTxt = n24.rainySlots.length ? n24.rainySlots.map((s) => `${s.time} (${s.probPct}%, ~${s.mm} mm)`).join(", ") : "Ch\u01B0a th\u1EA5y khung gi\u1EDD n\xE0o m\u01B0a \u0111\xE1ng k\u1EC3 trong 24h t\u1EDBi.";
       const wetNote = n24.rainSumMm >= 25 ? "\u26A0\uFE0F **C\u1EA3nh b\xE1o m\u01B0a v\u1EEBa\u2013to:** N\xEAn mang \xE1o m\u01B0a, h\u1EA1n ch\u1EBF \u0111i qua v\xF9ng tr\u0169ng/su\u1ED1i." : n24.rainProbPct >= 50 || n24.rainSumMm >= 2 ? "\u2602\uFE0F N\xEAn chu\u1EA9n b\u1ECB s\u1EB5n \xE1o m\u01B0a/\xF4 g\u1EA5p khi ra ngo\xE0i v\xE0o khung gi\u1EDD tr\xEAn." : "\u2600\uFE0F Kh\u1EA3 n\u0103ng m\u01B0a th\u1EA5p, t\u01B0\u01A1ng \u0111\u1ED1i kh\xF4 r\xE1o trong 24 gi\u1EDD t\u1EDBi.";
       return `\u{1F327}\uFE0F **D\u1EF1 b\xE1o m\u01B0a 24h t\u1EDBi t\u1EA1i ${p.name}:**
@@ -5784,6 +6033,7 @@ ${aqiBlock}
     }
     wireTabs();
     wireForecastControls();
+    wireRiverRadiusControls();
     initDisasterTab();
     initNewsTab();
     initSelects();

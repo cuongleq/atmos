@@ -636,5 +636,15 @@ footer strong{color:#fff}
   .practical-grid{grid-template-columns:minmax(0,1fr)}
 }
 
+.map-source-switch{margin:0 0 12px}
+.windy-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.windy-toolbar .chips{margin:0}
+.windy-toolbar select{padding:7px 34px 7px 12px;font-size:13px;min-width:130px}
+.live-map-frame-wrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1624;margin-bottom:10px}
+.live-windy-frame{display:block;width:100%;height:560px;border:0}
+@media(max-width:650px){
+  .live-windy-frame{height:420px}
+}
+
 
 

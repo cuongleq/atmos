@@ -167,7 +167,33 @@
 <div id="disasterSearchResults" aria-live="polite"></div>
 <p class="small" id="disasterPlaceNote">Radar và cảnh báo sẽ gắn với vị trí đang dự báo.</p>
 
-<article class="panel"><div class="section-head"><div><p class="eyebrow">BẢN ĐỒ KHÍ QUYỂN ĐỘNG &amp; RADAR MƯA</p><h3>Di chuyển khối khí Nóng/Lạnh, Gió &amp; Radar mưa</h3></div><span class="tag dark">NGOẠI TUYẾN TRỰC TIẾP</span></div>
+<article class="panel"><div class="section-head"><div><p class="eyebrow">BẢN ĐỒ KHÍ QUYỂN ĐỘNG &amp; RADAR MƯA</p><h3>Di chuyển khối khí Nóng/Lạnh, Gió &amp; Radar mưa</h3></div><span class="tag dark">TRỰC TUYẾN &amp; CỤC BỘ</span></div>
+<div id="mapSourceSwitch" class="chips map-source-switch">
+  <button type="button" class="chip selected" data-map-src="windy">🌐 Bản đồ trực tuyến (Windy)</button>
+  <button type="button" class="chip" data-map-src="local">📡 Radar RainViewer &amp; Lớp ATMOS</button>
+</div>
+<div id="liveMapWrap">
+  <div class="windy-toolbar">
+    <div id="windyLayerChips" class="chips">
+      <button type="button" class="chip selected" data-w-overlay="temp" data-w-level="850h">🌡️ Khối khí 850 hPa</button>
+      <button type="button" class="chip" data-w-overlay="wind" data-w-level="850h">💨 Gió 850 hPa</button>
+      <button type="button" class="chip" data-w-overlay="wind" data-w-level="surface">🌬️ Gió 10 m</button>
+      <button type="button" class="chip" data-w-overlay="rain" data-w-level="surface">🌧️ Mưa &amp; Dông</button>
+      <button type="button" class="chip" data-w-overlay="radar" data-w-level="surface">📡 Radar</button>
+      <button type="button" class="chip" data-w-overlay="pressure" data-w-level="surface">🧭 Áp suất</button>
+      <button type="button" class="chip" data-w-overlay="temp" data-w-level="surface">☀️ Nhiệt 2 m</button>
+      <button type="button" class="chip" data-w-overlay="clouds" data-w-level="surface">☁️ Mây</button>
+    </div>
+    <select id="windyModel" aria-label="Mô hình bản đồ trực tuyến">
+      <option value="ecmwf" selected>ECMWF</option>
+      <option value="gfs">NOAA GFS</option>
+      <option value="icon">DWD ICON</option>
+    </select>
+  </div>
+  <div class="live-map-frame-wrap"><iframe id="liveWindyFrame" class="live-windy-frame" title="Bản đồ khí quyển trực tuyến Windy" loading="lazy" allowfullscreen></iframe></div>
+  <p class="small">Bản đồ trực tuyến trực tiếp từ Windy bám theo vị trí đang xem (mặc định hiển thị nhiệt &amp; gió tầng 850 hPa để theo dõi không khí lạnh/nóng). Muốn dùng radar RainViewer hoặc bản đồ dự báo động ATMOS, chọn tab <strong>Radar RainViewer &amp; Lớp ATMOS</strong> ở trên.</p>
+</div>
+<div id="localRadarWrap" hidden>
 <div id="radarMap" class="radar-map" role="img" aria-label="Bản đồ radar mưa và dự báo động">
 <div id="radarMsg" class="notice">Đang tải bản đồ radar…</div>
 <canvas id="animCanvas" class="anim-canvas" aria-hidden="true" style="display:none"></canvas>
@@ -233,7 +259,9 @@
 <div id="airLegend"></div>
 <p class="small" id="airGridMeta">—</p>
 <p class="small" id="airGridNote">Lớp khối khí chưa nạp.</p>
-<p class="small">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · Nền bản đồ: Esri / OSM · <a id="windyLink" href="https://www.windy.com/" target="_blank" rel="noopener">Mở Windy tại vị trí dự báo</a>.</p></article>
+<p class="small">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · Nền bản đồ: Esri / OSM · <a id="windyLink" href="https://www.windy.com/" target="_blank" rel="noopener">Mở Windy tại vị trí dự báo</a>.</p>
+</div>
+</article>
 
 <article class="panel"><div class="section-head"><div><p class="eyebrow">KHỐI KHÍ LẠNH / NÓNG · HƯỚNG ĐI</p><h3>Khối khí này đến từ đâu và sẽ đi đâu</h3></div><span class="small">tích phân gió 850 hPa</span></div>
 <div id="trajectory"><p class="muted">Chưa tải quạt đường đi.</p></div>

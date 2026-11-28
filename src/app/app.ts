@@ -3582,13 +3582,54 @@ function renderDisasterChips() {
   });
 }
 
-/** Đẩy vị trí thiên tai ra ghi chú, link Windy, tâm bản đồ và danh sách cảnh báo. */
+const liveMapState = { source: 'windy', overlay: 'temp', level: '850h', product: 'ecmwf' };
+
+function updateLiveWindyMap() {
+  const frame = $('liveWindyFrame');
+  if (!frame) return;
+  const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
+  const lat = Number(loc.lat).toFixed(3);
+  const lon = Number(loc.lon).toFixed(3);
+  const url = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=mm&metricTemp=%C2%B0C&metricWind=km/h&zoom=6`
+    + `&overlay=${encodeURIComponent(liveMapState.overlay)}`
+    + `&product=${encodeURIComponent(liveMapState.product)}`
+    + `&level=${encodeURIComponent(liveMapState.level)}`
+    + `&lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&marker=true&pressure=true`;
+  if (frame.getAttribute('src') !== url) frame.setAttribute('src', url);
+  document.querySelectorAll('#windyLayerChips [data-w-overlay]').forEach(btn => {
+    const match = btn.dataset.wOverlay === liveMapState.overlay && (btn.dataset.wLevel || 'surface') === liveMapState.level;
+    btn.classList.toggle('selected', match);
+  });
+  const sel = $('windyModel');
+  if (sel && sel.value !== liveMapState.product) sel.value = liveMapState.product;
+}
+
+async function setMapSource(src) {
+  liveMapState.source = src === 'local' ? 'local' : 'windy';
+  document.querySelectorAll('#mapSourceSwitch [data-map-src]').forEach(btn => {
+    btn.classList.toggle('selected', btn.dataset.mapSrc === liveMapState.source);
+  });
+  const liveWrap = $('liveMapWrap');
+  const localWrap = $('localRadarWrap');
+  if (liveWrap) liveWrap.hidden = liveMapState.source !== 'windy';
+  if (localWrap) localWrap.hidden = liveMapState.source !== 'local';
+  if (liveMapState.source === 'windy') {
+    if (anim.playing) animPlay(false);
+    updateLiveWindyMap();
+  } else {
+    await initRadar();
+    setTimeout(() => { if (radarMap) radarMap.invalidateSize(); }, 120);
+  }
+}
+
+/** Đẩy vị trí thiên tai ra ghi chú, link Windy, bản đồ trực tuyến, tâm bản đồ và danh sách cảnh báo. */
 function applyDisasterLoc(reloadAlerts) {
   const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
   const note = $('disasterPlaceNote');
   if (note) note.textContent = `Radar, liên kết bão/lụt và cảnh báo dưới đây tính cho: ${loc.name} (${fmt(loc.lat, 2)}°, ${fmt(loc.lon, 2)}°).`;
   const wl = $('windyLink');
   if (wl) wl.href = `https://www.windy.com/${loc.lat.toFixed(3)}/${loc.lon.toFixed(3)}`;
+  if (liveMapState.source === 'windy' || !$('disaster')?.hidden) updateLiveWindyMap();
   if (radarMap) {
     radarMap.setView([loc.lat, loc.lon], Math.max(radarMap.getZoom(), 5));
     drawDisasterPin();
@@ -3618,20 +3659,20 @@ function applyRadarBasemap(dark) {
     lp.style.pointerEvents = 'none';
   }
   if (radarDarkMode) {
-    radarBaseLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 19,
-      attribution: '&copy; CARTO &copy; OpenStreetMap',
+    radarBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16,
+      attribution: 'Tiles &copy; Esri',
     }).addTo(radarMap);
-    radarLabelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 19, pane: 'labelsPane',
+    radarLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16, pane: 'labelsPane',
     }).addTo(radarMap);
   } else {
     radarBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: 'Tiles &copy; Esri',
     }).addTo(radarMap);
-    radarLabelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 19, pane: 'labelsPane',
+    radarLabelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 16, pane: 'labelsPane',
     }).addTo(radarMap);
   }
   radarBaseLayer.bringToBack();
@@ -4041,17 +4082,20 @@ const anim = {
   grid: null, vel: null, cache: new Map(), timer: 0, raf: 0, last: 0,
   particlesOn: true, contours: true, dragging: false,
 };
-let animAutoStarted = false;
 
 const ANIM_MARGIN = 1.28;
 
-/** Lưới chữ nhật theo tỉ lệ khung bản đồ để lớp phủ tràn kín 100% chiều rộng & cao. */
+/** Lưới chữ nhật theo tỉ lệ khung bản đồ, kẹp an toàn trong miền toạ độ Open-Meteo. */
 function animTiersForCurrentView() {
   let lonSpan = 16, latSpan = 9, aspect = 1.85;
   if (radarMap) {
     const b = radarMap.getBounds();
-    lonSpan = Math.max(1.5, Math.abs(b.getEast() - b.getWest()));
-    latSpan = Math.max(1.0, Math.abs(b.getNorth() - b.getSouth()));
+    const bSouth = Math.max(-80, b.getSouth());
+    const bNorth = Math.min(80, b.getNorth());
+    const bWest = Math.max(-179.5, b.getWest());
+    const bEast = Math.min(179.5, b.getEast());
+    lonSpan = Math.min(350, Math.max(1.5, bEast - bWest));
+    latSpan = Math.min(156, Math.max(1.0, bNorth - bSouth));
     const sz = radarMap.getSize();
     if (sz && sz.y > 0) aspect = Math.max(0.65, Math.min(2.8, sz.x / sz.y));
   }
@@ -4059,8 +4103,8 @@ function animTiersForCurrentView() {
     let cols = Math.max(8, Math.round(Math.sqrt(maxPts * aspect)));
     let rows = Math.max(7, Math.floor(maxPts / cols));
     while (cols * rows > maxPts && cols > 8) cols--;
-    const stepX = Math.max(ANIM_NATIVE, (lonSpan * ANIM_MARGIN) / Math.max(1, cols - 1));
-    const stepY = Math.max(ANIM_NATIVE, (latSpan * ANIM_MARGIN) / Math.max(1, rows - 1));
+    const stepX = Math.max(ANIM_NATIVE, Math.min(350 / Math.max(1, cols - 1), (lonSpan * ANIM_MARGIN) / Math.max(1, cols - 1)));
+    const stepY = Math.max(ANIM_NATIVE, Math.min(160 / Math.max(1, rows - 1), (latSpan * ANIM_MARGIN) / Math.max(1, rows - 1)));
     return { cols, rows, n: cols, stepX, stepY, step: Math.max(stepX, stepY) };
   });
 }
@@ -4072,7 +4116,10 @@ function animTierForView() {
 function animCenterForView() {
   if (!radarMap) return { lat: place.lat, lon: place.lon };
   const c = radarMap.getCenter();
-  return { lat: c.lat, lon: c.lng ?? c.lon };
+  let lon = c.lng ?? c.lon;
+  while (lon > 180) lon -= 360;
+  while (lon < -180) lon += 360;
+  return { lat: Math.max(-75, Math.min(75, c.lat)), lon };
 }
 
 /** Lưới hiện tại còn phủ được vùng đang xem không — quyết định có tải lại không. */
@@ -4088,8 +4135,10 @@ function animGridCoversView(grid, grow) {
   const east = grid.lon0 + spanX * (1 + g);
   const south = grid.lat0 - spanY * g;
   const north = grid.lat0 + spanY * (1 + g);
-  return b.getWest() >= west && b.getEast() <= east
-    && b.getSouth() >= south && b.getNorth() <= north;
+  const bW = Math.max(-179, b.getWest()), bE = Math.min(179, b.getEast());
+  const bS = Math.max(-80, b.getSouth()), bN = Math.min(80, b.getNorth());
+  const targetStep = animTierForView().step;
+  return bW >= west && bE <= east && bS >= south && bN <= north && grid.step <= targetStep * 2.2;
 }
 
 const animCacheKey = (center, tier, fields) =>
@@ -4105,7 +4154,7 @@ async function fetchAnimChunk(lats, lons, fields, attempt = 0) {
   });
   try {
     const j = await api('https://api.open-meteo.com/v1/forecast', u);
-    return Array.isArray(j) ? j : null;
+    return Array.isArray(j) ? j : (j && j.hourly ? [j] : null);
   } catch (e) {
     if (/hourly api request limit|429/i.test(e.message)) {
       const err = new Error('đã hết hạn mức lượt gọi của Open-Meteo trong giờ này');
@@ -4126,14 +4175,22 @@ async function fetchAnimGrid(varKey, tier, center, onProgress) {
   const key = animCacheKey(center, tier, fields);
   if (anim.cache.has(key)) return anim.cache.get(key);
   const cols = tier.cols || tier.n, rows = tier.rows || tier.n;
-  const stepX = tier.stepX || tier.step, stepY = tier.stepY || tier.step;
-  const lat0 = center.lat - ((rows - 1) * stepY) / 2;
-  const lon0 = center.lon - ((cols - 1) * stepX) / 2;
+  const rawStepX = tier.stepX || tier.step, rawStepY = tier.stepY || tier.step;
+  const halfY = ((rows - 1) * rawStepY) / 2;
+  const halfX = ((cols - 1) * rawStepX) / 2;
+  const lat0 = Math.max(-82, center.lat - halfY);
+  const lat1 = Math.min(82, center.lat + halfY);
+  const lon0 = Math.max(-179.5, center.lon - halfX);
+  const lon1 = Math.min(179.5, center.lon + halfX);
+  const stepY = Math.max(ANIM_NATIVE, (lat1 - lat0) / Math.max(1, rows - 1));
+  const stepX = Math.max(ANIM_NATIVE, (lon1 - lon0) / Math.max(1, cols - 1));
   const lats = [], lons = [];
   for (let j = 0; j < rows; j++) {
+    const la = Math.max(-84, Math.min(84, lat0 + j * stepY)).toFixed(4);
     for (let i = 0; i < cols; i++) {
-      lats.push((lat0 + j * stepY).toFixed(4));
-      lons.push((lon0 + i * stepX).toFixed(4));
+      const lo = Math.max(-179.9, Math.min(179.9, lon0 + i * stepX)).toFixed(4);
+      lats.push(la);
+      lons.push(lo);
     }
   }
   const total = Math.ceil(lats.length / ANIM_CHUNK);
@@ -4151,8 +4208,8 @@ async function fetchAnimGrid(varKey, tier, center, onProgress) {
   }
   const hours = pts[0].hourly.time.slice(0, ANIM_HOURS);
   const grid = {
-    lat0, lon0, n: cols, cols, rows, step: tier.step, stepX, stepY, hours, fields: {}, varKey,
-    missing: cols * rows - pts.length, km: Math.round(tier.step * 111),
+    lat0, lon0, n: cols, cols, rows, step: Math.max(stepX, stepY), stepX, stepY, hours, fields: {}, varKey,
+    missing: cols * rows - pts.length, km: Math.round(Math.max(stepX, stepY) * 111),
   };
   for (const f of fields) {
     const flat = new Float32Array(cols * rows * hours.length).fill(NaN);
@@ -5142,6 +5199,24 @@ function initDisasterTab() {
   renderDisasterChips();
   initDisasterSearch();
   initAnimControls();
+  document.querySelectorAll('#mapSourceSwitch [data-map-src]').forEach(btn => {
+    btn.onclick = () => { void setMapSource(btn.dataset.mapSrc || 'windy'); };
+  });
+  document.querySelectorAll('#windyLayerChips [data-w-overlay]').forEach(btn => {
+    btn.onclick = () => {
+      liveMapState.overlay = btn.dataset.wOverlay || 'temp';
+      liveMapState.level = btn.dataset.wLevel || 'surface';
+      updateLiveWindyMap();
+    };
+  });
+  const wm = $('windyModel');
+  if (wm) {
+    wm.onchange = () => {
+      liveMapState.product = wm.value || 'ecmwf';
+      updateLiveWindyMap();
+    };
+  }
+  updateLiveWindyMap();
   $('disasterRefreshRadar').onclick = () => {
     radarStop(false);
     if (radarMap) { try { radarMap.remove(); } catch (e) { /* bỏ qua */ } radarMap = null; }
@@ -5269,20 +5344,19 @@ async function openInteractiveMap(mode = 'airmass') {
   const tabBtn = document.querySelector('.tab[data-view="disaster"]');
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === tabBtn));
   document.querySelectorAll('.view').forEach(x => { x.hidden = x.id !== 'disaster'; });
-  animAutoStarted = true;
-  if (ANIM_SCALES[mode]) {
-    anim.varKey = mode;
-    anim.contours = true;
-    anim.particlesOn = !!ANIM_SCALES[mode].hasParticles;
+  if (mode === 'wind') {
+    liveMapState.overlay = 'wind';
+    liveMapState.level = 'surface';
+  } else if (mode === 'rain') {
+    liveMapState.overlay = 'rain';
+    liveMapState.level = 'surface';
+  } else {
+    liveMapState.overlay = 'temp';
+    liveMapState.level = '850h';
   }
-  await initRadar();
-  if (radarMap) radarMap.invalidateSize();
-  await new Promise(r => setTimeout(r, 160));
-  if (!anim.on) await setAnimLayer(true);
-  else animSetVar(anim.varKey);
-  if (anim.on && !anim.playing) animPlay(true);
+  await setMapSource('windy');
   if (!$('tcMeta').textContent.match(/\d/)) loadTropicalCyclones();
-  $('radarMap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('liveMapWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function wireTabs() {
@@ -5291,14 +5365,12 @@ function wireTabs() {
       document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
       document.querySelectorAll('.view').forEach(x => { x.hidden = x.id !== b.dataset.view; });
       if (b.dataset.view === 'disaster') {
-        await initRadar();
-        setTimeout(async () => {
-          if (radarMap) radarMap.invalidateSize();
-          if (!animAutoStarted && !anim.on) {
-            animAutoStarted = true;
-            await setAnimLayer(true);
-          }
-        }, 150);
+        if (liveMapState.source === 'local') {
+          await initRadar();
+          setTimeout(() => { if (radarMap) radarMap.invalidateSize(); }, 150);
+        } else {
+          updateLiveWindyMap();
+        }
       }
       if (b.dataset.view === 'disaster' && !$('tcMeta').textContent.match(/\d/)) loadTropicalCyclones();
       if (b.dataset.view === 'news') {

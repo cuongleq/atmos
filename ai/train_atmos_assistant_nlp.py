@@ -77,7 +77,7 @@ def normalize_vi_text(text: str) -> str:
 
 
 def extract_ngrams(norm_text: str) -> Counter:
-    """Trích xuất Word 1-2 gram và char_wb 3-4 gram khớp 1:1 với trình duyệt."""
+    """Trích xuất Word 1-3 gram và char_wb 3-4 gram khớp 1:1 với trình duyệt."""
     counts: Counter = Counter()
     if not norm_text:
         return counts
@@ -88,6 +88,8 @@ def extract_ngrams(norm_text: str) -> Counter:
         counts[f"w:{tok}"] += 1
         if i + 1 < len(tokens) and tokens[i + 1]:
             counts[f"w:{tok}_{tokens[i + 1]}"] += 1
+            if i + 2 < len(tokens) and tokens[i + 2]:
+                counts[f"w:{tok}_{tokens[i + 1]}_{tokens[i + 2]}"] += 1
         padded = f" {tok} "
         plen = len(padded)
         for n in (3, 4):
@@ -811,9 +813,93 @@ INTENT_CORPUS: Dict[str, List[str]] = {
         "tinh nang cua tro ly",
         "thanks nhieu nha",
     ],
+    "multi_source_fusion": [
+        "Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất",
+        "Hợp nhất nhiều nguồn dữ liệu thời tiết thì nên tin kết quả nào nhất",
+        "Trong các nguồn ECMWF AIFS AI Hybrid EMOS NCHMF nguồn nào đáng tin nhất lúc này",
+        "Phân tích đa nguồn và phát hiện mô hình nào đang lệch chuẩn outlier",
+        "Tổng hợp đa nguồn để đưa ra phương án dự báo tối ưu nhất",
+        "Có nguồn nào đang dự báo cực đoan sai lệch so với số đông không",
+        "Độ tin cậy tổng hợp của toàn bộ hệ thống hôm nay bao nhiêu phần trăm",
+        "Nên chọn kịch bản phòng ngừa thiên tai P90 hay phương án AI Hybrid hôm nay",
+        "Kết hợp 7 mô hình vật lý với AI và quan trắc Vrain WMO ra kết quả nào tốt nhất",
+        "Tổng hợp dữ liệu thời tiết, sông ngòi GloFAS và cảnh báo NCHMF hôm nay",
+        "Phương án dự báo nào tối ưu nhất sau khi tổng hợp mọi nguồn",
+        "Lọc nhiễu các mô hình lệch chuẩn hôm nay để chọn dự báo chính xác nhất",
+        "Tổng hợp nhiều nguồn cho tôi kết luận cuối cùng đáng tin cậy nhất",
+        "Kịch bản tối ưu nhất hôm nay từ tổng hợp tất cả mô hình là gì",
+        "Xếp hạng và chọn nguồn tốt nhất cho khu vực này hôm nay",
+        "Hệ thống đánh giá phương án nào an toàn và sát thực tế nhất",
+        "Hôm nay nên theo trung vị 7 mô hình hay AI Hybrid 30 điểm",
+        "Tổng hợp nguồn dự báo mưa, gió và thủy văn lại giúp tôi",
+        "Nguồn nào đang bị lệch outlier cần loại trừ hôm nay",
+        "Đánh giá chất lượng và tổng hợp mọi nguồn dự báo lúc này",
+        "tong hop tat ca cac nguon du bao hom nay",
+        "chon phuong an du bao tot nhat",
+        "nguon nao dang lech chuan outlier",
+        "hop nhat nhieu nguon chon phuong an toi uu",
+        "do tin cay tong hop da nguon",
+        "nen tin kich ban nao nhat hom nay",
+        "tong hop 7 mo hinh va ai aifs emos",
+        "loc nhieu mo hinh lech chuan",
+        "phuong an du bao toi uu nhat luc nay",
+        "tong hop da nguon thoi tiet va thuy van",
+        "chon nguon nao chinh xac nhat hom nay",
+        "danh gia do tin cay tat ca cac nguon",
+        "ket luan tong hop tu nhieu nguon",
+        "co mo hinh nao lech qua xa so dong ko",
+        "tong hop da nguon chon kich ban an toan",
+        "phan tich da nguon tim phuong an tot nhat",
+        "so sanh va chon phuong an toi uu nhat",
+        "nguon nao lech outlier hom nay",
+        "ket hop cac nguon chon du bao chuan nhat",
+        "tong hop du lieu toan he thong hom nay",
+    ],
+    "action_decision": [
+        "Hôm nay nên làm hoạt động nào tốt nhất và cần tránh gì?",
+        "Hôm nay nên đi ra ngoài hay ở nhà thì tốt hơn",
+        "Chiều nay có nên hoãn hoặc hủy sự kiện ngoài trời không",
+        "Lựa chọn phương án hành động tốt nhất hôm nay là gì",
+        "Nên làm gì và không nên làm gì với thời tiết hôm nay",
+        "Quyết định giúp tôi xem hôm nay có nên đi chơi hay làm việc ngoài trời không",
+        "Phương án hành động tối ưu cho ngày hôm nay tại đây",
+        "Thời tiết này có nên tổ chức hoạt động ngoài trời không",
+        "Chấm điểm các phương án hoạt động hôm nay xem việc nào khả thi nhất",
+        "Có nên thay đổi lịch trình ngoài trời hôm nay không",
+        "Hôm nay hoạt động nào được khuyến khích nhất và hoạt động nào nên hoãn",
+        "Đưa ra quyết định nên đi hay nên ở lại cho khung giờ này",
+        "Nên ưu tiên công việc gì vào buổi sáng và buổi chiều hôm nay",
+        "Với thời tiết hiện tại thì lựa chọn phương án nào an toàn nhất",
+        "Có rủi ro gì khiến tôi phải hủy kế hoạch ngoài trời hôm nay không",
+        "So sánh khả năng thực hiện các hoạt động ngoài trời hôm nay",
+        "Lựa chọn khôn ngoan nhất hôm nay xét theo thời tiết là gì",
+        "Hôm nay đi làm việc ngoài đồng hay dời sang hôm khác tốt hơn",
+        "Chiều nay có nên chạy xe đường dài hay hoãn lại",
+        "Khuyến nghị hành động cụ thể nhất cho hôm nay",
+        "hom nay nen lam gi tot nhat",
+        "hom nay nen tranh gi",
+        "nen ra ngoai hay o nha hom nay",
+        "co nen hoan su kien chieu nay ko",
+        "lua chon phuong an hanh dong tot nhat",
+        "quyet dinh nen di hay nen hoan hom nay",
+        "thoi tiet nay co nen di choi ko",
+        "cham diem cac phuong an hanh dong hom nay",
+        "chieu nay co nen to chuc ngoai troi ko",
+        "hoat dong nao kha thi nhat hom nay",
+        "nen uu tien viec gi hom nay",
+        "co rui ro phai huy ke hoach ko",
+        "hom nay nen lam viec ngoai troi ko",
+        "co nen doi lich sang ngay khac ko",
+        "chieu nay di xa co nen hoan ko",
+        "chon phuong an hanh dong toi uu",
+        "viec gi nen lam viec gi nen tranh hom nay",
+        "tu van quyet dinh hanh dong hom nay",
+        "hom nay lam gi an toan va hieu qua nhat",
+        "quyet dinh hanh dong theo thoi tiet",
+    ],
 }
 
-# Kho tri thức Khí tượng - Thủy văn Việt Nam nhúng (27 mục chuyên sâu, chạy 0-key offline & fallback)
+# Kho tri thức Khí tượng - Thủy văn Việt Nam nhúng (36 mục chuyên sâu, chạy 0-key offline & fallback)
 KB_ENTRIES: List[Dict[str, str]] = [
     {
         "id": "la_nina",
@@ -977,6 +1063,60 @@ KB_ENTRIES: List[Dict[str, str]] = [
         "keywords": "ap suat khi quyen hpa mb ap thap ap cao doi thoi tiet",
         "answer": "Áp suất mực nước biển trung bình xấp xỉ 1013,25 hPa. Áp suất giảm nhanh (ví dụ xuống dưới 1005 hPa) báo hiệu rãnh áp thấp, dông bão hoặc xoáy thuận đang tới gần; áp suất cao (>1016–1025 hPa) thường đi kèm khối không khí ổn định, quang mây hoặc đợt không khí lạnh tăng cường.",
     },
+    {
+        "id": "ensemble_consensus",
+        "title": "Tổng hợp đa mô hình & Phát hiện nguồn lệch chuẩn (Outlier)",
+        "keywords": "tong hop da nguon dong thuan outlier lech chuan trung vi phan tan",
+        "answer": "Mỗi mô hình khí tượng (ECMWF, GFS, ICON, JMA, GEM, Météo-France, UKMO, AI AIFS) có lưới và tham số hóa đối lưu riêng nên đôi lúc một nguồn dự báo quá cực đoan (outlier). ATMOS tổng hợp tất cả nguồn, tính độ phân tán và đối chiếu trạm Vrain/WMO để chọn AI Hybrid khi đồng thuận tốt, EMOS trung vị khi phân kỳ vừa và kịch bản P90 phòng ngừa khi có tín hiệu thiên tai.",
+    },
+    {
+        "id": "flash_flood_landslide",
+        "title": "Lũ quét & Sạt lở đất vùng núi – Tây Nguyên",
+        "keywords": "lu quet sat lo dat vung nui tay nguyen mua tich luy 24h 72h",
+        "answer": "Lũ quét và sạt lở đất thường bùng phát khi đất đã bão hòa ẩm sau nhiều ngày mưa (mưa 72h ≥ 80–120 mm) rồi xuất hiện thêm đợt mưa cường suất lớn (≥ 15–30 mm/giờ). Trên địa hình dốc và ven suối nhỏ Tây Nguyên/miền núi, nước dâng cực nhanh chỉ sau 15–60 phút mưa lớn ở thượng nguồn.",
+    },
+    {
+        "id": "lightning_safety",
+        "title": "Dông sét & Quy tắc an toàn 30/30",
+        "keywords": "dong set sam set quy tac 30 30 tru an toan khi co set",
+        "answer": "Sét có thể đánh xa tới 10–15 km ngoài rìa đám mây dông. Quy tắc an toàn 30/30: nếu khoảng thời gian từ lúc thấy tia chớp đến khi nghe tiếng sấm dưới 30 giây, hãy tìm nơi trú ẩn kiên cố ngay; và chỉ quay lại hoạt động ngoài trời sau tiếng sấm cuối cùng ít nhất 30 phút. Tránh đứng dưới cây cao, cột kim loại hoặc giữa đồng trống.",
+    },
+    {
+        "id": "wind_chill",
+        "title": "Chỉ số cảm nhận lạnh (Wind Chill)",
+        "keywords": "wind chill cam nhan lanh gio ret buot mua dong mien bac",
+        "answer": "Khi gió mùa Đông Bắc thổi mạnh trong nền nhiệt thấp (<15–18°C), gió thổi bay lớp không khí ấm sát da làm cơ thể mất nhiệt nhanh gấp bội. Nhiệt kế đo 12°C nhưng kèm gió 25–30 km/h có thể tạo cảm giác lạnh buốt như 7–9°C; cần giữ ấm cổ, ngực và mặc áo chắn gió khi đi xe máy.",
+    },
+    {
+        "id": "tornado_waterspout",
+        "title": "Lốc xoáy, Vòi rồng & Giông tố siêu tế bào",
+        "keywords": "loc xoay voi rong supercell gio giat manh dong loc",
+        "answer": "Lốc xoáy và vòi rồng là cột khí xoáy dữ dội nối từ chân mây dông xuống mặt đất/biển do độ đứt gió thẳng đứng mạnh kết hợp dòng thăng xoắn trong cơn dông. Dù quy mô hẹp (vài chục tới vài trăm mét) nhưng gió giật cục bộ có thể vượt cấp 10–12, tốc mái và quật ngã cây cối chỉ trong vài phút.",
+    },
+    {
+        "id": "urban_heat_island",
+        "title": "Hiệu ứng Đảo nhiệt Đô thị (Urban Heat Island)",
+        "keywords": "dao nhiet do thi uhi ha noi ho chi minh be tong nong dem",
+        "answer": "Khu vực nội đô Hà Nội và TP.HCM có mật độ bê tông, nhựa đường và xe cộ dày đặc, hấp thụ nhiệt ban ngày và tỏa nhiệt chậm vào ban đêm. Nhiệt độ ban đêm trong lõi đô thị thường cao hơn vùng nông thôn/ngoại thành 2–4°C dù cùng điều kiện thời tiết.",
+    },
+    {
+        "id": "salinity_intrusion",
+        "title": "Hạn mặn Đồng bằng sông Cửu Long",
+        "keywords": "han man xam nhap man dbscl mekong mua kho el nino",
+        "answer": "Xâm nhập mặn ĐBSCL xảy ra mạnh vào mùa khô (tháng 1–5), đặc biệt gay gắt vào các năm El Niño khi lượng mưa lưu vực Mekong giảm và triều cường Biển Đông dâng cao đẩy ranh giới mặn 4‰ vào sâu hàng chục km trong nội đồng, ảnh hưởng trực tiếp tới lúa đông xuân và nguồn nước ngọt sinh hoạt.",
+    },
+    {
+        "id": "climate_extremes_vn",
+        "title": "Cực đoan thời tiết & Biến đổi khí hậu tại Việt Nam",
+        "keywords": "cuc doan thoi tiet bien doi khi hau nang nong ky luc mua cuc bo",
+        "answer": "Xu thế khí tượng tại Việt Nam những năm gần đây ghi nhận gia tăng đồng thời cả nắng nóng kỷ lục diện rộng lẫn các trận mưa cực đoan tập trung trong thời gian ngắn (mưa >100 mm trong vài giờ gây ngập đô thị) và mùa bão có xu hướng dịch chuyển muộn hơn về cuối năm.",
+    },
+    {
+        "id": "pesticide_met_rules",
+        "title": "Quy chuẩn khí tượng khi phun thuốc BVTV",
+        "keywords": "phun thuoc bvtv tru sau nong nghiep gio nhiet do mua dem",
+        "answer": "Khung giờ vàng phun thuốc BVTV cần đồng thời thỏa mãn: gió ≤15 km/h (tránh sương thuốc bay tạt sang ruộng khác và thất thoát), nhiệt độ <32°C (tránh bốc hơi nhanh làm cháy lá, ưu tiên sáng sớm hoặc chiều mát), không mưa trong ít nhất 3–4 giờ sau khi phun để thuốc kịp thẩm thấu bám lá.",
+    },
 ]
 
 
@@ -1101,10 +1241,10 @@ def run_cv(intents: List[str], texts: List[str], labels: np.ndarray, c_reg: floa
         y_tr = labels[train_idx]
         y_va = labels[val_idx]
 
-        _, term_to_idx, idf, x_tr = build_features_and_vocab(tr_texts, min_df=2, max_features=1450)
+        _, term_to_idx, idf, x_tr = build_features_and_vocab(tr_texts, min_df=2, max_features=2600)
         x_va = transform_with_vocab(va_texts, term_to_idx, idf)
 
-        models = train_two_stage_sparse_l2(x_tr, y_tr, len(intents), c_reg=c_reg, max_cols_per_cls=235)
+        models = train_two_stage_sparse_l2(x_tr, y_tr, len(intents), c_reg=c_reg, max_cols_per_cls=480)
         probs = predict_two_stage(models, x_va)
 
         for i in range(len(va_texts)):
@@ -1150,14 +1290,14 @@ def build_kb_index(entries: List[Dict[str, str]]) -> Tuple[List[str], List[float
         for k in kc.keys():
             priority_terms.add(k)
 
-    # Giữ toàn bộ từ khóa/tiêu đề + các từ xuất hiện >= 2 tài liệu (giới hạn 1100 từ)
+    # Giữ toàn bộ từ khóa/tiêu đề + các từ xuất hiện >= 2 tài liệu (giới hạn 1500 từ)
     kept = [
         (term, df)
         for term, df in df_counter.items()
         if (term in priority_terms or df >= 2)
     ]
     kept.sort(key=lambda item: (0 if item[0] in priority_terms else 1, item[1], item[0]))
-    kept = kept[:1100]
+    kept = kept[:1500]
     kept.sort(key=lambda item: item[0])
 
     vocab = [term for term, _ in kept]
@@ -1278,8 +1418,8 @@ def main() -> None:
     print(f"  -> Top-1 CV Accuracy: {cv_acc_pct:.2f}%")
     print(f"  -> Top-2 CV Accuracy: {cv_top2_pct:.2f}%")
 
-    vocab, term_to_idx, idf, x_all = build_features_and_vocab(texts, min_df=2, max_features=1450)
-    models = train_two_stage_sparse_l2(x_all, labels, len(intents), c_reg=c_reg, max_cols_per_cls=235)
+    vocab, term_to_idx, idf, x_all = build_features_and_vocab(texts, min_df=2, max_features=2600)
+    models = train_two_stage_sparse_l2(x_all, labels, len(intents), c_reg=c_reg, max_cols_per_cls=480)
 
     classes_payload = []
     total_nonzero = 0
@@ -1298,15 +1438,17 @@ def main() -> None:
         })
 
     kb_vocab, kb_idf, kb_items = build_kb_index(KB_ENTRIES)
+    param_count = len(vocab) + total_nonzero + len(intents) + len(kb_vocab)
 
     model_payload = {
-        "name": "ATMOS-MetLM v2",
-        "architecture": "TF-IDF (Word 1-2g + CharWB 3-4g) + Two-Stage Sparse L2 OvR Logistic Regression + Built-in Meteo KB",
+        "name": "ATMOS-MetLM v3 Pro",
+        "architecture": "TF-IDF (Word 1-3g + CharWB 3-4g) + Two-Stage Sparse L2 OvR Logistic Regression + Multi-Source Fusion + 36-Topic Meteo KB",
         "trainedSamples": len(texts),
         "numIntents": len(intents),
         "kbCount": len(kb_items),
         "vocabSize": len(vocab),
         "nonZeroWeights": total_nonzero,
+        "parameterCount": param_count,
         "cvAccPct": round(cv_acc_pct, 2),
         "cvTop2AccPct": round(cv_top2_pct, 2),
         "shorthandRules": [[pat, repl] for pat, repl in SHORTHAND_REPLACEMENTS],
@@ -1319,6 +1461,8 @@ def main() -> None:
     }
 
     probe_queries = [
+        "Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất",
+        "Hôm nay nên làm hoạt động nào tốt nhất và cần tránh gì?",
         "Chiều nay có mưa không và mặc gì?",
         "Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?",
         "Trong 7 ngày tới ngày nào đẹp nhất để đi chơi hoặc tổ chức ngoài trời?",
@@ -1349,12 +1493,12 @@ def main() -> None:
     raw_json = json.dumps(model_payload, ensure_ascii=False, separators=(",", ":"))
     OUT_PATH.write_text(raw_json, encoding="utf-8")
     size_kb = len(raw_json.encode("utf-8")) / 1024.0
-    print(f"[Saved] {OUT_PATH} -> {size_kb:.2f} KB | intents={len(intents)} | kb={len(kb_items)} | nz={total_nonzero} | max_prob_diff={max_diff:.6f}")
+    print(f"[Saved] {OUT_PATH} -> {size_kb:.2f} KB | intents={len(intents)} | kb={len(kb_items)} | params={param_count} | max_prob_diff={max_diff:.6f}")
 
-    assert cv_acc_pct >= 89.0, f"CV Top-1 quá thấp: {cv_acc_pct:.2f}% < 89%"
-    assert cv_top2_pct >= 96.0, f"CV Top-2 quá thấp: {cv_top2_pct:.2f}% < 96%"
+    assert cv_acc_pct >= 90.0, f"CV Top-1 quá thấp: {cv_acc_pct:.2f}% < 90%"
+    assert cv_top2_pct >= 97.0, f"CV Top-2 quá thấp: {cv_top2_pct:.2f}% < 97%"
     assert max_diff < 1e-3, f"Sai lệch Python-vs-JS vượt ngưỡng: {max_diff}"
-    assert size_kb < 120.0, f"Dung lượng vượt ngưỡng 120 KB: {size_kb:.2f} KB"
+    assert size_kb < 260.0, f"Dung lượng vượt ngưỡng 260 KB: {size_kb:.2f} KB"
 
 
 if __name__ == "__main__":

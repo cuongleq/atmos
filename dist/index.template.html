@@ -302,22 +302,29 @@
 </section>
 
 <footer><strong>ATMOS</strong><span>Dữ liệu: Open-Meteo · NOAA · ECMWF · DWD · JMA · ECCC · Météo-France · UKMO · ERA5 · CAMS · USGS · RainViewer · NCHMF</span><span>Mã nguồn mở · Tổ hợp 7 mô hình vật lý + AI ECMWF AIFS &amp; AI Hybrid Toàn quốc 30 điểm · Đối chiếu thêm NCHMF khi có thiên tai.</span></footer></main>
-<button type="button" id="atmosAiFab" class="ai-fab" aria-label="Mở Trợ lý AI ATMOS-MetLM v2" aria-expanded="false">⚡ <span>Trợ lý ATMOS</span></button>
-<aside id="atmosAiDrawer" class="ai-drawer" hidden aria-label="Trợ lý AI Khí tượng ATMOS-MetLM v2">
+<button type="button" id="atmosAiFab" class="ai-fab" aria-label="Mở Trợ lý AI ATMOS-MetLM v3 Pro" aria-expanded="false">⚡ <span>ATMOS-MetLM v3 Pro</span></button>
+<aside id="atmosAiDrawer" class="ai-drawer" hidden aria-label="Trợ lý AI Khí tượng ATMOS-MetLM v3 Pro">
   <div class="ai-drawer-head">
     <div class="ai-drawer-title">
-      <strong>⚡ Trợ lý AI ATMOS-MetLM v2</strong>
-      <span id="atmosAiPlaceBadge">Tự xây dựng · 100% Miễn phí 0-key · &lt;1 ms</span>
+      <strong>⚡ ATMOS-MetLM v3 Pro · Đa nguồn</strong>
+      <span id="atmosAiPlaceBadge">Tổng hợp đa mô hình &amp; 0-key · &lt;1 ms</span>
     </div>
     <div class="ai-drawer-actions">
-      <button type="button" id="atmosAiSettingsBtn" class="ai-icon-btn" title="Tùy chỉnh Trợ lý ATMOS-MetLM v2" aria-label="Tùy chỉnh Trợ lý ATMOS-MetLM v2">⚙️</button>
+      <button type="button" id="atmosAiSettingsBtn" class="ai-icon-btn" title="Tùy chỉnh chiến lược ATMOS-MetLM v3 Pro" aria-label="Tùy chỉnh Trợ lý ATMOS-MetLM v3 Pro">⚙️</button>
       <button type="button" id="atmosAiClearBtn" class="ai-icon-btn" title="Xóa lịch sử hội thoại" aria-label="Xóa hội thoại">🗑️</button>
       <button type="button" id="atmosAiCloseBtn" class="ai-icon-btn" title="Thu gọn trợ lý" aria-label="Đóng">✕</button>
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>⚡ ATMOS-MetLM v2 (Trợ lý chính · Miễn phí 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
-    <div id="atmosAiModelMeta" class="tiny">Mô hình NLP + Tri thức khí tượng Việt Nam nhúng trực tiếp (18 ý định · 89.9% CV · 27 chuyên đề).</div>
+    <div><strong>⚡ ATMOS-MetLM v3 Pro (Mô hình chính · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div id="atmosAiModelMeta" class="tiny">20 ý định · 13.306 tham số · 754 mẫu (90.5% CV) · 36 chuyên đề tri thức.</div>
+    <div class="ai-settings-row">
+      <select id="atmosAiFusionMode" aria-label="Chiến lược tổng hợp đa nguồn">
+        <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Đa nguồn + Đánh giá rủi ro)</option>
+        <option value="conservative">🛡️ Ưu tiên phòng ngừa thiên tai (Kịch bản P90 + NCHMF)</option>
+        <option value="consensus">📊 Trung vị đồng thuận 7 mô hình + AI</option>
+      </select>
+    </div>
     <div class="ai-settings-row">
       <select id="atmosAiProfile" aria-label="Chuyên ngành tư vấn">
         <option value="general" selected>🧭 Tổng hợp (Mặc định)</option>
@@ -332,20 +339,20 @@
         <option value="concise">⚡ Ngắn gọn thực dụng (TL;DR)</option>
       </select>
     </div>
-    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tra cứu trực tuyến 0-key (Thành phố toàn cầu, Sóng biển, Động đất USGS, Wikipedia)</label>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tra cứu trực tuyến 0-key (Đa mô hình thành phố, Sóng biển, USGS, Wikipedia)</label>
   </div>
   <div id="atmosAiChips" class="ai-chips">
+    <button type="button" class="ai-chip-btn" data-ai-q="Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất">🎯 Tổng hợp đa nguồn &amp; chọn phương án tốt nhất</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay nên làm hoạt động nào tốt nhất và cần tránh gì?">🧭 Hôm nay nên làm gì / tránh gì?</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Chiều nay có mưa không và mặc gì?">☀️ Chiều nay mưa &amp; mặc gì?</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?">🌾 Tư vấn nông nghiệp &amp; phun thuốc</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Trong 7 ngày tới ngày nào đẹp nhất để đi chơi hoặc tổ chức ngoài trời?">🧳 Ngày nào đẹp nhất tuần?</button>
+    <button type="button" class="ai-chip-btn" data-ai-q="Hôm nay có thuận lợi phun thuốc BVTV và phơi nông sản không?">🌾 Nông nghiệp &amp; phun thuốc BVTV</button>
     <button type="button" class="ai-chip-btn" data-ai-q="So sánh thời tiết Đà Lạt và Hà Nội hôm nay">⚖️ So sánh Đà Lạt &amp; Hà Nội</button>
     <button type="button" class="ai-chip-btn" data-ai-q="Các con sông quanh đây và nguy cơ lũ thế nào?">🌊 Sông &amp; nguy cơ lũ</button>
-    <button type="button" class="ai-chip-btn" data-ai-q="Mấy giờ mặt trời mọc lặn hôm nay và có sương mù không?">🌅 Mặt trời mọc/lặn &amp; sương mù</button>
     <button type="button" class="ai-chip-btn" data-ai-q="La Niña là gì và khác gì El Niño?">📚 La Niña khác gì El Niño?</button>
   </div>
   <div id="atmosAiMessages" class="ai-messages" role="log" aria-live="polite"></div>
   <form id="atmosAiForm" class="ai-form">
-    <input id="atmosAiInput" type="text" placeholder="Hỏi tiếng Việt tự nhiên (có/không dấu): chiều nay mưa, phun thuốc, ngày đẹp nhất tuần, so sánh 2 nơi…" autocomplete="off" required>
+    <input id="atmosAiInput" type="text" placeholder="Hỏi tiếng Việt: tổng hợp đa nguồn, nên làm gì hôm nay, so sánh Đà Lạt &amp; Hà Nội…" autocomplete="off" required>
     <button type="submit" class="primary">Gửi</button>
   </form>
 </aside>

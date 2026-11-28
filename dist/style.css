@@ -732,6 +732,7 @@ footer strong{color:#fff}
 .ai-followups{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:6px;border-top:1px dashed #e3ebf5}
 .ai-followup-btn{border:1px solid #d5e3f3;background:#f7fbff;color:#0f4c81;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;line-height:1.25}
 .ai-followup-btn:hover{background:#e6f1ff;border-color:#0f4c81}
+.ai-fusion-tag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;margin-left:4px}
 .ai-msg.loading{color:#4d647a;font-style:italic;opacity:.88}
 
 

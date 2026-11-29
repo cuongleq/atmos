@@ -736,9 +736,21 @@ footer strong{color:#fff}
 .ai-msg.loading{color:#4d647a;font-style:italic;opacity:.88}
 .ai-llm-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
-/* Tab 01 Activity Planner (6 categories · 18 weather-aware activities) */
+/* Tab 01 Activity Planner & Dedicated Tab 06 (6 categories · 18 weather-aware activities) */
 .activity-planner-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 10px;padding-top:14px;border-top:1px dashed var(--line)}
 .activity-planner-head h3{margin:2px 0 0;font-size:17px}
+.activity-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.activity-quick-preview{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px 11px;border-radius:10px;background:#f5f9ff;border:1px solid #d7e5f5;margin-bottom:8px}
+.act-preview-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:650;border:1px solid transparent;cursor:pointer;background:#fff}
+.act-preview-pill.good{background:#dcfce7;color:#166534;border-color:#bbf7d0}
+.act-preview-pill.mod{background:#dbeafe;color:#1e40af;border-color:#bfdbfe}
+.act-preview-pill.warn{background:#fef3c7;color:#92400e;border-color:#fde68a}
+.act-preview-pill.bad{background:#fee2e2;color:#991b1b;border-color:#fecaca}
+.activity-collapsible-body[hidden]{display:none!important}
+.activity-tab-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.activity-tab-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.activity-tab-toolbar .activity-filter-bar{margin:0}
+.activity-search-input{flex:1 1 220px;max-width:340px;min-width:0;padding:7px 11px;border:1px solid #c9d8ea;border-radius:10px;font-size:13px;background:#fff}
 .activity-filter-bar{margin:0 0 12px}
 .activity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .act-card{border:1px solid #dde7f3;border-radius:12px;padding:12px 13px;background:#fbfdff;display:flex;flex-direction:column;gap:6px;min-width:0;transition:border-color .16s ease,box-shadow .16s ease}
@@ -761,10 +773,10 @@ footer strong{color:#fff}
 .act-ask-btn{border:1px solid #cce1fa;background:#fff;color:#0f4c81;border-radius:8px;padding:3px 9px;font-size:11.5px;font-weight:650;cursor:pointer}
 .act-ask-btn:hover{background:#eef6ff;border-color:#0f4c81}
 @media(max-width:900px){
-  .activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .activity-grid,.activity-tab-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:560px){
-  .activity-grid{grid-template-columns:minmax(0,1fr)}
+  .activity-grid,.activity-tab-kpis{grid-template-columns:minmax(0,1fr)}
 }
 
 

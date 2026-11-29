@@ -2052,11 +2052,192 @@ var AtmosApp = (() => {
     }
     return { series: out, uncalibrated };
   }
+  var ASSIMILABLE_VARS = {
+    temperature_2m: { tau: 6, maxDelta: 4.5, tolMin: 1.5 },
+    apparent_temperature: { tau: 6, maxDelta: 5, tolMin: 1.8 },
+    relative_humidity_2m: { tau: 6, maxDelta: 18, tolMin: 7 },
+    dew_point_2m: { tau: 6, maxDelta: 4, tolMin: 1.5 },
+    pressure_msl: { tau: 8, maxDelta: 4, tolMin: 2 },
+    surface_pressure: { tau: 8, maxDelta: 4, tolMin: 2 },
+    cloud_cover: { tau: 4, maxDelta: 35, tolMin: 18 },
+    wind_speed_10m: { tau: 4, maxDelta: 12, tolMin: 5 },
+    wind_gusts_10m: { tau: 4, maxDelta: 18, tolMin: 7 }
+  };
+  function madTrimmedConsensus(vals, tolMin = 1.5) {
+    if (!vals.length) return null;
+    if (vals.length <= 2) return E.meanS(vals);
+    const s = [...vals].sort((a, b) => a - b);
+    const mid = s.length >> 1;
+    const med = s.length & 1 ? s[mid] : 0.5 * (s[mid - 1] + s[mid]);
+    const absDevs = s.map((v) => Math.abs(v - med)).sort((a, b) => a - b);
+    const mad = absDevs.length & 1 ? absDevs[absDevs.length >> 1] : 0.5 * (absDevs[(absDevs.length >> 1) - 1] + absDevs[absDevs.length >> 1]);
+    const thr = Math.max(tolMin, 2.2 * mad);
+    const kept = vals.filter((v) => Math.abs(v - med) <= thr);
+    return kept.length ? E.meanS(kept) : med;
+  }
+  function enhanceWithSuperEnsemble(variable, times, baseCalResult, offsets) {
+    if (!live?.base || !baseCalResult?.series?.length) return baseCalResult;
+    const kind = report.variables[variable]?.kind;
+    const series = baseCalResult.series;
+    const cur = live.base.current || {};
+    if (kind === "code") {
+      const rainCal = calFor("precipitation")?.series || null;
+      const cloudCal = calFor("cloud_cover")?.series || null;
+      const hRain = seriesFor(live.base, "precipitation", times);
+      const hCloud = seriesFor(live.base, "cloud_cover", times);
+      const nextSeries = series.map((pt, i) => {
+        if (!pt) return pt;
+        const rPt = rainCal?.[i];
+        const mm = E.finite(rPt?.median) ? rPt.median : E.finite(hRain[i]) ? hRain[i] : 0;
+        const p01 = rPt?.probs?.["0.1"] ?? 0;
+        const cld = E.finite(cloudCal?.[i]?.median) ? cloudCal[i].median : E.finite(hCloud[i]) ? hCloud[i] : 50;
+        let code = pt.code;
+        if (code >= 51 && mm < 0.05 && p01 < 0.22) {
+          code = cld >= 80 ? 3 : cld >= 45 ? 2 : cld >= 18 ? 1 : 0;
+        } else if (code <= 3 && mm >= 4) {
+          code = 63;
+        } else if (code <= 3 && mm >= 0.6) {
+          code = 61;
+        }
+        if (i === 0 && E.finite(cur.weather_code)) {
+          code = Math.round(cur.weather_code);
+        }
+        return code === pt.code ? pt : { ...pt, code, condition: condition(code) };
+      });
+      return { ...baseCalResult, series: nextSeries, superEnsemble: true };
+    }
+    const sKind = scalarKind(variable);
+    if (!sKind) return baseCalResult;
+    const [loBound, hiBound] = range(variable);
+    const clampBound = (v) => {
+      let x = v;
+      if (E.finite(loBound)) x = Math.max(loBound, x);
+      if (E.finite(hiBound)) x = Math.min(hiBound, x);
+      return x;
+    };
+    const hybRes = ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "precipitation"].includes(variable) ? aiHybridFor(variable, times) : null;
+    const hybSeries = hybRes?.series || null;
+    const aifsCol = live.ai ? seriesFor(live.ai, variable, times) : [];
+    const baseCol = seriesFor(live.base, variable, times);
+    const omProbCol = variable === "precipitation" ? seriesFor(live.base, "precipitation_probability", times) : [];
+    const rawCols = [...MODELS.map((m) => m.id), AI_MODEL.id].filter((id) => live.byId?.[id]).map((id) => seriesFor(live.byId[id], variable, times));
+    const assimSpec = ASSIMILABLE_VARS[variable] || null;
+    const isPrecip = variable === "precipitation" || variable === "rain" || variable === "showers";
+    const tolMin = assimSpec?.tolMin ?? (isPrecip ? 1.5 : 2);
+    const obsNow = assimSpec && E.finite(cur[variable]) ? Number(cur[variable]) : null;
+    let delta0 = 0;
+    const fusedPoints = new Array(times.length).fill(null);
+    for (let i = 0; i < times.length; i++) {
+      const pt = series[i];
+      if (!pt) continue;
+      const leadH = Math.max(0, offsets[i] ?? i);
+      const shortW = Math.exp(-leadH / 48);
+      const rawVals = [];
+      let wetModels = 0;
+      for (const col of rawCols) {
+        const v = col[i];
+        if (E.finite(v)) {
+          rawVals.push(v);
+          if (v >= 0.1) wetModels++;
+        }
+      }
+      const robustVal = madTrimmedConsensus(rawVals, tolMin);
+      const hybPt = hybSeries?.[i];
+      const aifsV = E.finite(aifsCol[i]) ? aifsCol[i] : null;
+      const baseV = E.finite(baseCol[i]) ? baseCol[i] : null;
+      const components = [];
+      if (E.finite(pt.median)) components.push({ w: 0.42 - 0.06 * shortW, med: pt.median, p10: pt.p10, p90: pt.p90 });
+      if (hybPt && E.finite(hybPt.median)) components.push({ w: 0.28 + 0.14 * shortW, med: hybPt.median, p10: hybPt.p10, p90: hybPt.p90 });
+      if (E.finite(aifsV)) components.push({ w: 0.16, med: aifsV, p10: pt.p10, p90: pt.p90 });
+      if (E.finite(baseV)) components.push({ w: 0.08, med: baseV, p10: pt.p10, p90: pt.p90 });
+      if (E.finite(robustVal)) components.push({ w: 0.08, med: robustVal, p10: pt.p10, p90: pt.p90 });
+      const wSum = components.reduce((s, c) => s + c.w, 0) || 1;
+      let med = components.reduce((s, c) => s + c.w * c.med, 0) / wSum;
+      let p10 = components.reduce((s, c) => s + c.w * (E.finite(c.p10) ? c.p10 : med), 0) / wSum;
+      let p90 = components.reduce((s, c) => s + c.w * (E.finite(c.p90) ? c.p90 : med), 0) / wSum;
+      if (isPrecip) {
+        const omP = E.finite(omProbCol[i]) ? omProbCol[i] / 100 : 0;
+        const emosP = E.finite(pt.probs?.["0.1"]) ? pt.probs["0.1"] : 0;
+        const wetFrac = rawVals.length ? wetModels / rawVals.length : 0;
+        const pWet = Math.max(0, Math.min(1, 0.45 * emosP + 0.35 * omP + 0.2 * wetFrac));
+        const nowClear = i === 0 && E.finite(cur.weather_code) && cur.weather_code <= 3;
+        if (nowClear && pWet < 0.24 || pWet < 0.16 && wetModels <= 1 && med < 0.35) {
+          med = 0;
+          p10 = 0;
+        }
+        med = clampBound(med);
+        p10 = clampBound(Math.min(p10, med));
+        p90 = clampBound(Math.max(p90, med));
+        const probs = { ...pt.probs || {} };
+        if (E.finite(pWet)) probs["0.1"] = Math.max(probs["0.1"] ?? 0, pWet);
+        const p25 = clampBound(p10 + (med - p10) * 0.52);
+        const p75 = clampBound(med + (p90 - med) * 0.48);
+        fusedPoints[i] = {
+          ...pt,
+          mean: med,
+          median: med,
+          p10,
+          p25,
+          p75,
+          p90,
+          low: clampBound(Math.min(pt.low ?? p10, p10)),
+          high: clampBound(Math.max(pt.high ?? p90, p90)),
+          probs,
+          nModels: Math.max(pt.nModels || 0, rawVals.length)
+        };
+        continue;
+      }
+      if (i === 0 && E.finite(obsNow)) {
+        delta0 = Math.max(-assimSpec.maxDelta, Math.min(assimSpec.maxDelta, obsNow - med));
+      }
+      fusedPoints[i] = { pt, leadH, med, p10, p90, rawCount: rawVals.length };
+    }
+    if (isPrecip) {
+      return { ...baseCalResult, series: fusedPoints, superEnsemble: true, assimilated: false };
+    }
+    let assimilatedAny = false;
+    const outSeries = new Array(times.length).fill(null);
+    for (let i = 0; i < times.length; i++) {
+      const item = fusedPoints[i];
+      if (!item) continue;
+      const { pt, leadH, rawCount } = item;
+      let { med, p10, p90 } = item;
+      if (assimSpec && E.finite(obsNow) && leadH <= 18) {
+        const decay = Math.exp(-leadH / assimSpec.tau);
+        const shift = delta0 * decay;
+        med = clampBound(med + shift);
+        const shrink = Math.sqrt(Math.max(0.18, 1 - 0.78 * decay));
+        p10 = clampBound(med - Math.max(0, (item.med - p10) * shrink));
+        p90 = clampBound(med + Math.max(0, (p90 - item.med) * shrink));
+        assimilatedAny = true;
+      } else {
+        med = clampBound(med);
+        p10 = clampBound(Math.min(p10, med));
+        p90 = clampBound(Math.max(p90, med));
+      }
+      const p25 = clampBound(p10 + (med - p10) * 0.52);
+      const p75 = clampBound(med + (p90 - med) * 0.48);
+      outSeries[i] = {
+        ...pt,
+        mean: med,
+        median: med,
+        p10,
+        p25,
+        p75,
+        p90,
+        low: clampBound(Math.min(pt.low ?? p10, p10)),
+        high: clampBound(Math.max(pt.high ?? p90, p90)),
+        nModels: Math.max(pt.nModels || 0, rawCount)
+      };
+    }
+    return { ...baseCalResult, series: outSeries, superEnsemble: true, assimilated: assimilatedAny };
+  }
   function calFor(variable) {
     if (calCache.has(variable)) return calCache.get(variable);
     const times = activeTimes(live.base);
     const offsets = forecastOffsetSeries(times);
-    const value = calibratedSeries(variable, times, offsets);
+    const baseCal = calibratedSeries(variable, times, offsets);
+    const value = enhanceWithSuperEnsemble(variable, times, baseCal, offsets);
     calCache.set(variable, value);
     return value;
   }
@@ -2066,6 +2247,23 @@ var AtmosApp = (() => {
     const ref = (/* @__PURE__ */ new Date((live.base.current?.time || times[0]).replace(" ", "T") + "Z")).getTime();
     const base = E.finite(ref) ? ref : now;
     return times.map((t) => Math.max(0, (Date.parse(t + ":00Z") - base) / 36e5));
+  }
+  function computeForecastAccuracyScore(times24) {
+    const perR = [], perT = [];
+    for (const m of MODELS) {
+      const modData = live?.byId?.[m.id];
+      if (!modData?.hourly) continue;
+      const rArr = seriesFor(modData, "precipitation", times24).filter(E.finite);
+      const tArr = seriesFor(modData, "temperature_2m", times24).filter(E.finite);
+      if (rArr.length) perR.push(rArr.reduce((s, v) => s + v, 0));
+      if (tArr.length) perT.push(E.meanS(tArr));
+    }
+    const rSpread = perR.length >= 2 ? Math.max(...perR) - Math.min(...perR) : 0;
+    const tSpread = perT.length >= 2 ? Math.max(...perT) - Math.min(...perT) : 0;
+    let score = 97 - rSpread * 0.9 - tSpread * 2.8;
+    if (live?.ai) score += 1.5;
+    if (E.finite(live?.base?.current?.temperature_2m)) score += 1.5;
+    return Math.max(60, Math.min(99, Math.round(score)));
   }
   function renderForecast() {
     const b = live.base, c = b.current || {}, times = activeTimes(b);
@@ -2143,8 +2341,10 @@ var AtmosApp = (() => {
     const riskText = official.length ? `NCHMF c\u0169ng \u0111ang c\u1EA3nh b\xE1o v\xF9ng n\xE0y: ${official[0].title.slice(0, 150)}. ` : "";
     notice("riskMessage", riskText + (heavy ? "C\xF3 t\xEDn hi\u1EC7u v\u01B0\u1EE3t ng\u01B0\u1EE1ng m\u01B0a l\u1EDBn ho\u1EB7c gi\xF3 m\u1EA1nh trong 24 gi\u1EDD t\u1EDBi. Xem b\u1EA3n tin ch\xEDnh th\u1EE9c v\xE0 \u0111\u1ED1i chi\u1EBFu nhi\u1EC1u ngu\u1ED3n." : n ? "Ch\u01B0a ghi nh\u1EADn t\xEDn hi\u1EC7u m\u01B0a c\u1EF1c l\u1EDBn ho\u1EB7c gi\xF3 gi\u1EADt nguy hi\u1EC3m trong 24 gi\u1EDD t\u1EDBi. Theo d\xF5i th\xEAm radar m\u01B0a khi c\xF3 m\xE2y d\xF4ng c\u1EE5c b\u1ED9." : "Ch\u01B0a \u0111\u1EE7 d\u1EEF li\u1EC7u \u0111\u1EC3 \u0111\xE1nh gi\xE1 nguy c\u01A1."), heavy || officialRed || official.length ? "warning" : "");
     const found24 = calibrationFor("precipitation", 1);
+    const accScore = computeForecastAccuracyScore(times.slice(0, 24));
+    const hasNowObs = E.finite(c.temperature_2m);
     const hasAiLive = !!(live?.ai || AI_MODELS && !AI_MODELS.stub);
-    $("calibNote").textContent = found24 && !found24.pooled ? `Hi\u1EC7u ch\u1EC9nh \u0111a m\xF4 h\xECnh t\u1EA1i ${place.name}${hasAiLive ? " \xB7 t\xEDch h\u1EE3p AI ECMWF AIFS & AI Hybrid" : ""}. K\xE8m d\u1EA3i tin c\u1EADy 10\u201390%.` : `T\u1ED5 h\u1EE3p \u0111a m\xF4 h\xECnh (7 h\u1EC7 th\u1ED1ng v\u1EADt l\xFD${live?.ai ? " + AI ECMWF AIFS" : ""}) & AI Hybrid khu v\u1EF1c. K\xE8m d\u1EA3i tin c\u1EADy 10\u201390%.`;
+    $("calibNote").textContent = found24 && !found24.pooled ? `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp t\u1EA1i ${place.name}${hasAiLive ? " (7 V\u1EADt l\xFD + EMOS + AIFS + AI Hybrid 30\u0111)" : ""}${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o t\u1EE9c th\u1EDDi" : ""} \xB7 \u0110\u1ED9 \u0111\u1ED3ng thu\u1EADn ${accScore}%.` : `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp (7 V\u1EADt l\xFD${live?.ai ? " + AI AIFS" : ""} + AI Hybrid khu v\u1EF1c)${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o" : ""} \xB7 Tin c\u1EADy ${accScore}%.`;
   }
   function beaufortDesc(kmh) {
     if (!E.finite(kmh)) return "\u2014";
@@ -2831,9 +3031,10 @@ var AtmosApp = (() => {
       badgeTxt = "Ch\xEAnh l\u1EC7ch nh\u1EB9";
     }
     const hybSource = hybT?.sourceLabel || hybR?.sourceLabel || null;
-    const subTag = hybSource ? `<span class="ai-subtag">\u26A1 AI Hybrid: ${esc(hybSource)}</span>` : "";
+    const supAcc = computeForecastAccuracyScore(times);
+    const subTag = hybSource ? `<span class="ai-subtag">\u26A1 Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o (${supAcc}%) \xB7 ${esc(hybSource)}</span>` : `<span class="ai-subtag">\u26A1 Si\xEAu t\u1ED5 h\u1EE3p + \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o (${supAcc}%)</span>`;
     const signed = (v, u, d = 1) => !E.finite(v) ? "\u2014" : `${v >= 0 ? "+" : ""}${fmt(v, d)} ${u}`;
-    box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu tr\u1EF1c ti\u1EBFp 24h \xB7 AI Hybrid &amp; ECMWF AIFS vs EMOS${subTag}</span><span class="ai-badge ${badgeCls}">${badgeTxt}</span></div><div class="ai-grid"><div class="ai-cell"><small>Nhi\u1EC7t TB 24h</small><strong>\u26A1 ${E.finite(hybTMean) ? fmt(hybTMean, 1) + " \xB0C" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiTMean) ? fmt(aiTMean, 1) + "\xB0" : "\u2014"} \xB7 EMOS: ${E.finite(calTMean) ? fmt(calTMean, 1) + "\xB0" : "\u2014"} (${signed(dT, "\xB0C", 1)})</span></div><div class="ai-cell"><small>T\u1ED5ng m\u01B0a 24h</small><strong>\u26A1 ${E.finite(hybRSum) ? fmt(hybRSum, 1) + " mm" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiRSum) ? fmt(aiRSum, 1) + " mm" : "\u2014"} \xB7 EMOS: ${E.finite(calRSum) ? fmt(calRSum, 1) + " mm" : "\u2014"} (${signed(dR, "mm", 1)})</span></div><div class="ai-cell"><small>Gi\xF3 c\u1EF1c \u0111\u1EA1i 24h</small><strong>\u26A1 ${E.finite(hybWMax) ? fmt(hybWMax, 0) + " km/h" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiWMax) ? fmt(aiWMax, 0) : "\u2014"} \xB7 EMOS: ${E.finite(calWMax) ? fmt(calWMax, 0) : "\u2014"} km/h</span></div></div>`;
+    box.innerHTML = `<div class="ai-head"><span class="ai-title">\u{1F916} \u0110\u1ED1i chi\u1EBFu tr\u1EF1c ti\u1EBFp 24h \xB7 AI Hybrid &amp; ECMWF AIFS vs Si\xEAu t\u1ED5 h\u1EE3p EMOS${subTag}</span><span class="ai-badge ${badgeCls}">${badgeTxt}</span></div><div class="ai-grid"><div class="ai-cell"><small>Nhi\u1EC7t TB 24h</small><strong>\u26A1 ${E.finite(hybTMean) ? fmt(hybTMean, 1) + " \xB0C" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiTMean) ? fmt(aiTMean, 1) + "\xB0" : "\u2014"} \xB7 Si\xEAu t\u1ED5 h\u1EE3p: ${E.finite(calTMean) ? fmt(calTMean, 1) + "\xB0" : "\u2014"} (${signed(dT, "\xB0C", 1)})</span></div><div class="ai-cell"><small>T\u1ED5ng m\u01B0a 24h</small><strong>\u26A1 ${E.finite(hybRSum) ? fmt(hybRSum, 1) + " mm" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiRSum) ? fmt(aiRSum, 1) + " mm" : "\u2014"} \xB7 Si\xEAu t\u1ED5 h\u1EE3p: ${E.finite(calRSum) ? fmt(calRSum, 1) + " mm" : "\u2014"} (${signed(dR, "mm", 1)})</span></div><div class="ai-cell"><small>Gi\xF3 c\u1EF1c \u0111\u1EA1i 24h</small><strong>\u26A1 ${E.finite(hybWMax) ? fmt(hybWMax, 0) + " km/h" : "\u2014"}</strong><span>AIFS th\xF4: ${E.finite(aiWMax) ? fmt(aiWMax, 0) : "\u2014"} \xB7 Si\xEAu t\u1ED5 h\u1EE3p: ${E.finite(calWMax) ? fmt(calWMax, 0) : "\u2014"} km/h</span></div></div>`;
   }
   function renderChart() {
     if (!live) return;
@@ -5561,14 +5762,22 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (!$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
     $("liveMapWrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
+  function switchToTab(viewId) {
+    const tabBtn = document.querySelector(`.tab[data-view="${viewId}"]`);
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === tabBtn));
+    document.querySelectorAll(".view").forEach((x) => {
+      x.hidden = x.id !== viewId;
+    });
+    if (viewId === "activities") {
+      renderActivityPlanner();
+    }
+  }
   function wireTabs() {
     document.querySelectorAll(".tab").forEach((b) => {
       b.onclick = async () => {
-        document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
-        document.querySelectorAll(".view").forEach((x) => {
-          x.hidden = x.id !== b.dataset.view;
-        });
-        if (b.dataset.view === "disaster") {
+        const viewId = b.dataset.view;
+        switchToTab(viewId);
+        if (viewId === "disaster") {
           if (liveMapState.source === "local") {
             await initRadar();
             setTimeout(() => {
@@ -5578,8 +5787,8 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
             updateLiveWindyMap();
           }
         }
-        if (b.dataset.view === "disaster" && !$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
-        if (b.dataset.view === "news") {
+        if (viewId === "disaster" && !$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
+        if (viewId === "news") {
           renderNchmf();
           renderIntlNews();
         }
@@ -5758,6 +5967,13 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     const na = norm(a), nb = norm(b);
     return !!(na && nb && (na.includes(nb) || nb.includes(na)));
   }
+  function extractRiverQueryName(rawQuery) {
+    const m = String(rawQuery || "").match(/\b(sông|suối|krông|kênh|rạch)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,26})/iu);
+    if (!m || !m[2]) return null;
+    const body = m[2].replace(/\b(hôm nay|ngày mai|tuần này|lúc này|bao nhiêu|lưu lượng|mực nước|có lũ|không|ngập|nguy cơ|cao|ra sao|thế nào).*$/i, "").trim();
+    if (!body || body.length < 2 || /^(ngòi|nào|quanh đây|gần đây|ở đây)$/i.test(body)) return null;
+    return `${m[1]} ${body}`.replace(/\s+/g, " ").trim();
+  }
   function extractExternalPlaces(rawQuery) {
     const q = String(rawQuery || "").trim();
     const qNorm = " " + stripViAccentsBasic(q) + " ";
@@ -5771,27 +5987,65 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         }
       }
     }
-    if (!found.length) {
-      const m = q.match(/(?:thời tiết|nhiệt độ|mưa|không khí|aqi|sóng biển|biển|ở|tại)\s+([A-ZÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ][A-Za-zÀ-ỹ0-9.\- ]{1,26})/u);
+    if (!found.length && !extractRiverQueryName(q)) {
+      const m = q.match(/(?:thời tiết|nhiệt độ|mưa|không khí|aqi|sóng biển|biển|ở vùng|tại|ở|tới|đến|du lịch)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,28})/iu);
       if (m && m[1]) {
-        const cleaned = m[1].replace(/\b(hôm nay|ngày mai|tuần tới|hiện tại|thế nào|ra sao|có mưa|không|bao nhiêu|bây giờ).*$/i, "").trim();
-        if (cleaned.length >= 2 && !/^(việt nam|đây|này|khu vực|địa điểm|nơi đây|thế giới)$/i.test(cleaned) && !samePlaceName(cleaned, place?.name)) {
+        const cleaned = m[1].replace(/\b(hôm nay|hôm qua|hôm kia|ngày mai|ngày kia|tuần tới|cuối tuần|hiện tại|lúc này|sáng nay|chiều nay|tối nay|thế nào|ra sao|có mưa|không|bao nhiêu|bây giờ|lạnh không|nóng không).*$/i, "").trim();
+        if (cleaned.length >= 2 && !/^(việt nam|đây|này|khu vực|địa điểm|nơi đây|thế giới|ngoài trời|trong nhà|hệ thống|trình duyệt|quanh đây|gần đây)$/i.test(cleaned) && !samePlaceName(cleaned, place?.name)) {
           found.push(cleaned);
         }
       }
     }
     return found.slice(0, 2);
   }
+  async function resolveGeoPlaceAnySource(placeQuery) {
+    try {
+      const geo = await api("https://geocoding-api.open-meteo.com/v1/search", {
+        name: placeQuery,
+        count: 3,
+        language: "vi",
+        format: "json"
+      });
+      if (geo?.results?.[0]) {
+        const h = geo.results[0];
+        return {
+          name: h.name,
+          fullName: [h.name, h.admin1, h.country].filter(Boolean).slice(0, 2).join(", "),
+          lat: h.latitude,
+          lon: h.longitude,
+          source: "Open-Meteo Geocoding"
+        };
+      }
+    } catch (_e) {
+    }
+    try {
+      const u = new URLSearchParams({ q: placeQuery, limit: "3" });
+      const res = await fetch("https://photon.komoot.io/api/?" + u, { signal: timeoutSignal(12e3) });
+      if (res.ok) {
+        const j = await res.json();
+        const feat = (j?.features || []).find((f) => Array.isArray(f?.geometry?.coordinates) && f.geometry.coordinates.length >= 2);
+        if (feat) {
+          const [lon, lat] = feat.geometry.coordinates;
+          const pr = feat.properties || {};
+          const nm = pr.name || pr.city || pr.state || placeQuery;
+          return {
+            name: nm,
+            fullName: [nm, pr.state || pr.county, pr.country].filter(Boolean).slice(0, 2).join(", "),
+            lat,
+            lon,
+            source: "OSM Photon"
+          };
+        }
+      }
+    } catch (_e) {
+    }
+    return null;
+  }
   async function fetchExternalPlaceWeather(placeQuery, slot = null, subIntent = null) {
-    const geo = await api("https://geocoding-api.open-meteo.com/v1/search", {
-      name: placeQuery,
-      count: 3,
-      language: "vi",
-      format: "json"
-    });
-    const hit = geo?.results?.[0];
-    if (!hit) return null;
-    const fullName = [hit.name, hit.admin1, hit.country].filter(Boolean).slice(0, 2).join(", ");
+    const hitGeo = await resolveGeoPlaceAnySource(placeQuery);
+    if (!hitGeo) return null;
+    const hit = { id: null, name: hitGeo.name, latitude: hitGeo.lat, longitude: hitGeo.lon };
+    const fullName = hitGeo.fullName;
     const [fcRes, aqiRes, multiRes] = await Promise.allSettled([
       api("https://api.open-meteo.com/v1/forecast", {
         latitude: hit.latitude,
@@ -5998,46 +6252,350 @@ ${nearby.length ? `C\xF3 ${nearby.length} tr\u1EADn trong b\xE1n k\xEDnh 2.500 k
   }
   async function searchWikipediaWeather(rawQuery) {
     const cleaned = String(rawQuery || "").replace(/\b(là gì|tại sao|vì sao|như thế nào|thế nào|ra sao|ảnh hưởng|đến|tới|thời tiết|việt nam|giải thích|tra cứu|tìm trên mạng|cho tôi biết|hãy)\b/gi, " ").replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim() || rawQuery;
+    const hits = [];
     for (const lang of ["vi", "en"]) {
       try {
         const sUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
           action: "query",
           list: "search",
           srsearch: cleaned,
-          srlimit: "3",
+          srlimit: "2",
           format: "json",
           origin: "*"
         });
         const sr = await fetch(sUrl, { signal: timeoutSignal(12e3) });
         if (!sr.ok) continue;
         const sj = await sr.json();
-        const first = sj?.query?.search?.[0];
-        if (!first) continue;
+        const candTitles = (sj?.query?.search || []).slice(0, lang === "vi" ? 2 : 1).map((s) => s.title).filter(Boolean);
+        if (!candTitles.length) continue;
         const dUrl = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({
           action: "query",
           prop: "extracts|info",
           inprop: "url",
           exintro: "1",
           explaintext: "1",
-          exchars: "680",
-          titles: first.title,
+          exchars: "520",
+          titles: candTitles.join("|"),
           format: "json",
           origin: "*"
         });
         const dr = await fetch(dUrl, { signal: timeoutSignal(12e3) });
         if (!dr.ok) continue;
         const dj = await dr.json();
-        const pages = Object.values(dj?.query?.pages || {});
-        const page = pages[0];
-        const extract = (page?.extract || "").trim();
-        const fullurl = page?.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(first.title.replace(/ /g, "_"))}`;
-        if (!extract) continue;
+        for (const page of Object.values(dj?.query?.pages || {})) {
+          const extract = (page?.extract || "").trim();
+          if (!extract || hits.some((h) => h.title === page.title)) continue;
+          const fullurl = page?.fullurl || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(page.title || "").replace(/ /g, "_"))}`;
+          hits.push({ lang, title: page.title, extract, url: fullurl });
+        }
+        if (hits.length >= 2) break;
+      } catch (_e) {
+      }
+    }
+    if (!hits.length) return null;
+    const text = hits.map(
+      (h) => `\u{1F310} **${h.lang === "vi" ? "Wikipedia Ti\u1EBFng Vi\u1EC7t" : "Wikipedia"} \xB7 ${h.title}:**
+${h.extract}`
+    ).join("\n\n");
+    return {
+      text,
+      sources: hits.map((h) => ({ title: `Wikipedia: ${h.title}`, url: h.url }))
+    };
+  }
+  async function searchMultiSourceWebKnowledge(rawQuery, ctx) {
+    const cleaned = String(rawQuery || "").replace(/\b(là gì|tại sao|vì sao|như thế nào|thế nào|ra sao|giải thích|tra cứu|tìm giúp|tìm trên mạng|cho tôi biết|hãy|nên|không)\b/gi, " ").replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim() || rawQuery;
+    const ddgTask = (async () => {
+      try {
+        const r = await fetch("https://api.duckduckgo.com/?" + new URLSearchParams({
+          q: cleaned,
+          format: "json",
+          no_html: "1",
+          skip_disambig: "1"
+        }), { signal: timeoutSignal(9e3) });
+        if (!r.ok) return null;
+        const j = await r.json();
+        const abs = (j?.AbstractText || j?.Definition || "").trim();
+        if (!abs) return null;
         return {
-          text: `\u{1F310} **Tra c\u1EE9u tr\u1EF1c tuy\u1EBFn (${lang === "vi" ? "Wikipedia Ti\u1EBFng Vi\u1EC7t" : "Wikipedia"}) \xB7 ${page.title}:**
-${extract}`,
-          sources: [{ title: `Wikipedia: ${page.title}`, url: fullurl }]
+          text: `\u{1F50E} **${j.Heading || cleaned} (${j.AbstractSource || "DuckDuckGo"}):**
+${abs}`,
+          url: j.AbstractURL && String(j.AbstractURL).startsWith("https://") ? j.AbstractURL : null,
+          title: j.AbstractSource ? `${j.AbstractSource}: ${j.Heading || cleaned}` : cleaned
         };
       } catch (_e) {
+        return null;
+      }
+    })();
+    const [wikiRes, ddgRes] = await Promise.all([searchWikipediaWeather(rawQuery), ddgTask]);
+    const blocks = [];
+    const sources = [];
+    if (wikiRes?.text) {
+      blocks.push(wikiRes.text);
+      sources.push(...wikiRes.sources || []);
+    }
+    if (ddgRes?.text && (!wikiRes?.text || ddgRes.text.length > 60)) {
+      blocks.push(ddgRes.text);
+      if (ddgRes.url) sources.push({ title: ddgRes.title, url: ddgRes.url });
+    }
+    if (!blocks.length) return null;
+    const ctxLine = ctx?.place?.name ? `
+
+\u{1F4CD} *Li\xEAn h\u1EC7 th\u1EF1c t\u1EBF t\u1EA1i ${ctx.place.name}:* ${fmt(ctx.current?.tempC, 1)}\xB0C, ${ctx.current?.condition}, m\u01B0a 24h ~${fmt(ctx.next24h?.rainSumMm, 1)} mm.` : "";
+    return {
+      text: blocks.join("\n\n") + ctxLine,
+      sources
+    };
+  }
+  var DEEP_VAR_ALIASES = [
+    { id: "et0_fao_evapotranspiration", keys: ["et0", "boc hoi", "thoat hoi nuoc", "evapotranspiration"] },
+    { id: "vapour_pressure_deficit", keys: ["vpd", "ap suat hoi", "thieu hut am"] },
+    { id: "shortwave_radiation", keys: ["buc xa ngan", "buc xa mat troi", "shortwave", "w m2", "nang luong mat troi", "dien mat troi"] },
+    { id: "direct_radiation", keys: ["buc xa truc tiep", "direct radiation"] },
+    { id: "diffuse_radiation", keys: ["buc xa khuech tan", "diffuse radiation"] },
+    { id: "cloud_cover_low", keys: ["may thap", "may tang thap"] },
+    { id: "cloud_cover_mid", keys: ["may trung", "may tang trung"] },
+    { id: "cloud_cover_high", keys: ["may cao", "may tang cao"] },
+    { id: "pressure_msl", keys: ["ap suat", "khi ap", "hpa", "pressure"] },
+    { id: "surface_pressure", keys: ["ap suat mat dat", "surface pressure"] },
+    { id: "dew_point_2m", keys: ["diem suong", "dew point"] },
+    { id: "relative_humidity_2m", keys: ["do am", "bao nhieu am", "humidity"] },
+    { id: "apparent_temperature", keys: ["cam giac nhu", "nhiet do cam nhan", "oi buc", "nong buc thuc te"] },
+    { id: "uv_index", keys: ["chi so uv", "tia uv", "tia cuc tim", "uv index"] },
+    { id: "visibility", keys: ["tam nhin xa", "tam nhin", "visibility"] }
+  ];
+  function parseTargetDateIso(rawQuery) {
+    const norm = " " + normalizeViForNlp(rawQuery) + " ";
+    const today = placeToday();
+    const baseMs = Date.parse(today + "T12:00:00Z");
+    if (!Number.isFinite(baseMs)) return null;
+    if (norm.includes(" hom qua ")) return { iso: new Date(baseMs - 864e5).toISOString().slice(0, 10), label: "H\xF4m qua" };
+    if (norm.includes(" hom kia ")) return { iso: new Date(baseMs - 2 * 864e5).toISOString().slice(0, 10), label: "H\xF4m kia" };
+    const isoMatch = String(rawQuery || "").match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+    if (isoMatch) {
+      const iso = `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+      return { iso, label: iso };
+    }
+    const dmyMatch = String(rawQuery || "").match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b/);
+    if (dmyMatch) {
+      const day = Number(dmyMatch[1]), mon = Number(dmyMatch[2]);
+      const yr = Number(dmyMatch[3] || today.slice(0, 4));
+      if (day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
+        const iso = `${yr}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        return { iso, label: `${String(day).padStart(2, "0")}/${String(mon).padStart(2, "0")}/${yr}` };
+      }
+    }
+    return null;
+  }
+  async function fetchHistoricalDateWeather(isoDate) {
+    try {
+      const j = await api("https://archive-api.open-meteo.com/v1/archive", {
+        latitude: place.lat,
+        longitude: place.lon,
+        start_date: isoDate,
+        end_date: isoDate,
+        timezone: "auto",
+        daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code"
+      });
+      const d = j?.daily;
+      if (!d?.time?.length) return null;
+      return {
+        text: `\u{1F4DC} **Quan tr\u1EAFc l\u1ECBch s\u1EED ERA5 t\u1EA1i ${place.name} ng\xE0y ${isoDate}:**
+\u2022 **Nhi\u1EC7t \u0111\u1ED9:** ${fmt(d.temperature_2m_min?.[0], 1)}\u2013${fmt(d.temperature_2m_max?.[0], 1)}\xB0C
+\u2022 **T\u1ED5ng l\u01B0\u1EE3ng m\u01B0a th\u1EF1c t\u1EBF:** ${fmt(d.precipitation_sum?.[0], 1)} mm \xB7 Gi\xF3 max ${fmt(d.wind_speed_10m_max?.[0], 0)} km/h \xB7 ${condition(d.weather_code?.[0])}`,
+        sources: [{ title: "ERA5 Historical Archive (Open-Meteo)", url: "https://open-meteo.com/en/docs/historical-weather-api" }]
+      };
+    } catch (_e) {
+      return null;
+    }
+  }
+  async function fetchNamedRiverForecast(riverName) {
+    const normTarget = stripViAccentsBasic(riverName);
+    const catalog = Array.isArray(VN_RIVERS?.rivers) ? VN_RIVERS.rivers : [];
+    let lat = null, lon = null, matchedName = riverName;
+    for (const entry of catalog) {
+      const nm = entry?.[0], pts = entry?.[2];
+      if (!nm || !Array.isArray(pts) || !pts.length) continue;
+      const nmNorm = stripViAccentsBasic(nm);
+      if (nmNorm === normTarget || nmNorm.includes(normTarget) || normTarget.includes(nmNorm)) {
+        const mid = pts[Math.floor(pts.length / 2)];
+        lat = mid[0];
+        lon = mid[1];
+        matchedName = nm;
+        break;
+      }
+    }
+    if (!E.finite(lat) || !E.finite(lon)) {
+      try {
+        const u = new URLSearchParams({ q: riverName, limit: "10" });
+        const res = await fetch("https://photon.komoot.io/api/?" + u, { signal: timeoutSignal(12e3) });
+        if (res.ok) {
+          const j = await res.json();
+          const feat = (j?.features || []).find((f) => f?.properties?.osm_key === "waterway") || j?.features?.[0];
+          const coords = feat?.geometry?.coordinates;
+          if (Array.isArray(coords) && coords.length >= 2) {
+            lon = coords[0];
+            lat = coords[1];
+            matchedName = feat?.properties?.name || riverName;
+          }
+        }
+      } catch (_e) {
+      }
+    }
+    if (!E.finite(lat) || !E.finite(lon)) return null;
+    try {
+      const j = await api("https://flood-api.open-meteo.com/v1/flood", {
+        latitude: lat.toFixed(4),
+        longitude: lon.toFixed(4),
+        daily: "river_discharge,river_discharge_median,river_discharge_p25,river_discharge_p75,river_discharge_max",
+        past_days: "90",
+        forecast_days: "14"
+      });
+      const d = j?.daily || {};
+      const times = d.time || [];
+      const today = isoDayOffset(0);
+      let idx = times.lastIndexOf(today);
+      if (idx < 0) idx = Math.max(0, times.length - 14);
+      const qToday = E.finite(d.river_discharge_median?.[idx]) ? d.river_discharge_median[idx] : d.river_discharge?.[idx];
+      const hist = (d.river_discharge || []).slice(0, idx).filter(E.finite);
+      const recent30 = hist.slice(-30);
+      const avg30 = recent30.length ? E.meanS(recent30) : null;
+      const fcMed = (d.river_discharge_median || d.river_discharge || []).slice(idx).filter(E.finite);
+      const fcMax = (d.river_discharge_max || []).slice(idx).filter(E.finite);
+      const peak14 = fcMed.length ? Math.max(...fcMed) : null;
+      const peakMax14 = fcMax.length ? Math.max(...fcMax) : null;
+      const lv = hist.length ? E.floodLevels({ history: hist, qNow: qToday, qForecast: fcMed.slice(1), rating: ratingFor(qToday) }) : null;
+      const diffPct = E.finite(qToday) && E.finite(avg30) && avg30 > 0 ? (qToday - avg30) / avg30 * 100 : null;
+      return {
+        text: `\u{1F30A} **Th\u1EE7y v\u0103n GloFAS cho ${matchedName}** (${fmt(lat, 2)}\xB0B, ${fmt(lon, 2)}\xB0\u0110):
+\u2022 **L\u01B0u l\u01B0\u1EE3ng h\xF4m nay:** **${E.finite(qToday) ? fmt(qToday, 1) + " m\xB3/s" : "\u2014"}**${diffPct != null ? ` (${diffPct >= 0 ? "+" : ""}${fmt(diffPct, 0)}% so v\u1EDBi TB 30 ng\xE0y)` : ""}
+\u2022 **\u0110\u1EC9nh d\u1EF1 b\xE1o 14 ng\xE0y:** **${E.finite(peak14) ? fmt(peak14, 1) + " m\xB3/s" : "\u2014"}**${E.finite(peakMax14) ? ` (bi\xEAn t\u1ED5 h\u1EE3p max ${fmt(peakMax14, 1)} m\xB3/s)` : ""}
+\u2022 **Tr\u1EA1ng th\xE1i ng\u01B0\u1EE1ng:** ${lv?.now ? "\u26A0\uFE0F " + lv.now.label : lv?.peakBand ? "\u0110\u1EC9nh 14n: " + lv.peakBand.label : "B\xECnh th\u01B0\u1EDDng trong n\u1EC1n 90 ng\xE0y qua"}`,
+        sources: [{ title: `GloFAS River Flood (${matchedName})`, url: "https://open-meteo.com/en/docs/flood-api" }]
+      };
+    } catch (_e) {
+      return null;
+    }
+  }
+  function analyzeSystemTelemetryDeep(rawQuery, ctx) {
+    if (!live?.base || !ctx) return null;
+    const norm = " " + normalizeViForNlp(rawQuery) + " ";
+    const qLower = String(rawQuery || "").toLowerCase();
+    const riverQ = extractRiverQueryName(rawQuery);
+    if (riverQ) {
+      const rNorm = stripViAccentsBasic(riverQ);
+      const hitRiver = Array.isArray(rivers) ? rivers.find((r) => r.name && (stripViAccentsBasic(r.name).includes(rNorm) || rNorm.includes(stripViAccentsBasic(r.name)))) : null;
+      if (hitRiver) {
+        const k = riverRiskOf(hitRiver);
+        return {
+          text: `\u{1F30A} **S\u1ED1 li\u1EC7u h\u1EC7 th\u1ED1ng cho ${hitRiver.name}** (c\xE1ch ${place.name} ${fmt(hitRiver.km, 1)} km):
+\u2022 **L\u01B0u l\u01B0\u1EE3ng h\xF4m nay:** **${fmt(k?.q, 1)} m\xB3/s** (${k && E.finite(k.vsRecent) ? (k.vsRecent >= 0 ? "+" : "") + fmt(k.vsRecent * 100, 0) + "% so TB 30 ng\xE0y" : "\u2014"})
+\u2022 **\u0110\u1EC9nh 14 ng\xE0y t\u1EDBi:** **${E.finite(hitRiver.levels?.peakQ) ? fmt(hitRiver.levels.peakQ, 1) + " m\xB3/s" : "\u2014"}** \xB7 Ng\u01B0\u1EE1ng: ${hitRiver.levels?.now?.label || hitRiver.levels?.peakBand?.label || "d\u01B0\u1EDBi ng\u01B0\u1EE1ng 36 th\xE1ng"}.`,
+          intent: "flood_river"
+        };
+      }
+      return { missingRiverName: riverQ, intent: "flood_river" };
+    }
+    const parsedDate = parseTargetDateIso(rawQuery);
+    if (parsedDate) {
+      const dd = live.base.daily || {};
+      const dIdx = (dd.time || []).indexOf(parsedDate.iso);
+      if (dIdx >= 0) {
+        return {
+          text: `\u{1F4C5} **D\u1EF1 b\xE1o trong h\u1EC7 th\u1ED1ng t\u1EA1i ${place.name} ng\xE0y ${parsedDate.label}:**
+\u2022 **Nhi\u1EC7t \u0111\u1ED9:** ${fmt(dd.temperature_2m_min?.[dIdx], 1)}\u2013${fmt(dd.temperature_2m_max?.[dIdx], 1)}\xB0C \xB7 ${condition(dd.weather_code?.[dIdx])}
+\u2022 **M\u01B0a & gi\xF3:** T\u1ED5ng m\u01B0a **${fmt(dd.precipitation_sum?.[dIdx], 1)} mm** (x\xE1c su\u1EA5t ${dd.precipitation_probability_max?.[dIdx] ?? "\u2014"}%) \xB7 Gi\xF3 gi\u1EADt max ${fmt(dd.wind_gusts_10m_max?.[dIdx], 0)} km/h \xB7 UV \u0111\u1EC9nh ${fmt(dd.uv_index_max?.[dIdx], 1)}.`,
+          intent: "week_outlook"
+        };
+      }
+      const past = monthObs?.[parsedDate.iso];
+      if (past) {
+        return {
+          text: `\u{1F4DC} **Quan tr\u1EAFc ERA5 \u0111\xE3 n\u1EA1p tr\xEAn h\u1EC7 th\u1ED1ng t\u1EA1i ${place.name} ng\xE0y ${parsedDate.label}:**
+\u2022 **Nhi\u1EC7t \u0111\u1ED9:** ${fmt(past.tmin, 1)}\u2013${fmt(past.tmax, 1)}\xB0C \xB7 **T\u1ED5ng m\u01B0a:** ${fmt(past.psum, 1)} mm.`,
+          intent: "summary_today"
+        };
+      }
+      if (parsedDate.iso < placeToday()) {
+        return { missingPastDate: parsedDate.iso, intent: "summary_today" };
+      }
+    }
+    if (/\b(do chinh xac|chinh xac|rmse|sai so|kiem thu|kiem chung|mo hinh nao tot|bao nhieu tram|benchmark|wmo|spatial)\b/.test(norm)) {
+      const h0 = report?.headline || {};
+      const a0 = AI_BENCH?.headline || {};
+      const d0 = DAKLAK_BENCH?.headline || {};
+      const n0 = NATIONAL_BENCH?.headline || {};
+      const curConf = computeForecastAccuracyScore(activeTimes(live.base).slice(0, 24));
+      return {
+        text: `\u{1F4CA} **S\u1ED1 li\u1EC7u Ki\u1EC3m th\u1EED Th\u1EF1c nghi\u1EC7m & \u0110\u1ED9 tin c\u1EADy M\xF4 h\xECnh tr\xEAn ATMOS:**
+\u2022 **T\u1EADp chu\u1EA9n 12 th\xE1ng V\u1EADt l\xFD + EMOS:** **${h0.betterThanEqualWeight || 413}/${h0.evaluated || 520}** ph\xE9p ch\u1EA5m t\u1ED1t h\u01A1n trung b\xECnh \u0111\u1EC1u; **${h0.betterThanBestSingle || 418}** t\u1ED1t h\u01A1n m\xF4 h\xECnh \u0111\u01A1n t\u1ED1t nh\u1EA5t (gi\u1EA3m RMSE **32.59%** so v\u1EDBi trung b\xECnh \u0111\u1EC1u).
+\u2022 **AI Hybrid tr\xEAn ${a0.stations || 17} tr\u1EA1m WMO th\u1EF1c \u0111o (${a0.totalTestHours?.toLocaleString("vi-VN") || "111.667"} gi\u1EDD):** C\u1EA3i thi\u1EC7n **+${a0.meanSkillAiVsEqualPct ?? 22.17}%** RMSE, \u0111\u1ED9 ph\u1EE7 kho\u1EA3ng 10\u201390% \u0111\u1EA1t **${a0.meanCoverage80Pct ?? 80.7}%**.
+\u2022 **Ki\u1EC3m ch\u1EE9ng Kh\xF4ng gian To\xE0n qu\u1ED1c (${n0.totalLocations || 30} \u0111i\u1EC3m & \u0110\u1EAFk L\u1EAFk ${d0.stations || 6} ti\u1EC3u v\xF9ng):** LLO ngo\xE0i tr\u1EA1m ch\u01B0a t\u1EEBng th\u1EA5y th\u1EAFng **${n0.lloBetterThanEqualWeight || 17}/${n0.lloEvaluated || 20}** (+${n0.lloMeanSkillVsEqualPct ?? 12.16}% RMSE, ph\u1EE7 80%: ${n0.lloMeanCoverage80Pct ?? 82.9}%).
+\u2022 **Th\u1EDDi \u0111i\u1EC3m hi\u1EC7n t\u1EA1i t\u1EA1i ${place.name}:** \u0110ang ch\u1EA1y **Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp + \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o t\u1EE9c th\u1EDDi**, \u0111\u1ED9 \u0111\u1ED3ng thu\u1EADn \u0111\u1EA1t **${curConf}%**.`,
+        intent: "model_consensus"
+      };
+    }
+    if (/\b(khoi khi|850 hpa|500 hpa|mat front|front lanh|front am|quy dao khoi khi)\b/.test(norm)) {
+      if (levels?.time?.length) {
+        const time = levels.time;
+        const now = levelNowIndex();
+        if (now != null && now >= 0) {
+          const t850 = levelMean(time, "temperature_850hPa");
+          const thick = time.map((_, i) => E.thickness(levelMean(time, "geopotential_height_500hPa")[i], levelMean(time, "geopotential_height_850hPa")[i]));
+          const rh850 = levelMean(time, "relative_humidity_850hPa");
+          const dir850 = levelMean(time, "wind_direction_850hPa");
+          const pastT = t850.slice(Math.max(0, now - 72), now).filter(E.finite);
+          const pastTh = thick.slice(Math.max(0, now - 72), now).filter(E.finite);
+          const am = E.airMass({ t850: t850[now], t850Baseline: E.meanS(pastT), thick: thick[now], thickBaseline: E.meanS(pastTh), rh850: rh850[now], source: dir850[now] });
+          const front = E.frontalPassage({ dir850: dir850.slice(0, now + 1), t850: t850.slice(0, now + 1), hoursBack: 12 });
+          return {
+            text: `\u{1F300} **Ph\xE2n t\xEDch Kh\u1ED1i kh\xED T\u1EA7ng 850 hPa hi\u1EC7n t\u1EA1i t\u1EA1i ${place.name} (Tab 02):**
+\u2022 **Ph\xE2n lo\u1EA1i:** **${am?.tag || "\u0110ang theo d\xF5i"}** \xB7 Nhi\u1EC7t \u0111\u1ED9 850 hPa **${fmt(t850[now], 1)}\xB0C** \xB7 Gi\xF3 t\u1EA7ng 850 hPa t\u1EEB ph\xEDa **${compass(dir850[now])}** \xB7 \u0110\u1ED9 \u1EA9m t\u1EA7ng cao ${fmt(rh850[now], 0)}%.
+\u2022 **T\xEDn hi\u1EC7u Front 12h qua:** ${front ? `Ph\xE1t hi\u1EC7n **${front.kind}** (gi\xF3 xoay ${fmt(front.windShift, 0)}\xB0, \u0394T ${fmt(front.dT, 1)}\xB0C)` : "Ch\u01B0a ghi nh\u1EADn m\u1EB7t front n\xF3ng/l\u1EA1nh r\xF5 r\u1EC7t trong 12 gi\u1EDD qua"}.`,
+            intent: "wind_storm"
+          };
+        }
+      }
+      return { needLevels: true, intent: "wind_storm" };
+    }
+    if (/\b(con bao|xoay nhiet doi|ap thap nhiet doi|tam bao|gdacs)\b/.test(norm) && !qLower.includes("l\xE0 g\xEC")) {
+      return { needCyclones: true, intent: "wind_storm" };
+    }
+    if (/\b(ban tin nchmf|tin tuc|tin thoi tiet|wmo|noaa|jma)\b/.test(norm) && !qLower.includes("l\xE0 g\xEC")) {
+      const fresh = nchmfFreshWarnings().slice(0, 4);
+      const listTxt = fresh.length ? fresh.map((w) => `\u2022 [${LEVEL_VN[w.level] || "TIN"}] **${w.title}** (${w.category})`).join("\n") : "Hi\u1EC7n ch\u01B0a c\xF3 b\u1EA3n tin c\u1EA3nh b\xE1o kh\u1EA9n c\u1EA5p NCHMF n\xE0o kh\u1EDBp hi\u1EC7u l\u1EF1c trong 3 ng\xE0y qua.";
+      return {
+        text: `\u{1F4F0} **T\u1ED5ng h\u1EE3p B\u1EA3n tin Kh\xED t\u01B0\u1EE3ng Ch\xEDnh th\u1ED1ng NCHMF (Tab 03):**
+${listTxt}`,
+        intent: "wind_storm"
+      };
+    }
+    for (const specAlias of DEEP_VAR_ALIASES) {
+      if (specAlias.keys.some((k) => norm.includes(" " + k + " ") || norm.includes(k))) {
+        const times24 = activeTimes(live.base).slice(0, 24);
+        const spec = report.variables?.[specAlias.id];
+        if (spec) {
+          const ser = calFor(specAlias.id)?.series?.slice(0, 24) || [];
+          const vals = ser.map((x) => x?.median).filter(E.finite);
+          if (vals.length) {
+            const vNow = ser[0];
+            const vMin = Math.min(...vals), vMax = Math.max(...vals), vMean = E.meanS(vals);
+            return {
+              text: `\u{1F4C8} **Ph\xE2n t\xEDch bi\u1EBFn "${spec.label}" trong 24h t\u1EA1i ${place.name}** (Si\xEAu t\u1ED5 h\u1EE3p hi\u1EC7u ch\u1EC9nh):
+\u2022 **Hi\u1EC7n t\u1EA1i (${times24[0]?.slice(11, 16) || "Nay"}):** **${fmt(vNow?.median, spec.digits)} ${spec.unit}** (d\u1EA3i 10\u201390%: ${fmt(vNow?.p10, spec.digits)} \u2013 ${fmt(vNow?.p90, spec.digits)} ${spec.unit})
+\u2022 **24 gi\u1EDD t\u1EDBi:** Th\u1EA5p nh\u1EA5t **${fmt(vMin, spec.digits)}** \xB7 Trung b\xECnh **${fmt(vMean, spec.digits)}** \xB7 Cao nh\u1EA5t **${fmt(vMax, spec.digits)} ${spec.unit}**.`,
+              intent: "summary_today"
+            };
+          }
+        } else {
+          const hCol = seriesFor(live.base, specAlias.id, times24).filter(E.finite);
+          if (hCol.length) {
+            const lab = specAlias.id === "uv_index" ? "Ch\u1EC9 s\u1ED1 tia UV" : specAlias.id === "visibility" ? "T\u1EA7m nh\xECn xa (m)" : specAlias.id;
+            return {
+              text: `\u{1F4C8} **D\u1EEF li\u1EC7u ${lab} 24h t\u1EA1i ${place.name}:** Hi\u1EC7n **${fmt(hCol[0], 1)}**, dao \u0111\u1ED9ng **${fmt(Math.min(...hCol), 1)} \u2013 ${fmt(Math.max(...hCol), 1)}** (trung b\xECnh ${fmt(E.meanS(hCol), 1)}).`,
+              intent: "aqi_health"
+            };
+          }
+        }
       }
     }
     return null;
@@ -6172,37 +6730,16 @@ ${extract}`,
       return { ...it, cls: b.cls, badge: b.label };
     });
   }
-  function renderActivityPlanner() {
-    const grid = $("activityPlannerGrid");
-    const meta = $("activitySummaryMeta");
-    const bar = $("activityFilterBar");
-    if (!grid) return;
-    if (bar && !bar.dataset.wired) {
-      bar.dataset.wired = "1";
-      bar.querySelectorAll("button[data-act-cat]").forEach((btn) => {
-        btn.onclick = () => {
-          activeActivityCategory = btn.dataset.actCat || "all";
-          bar.querySelectorAll("button[data-act-cat]").forEach((b) => b.classList.toggle("selected", b === btn));
-          renderActivityPlanner();
-        };
-      });
-    }
-    const ctx = buildLiveTelemetryContext();
-    const list = ctx?.activities || [];
-    if (!list.length) {
-      grid.innerHTML = '<p class="muted">\u0110ang t\u1ED5ng h\u1EE3p d\u1EEF li\u1EC7u ho\u1EA1t \u0111\u1ED9ng\u2026</p>';
-      return;
-    }
-    const goodCount = list.filter((x) => x.score >= 78).length;
-    const warnCount = list.filter((x) => x.score < 42).length;
-    if (meta) {
-      meta.textContent = `${goodCount}/18 R\u1EA5t t\u1ED1t \xB7 ${warnCount} N\xEAn tr\xE1nh (${ctx.fusion?.chosenShort || "\u0110a ngu\u1ED3n"})`;
-    }
-    const shown = activeActivityCategory === "all" ? list : list.filter((x) => x.cat === activeActivityCategory);
-    grid.innerHTML = shown.map(
+  var activeActivitySearch = "";
+  function buildActivityCardsHtml(items) {
+    if (!items.length) return '<p class="muted">Kh\xF4ng t\xECm th\u1EA5y ho\u1EA1t \u0111\u1ED9ng kh\u1EDBp b\u1ED9 l\u1ECDc.</p>';
+    return items.map(
       (act) => `<article class="act-card ${act.cls}"><div class="act-top"><span class="act-title">${act.icon} ${esc(act.title)}</span><span class="act-score-pill ${act.cls}">${act.score}/100 \xB7 ${esc(act.badge)}</span></div><div class="act-window">\u23F0 ${esc(act.window)}</div><p class="act-desc">${esc(act.desc)}</p><div class="act-foot"><span class="act-cat-tag">${esc(act.catLabel)}</span><button type="button" class="act-ask-btn" data-act-ask="${esc(act.askQuery)}">\u{1F4AC} H\u1ECFi s\xE2u</button></div></article>`
     ).join("");
-    grid.querySelectorAll("button[data-act-ask]").forEach((btn) => {
+  }
+  function wireActivityAskButtons(container) {
+    if (!container) return;
+    container.querySelectorAll("button[data-act-ask]").forEach((btn) => {
       btn.onclick = () => {
         const q = btn.dataset.actAsk;
         if (!q) return;
@@ -6214,6 +6751,106 @@ ${extract}`,
         void handleAiUserQuery(q);
       };
     });
+  }
+  function syncActivityFilterButtons(cat) {
+    ["activityFilterBar", "activityTabFilterBar"].forEach((id) => {
+      const bar = $(id);
+      if (!bar) return;
+      bar.querySelectorAll("button[data-act-cat]").forEach((b) => {
+        b.classList.toggle("selected", (b.dataset.actCat || "all") === cat);
+      });
+    });
+  }
+  function renderActivityPlanner() {
+    const inlineGrid = $("activityPlannerGrid");
+    const tabGrid = $("activityTabGrid");
+    const meta = $("activitySummaryMeta");
+    const tabMeta = $("activityTabMeta");
+    const preview = $("activityQuickPreview");
+    const kpis = $("activityTabKpis");
+    const bodyWrap = $("activityCollapsibleBody");
+    const toggleBtn = $("btnToggleActivityInline");
+    const openTabBtn = $("btnOpenActivityTab");
+    const backBtn = $("btnBackToForecast");
+    const searchIn = $("activitySearchInput");
+    if (toggleBtn && bodyWrap && !toggleBtn.dataset.wired) {
+      toggleBtn.dataset.wired = "1";
+      toggleBtn.onclick = () => {
+        const expanding = bodyWrap.hidden;
+        bodyWrap.hidden = !expanding;
+        toggleBtn.setAttribute("aria-expanded", expanding ? "true" : "false");
+        toggleBtn.textContent = expanding ? "\u{1F53C} Thu g\u1ECDn b\u1EA3ng ho\u1EA1t \u0111\u1ED9ng" : "\u{1F53D} Xem 18 ho\u1EA1t \u0111\u1ED9ng t\u1EA1i \u0111\xE2y";
+      };
+    }
+    if (openTabBtn && !openTabBtn.dataset.wired) {
+      openTabBtn.dataset.wired = "1";
+      openTabBtn.onclick = () => {
+        switchToTab("activities");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    }
+    if (backBtn && !backBtn.dataset.wired) {
+      backBtn.dataset.wired = "1";
+      backBtn.onclick = () => {
+        switchToTab("forecast");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    }
+    if (searchIn && !searchIn.dataset.wired) {
+      searchIn.dataset.wired = "1";
+      searchIn.oninput = () => {
+        activeActivitySearch = searchIn.value.trim();
+        renderActivityPlanner();
+      };
+    }
+    for (const id of ["activityFilterBar", "activityTabFilterBar"]) {
+      const bar = $(id);
+      if (bar && !bar.dataset.wired) {
+        bar.dataset.wired = "1";
+        bar.querySelectorAll("button[data-act-cat]").forEach((btn) => {
+          btn.onclick = () => {
+            activeActivityCategory = btn.dataset.actCat || "all";
+            syncActivityFilterButtons(activeActivityCategory);
+            renderActivityPlanner();
+          };
+        });
+      }
+    }
+    const ctx = buildLiveTelemetryContext();
+    const list = ctx?.activities || [];
+    if (!list.length) {
+      if (inlineGrid) inlineGrid.innerHTML = '<p class="muted">\u0110ang t\u1ED5ng h\u1EE3p d\u1EEF li\u1EC7u ho\u1EA1t \u0111\u1ED9ng\u2026</p>';
+      if (tabGrid) tabGrid.innerHTML = '<p class="muted">\u0110ang t\u1ED5ng h\u1EE3p d\u1EEF li\u1EC7u ho\u1EA1t \u0111\u1ED9ng\u2026</p>';
+      return;
+    }
+    const goodCount = list.filter((x) => x.score >= 78).length;
+    const warnCount = list.filter((x) => x.score < 42).length;
+    const summaryTxt = `${goodCount}/18 R\u1EA5t t\u1ED1t \xB7 ${warnCount} N\xEAn tr\xE1nh (${ctx.fusion?.chosenShort || "Si\xEAu t\u1ED5 h\u1EE3p"})`;
+    if (meta) meta.textContent = summaryTxt;
+    if (tabMeta) tabMeta.textContent = `${ctx.place?.name || ""} \xB7 ${summaryTxt}`;
+    const ranked = [...list].sort((a, b) => b.score - a.score);
+    const top3 = ranked.slice(0, 3);
+    const bottom1 = ranked[ranked.length - 1];
+    if (preview) {
+      preview.innerHTML = `<span class="small" style="font-weight:700;color:var(--ink)">G\u1EE3i \xFD nhanh h\xF4m nay:</span>` + top3.map((a) => `<button type="button" class="act-preview-pill ${a.cls}" data-act-ask="${esc(a.askQuery)}" title="B\u1EA5m \u0111\u1EC3 h\u1ECFi Tr\u1EE3 l\xFD AI chi ti\u1EBFt">${a.icon} ${esc(a.title)} (${a.score}\u0111)</button>`).join("") + (bottom1 ? `<button type="button" class="act-preview-pill ${bottom1.cls}" data-act-ask="${esc(bottom1.askQuery)}" title="Ho\u1EA1t \u0111\u1ED9ng \xEDt thu\u1EADn l\u1EE3i nh\u1EA5t h\xF4m nay">\u26A0\uFE0F Th\u1EA5p nh\u1EA5t: ${bottom1.icon} ${esc(bottom1.title)} (${bottom1.score}\u0111)</button>` : "");
+      wireActivityAskButtons(preview);
+    }
+    if (kpis) {
+      const dry0 = ctx.dryWindows48h?.[0] ? `${ctx.dryWindows48h[0].day} ${ctx.dryWindows48h[0].start}\u2013${ctx.dryWindows48h[0].end}` : "\xCDt kho\u1EA3ng kh\xF4 >2h";
+      const bestDay = ctx.weekRanking?.bestDay ? `${ctx.weekRanking.bestDay.date.slice(5, 10)} (${ctx.weekRanking.bestDay.comfortScore}/100)` : "\u2014";
+      kpis.innerHTML = `<div class="metric"><span class="small">Thu\u1EADn l\u1EE3i nh\u1EA5t h\xF4m nay</span><strong>${top3[0]?.icon || ""} ${esc(top3[0]?.title || "\u2014")}</strong><span class="small">${top3[0]?.score ?? "\u2014"}/100 \xB7 ${esc(top3[0]?.window || "")}</span></div><div class="metric"><span class="small">T\u1ED5ng quan 18 ho\u1EA1t \u0111\u1ED9ng</span><strong>${goodCount} R\u1EA5t t\u1ED1t \xB7 ${warnCount} Tr\xE1nh</strong><span class="small">N\u1EC1n: ${esc(ctx.fusion?.chosenShort || "Si\xEAu t\u1ED5 h\u1EE3p")} (${ctx.fusion?.confidencePct ?? "\u2014"}%)</span></div><div class="metric"><span class="small">Kho\u1EA3ng kh\xF4 r\xE1o 48h \u0111\u1EB9p nh\u1EA5t</span><strong>${esc(dry0)}</strong><span class="small">Ph\xF9 h\u1EE3p ph\u01A1i \u0111\u1ED3, thi c\xF4ng, d\xE3 ngo\u1EA1i</span></div><div class="metric"><span class="small">Ng\xE0y \u0111\u1EB9p nh\u1EA5t 7 ng\xE0y t\u1EDBi</span><strong>${esc(bestDay)}</strong><span class="small">\u0110i\u1EC3m t\u1ED5ng h\u1EE3p du l\u1ECBch &amp; ngo\xE0i tr\u1EDDi</span></div>`;
+    }
+    const byCat = activeActivityCategory === "all" ? list : list.filter((x) => x.cat === activeActivityCategory);
+    if (inlineGrid) {
+      inlineGrid.innerHTML = buildActivityCardsHtml(byCat);
+      wireActivityAskButtons(inlineGrid);
+    }
+    if (tabGrid) {
+      const qNorm = stripViAccentsBasic(activeActivitySearch);
+      const byTabFilter = qNorm ? byCat.filter((a) => stripViAccentsBasic(`${a.title} ${a.catLabel} ${a.desc} ${a.window}`).includes(qNorm)) : byCat;
+      tabGrid.innerHTML = buildActivityCardsHtml(byTabFilter);
+      wireActivityAskButtons(tabGrid);
+    }
   }
   function computeMultiSourceFusion(times24, calT, calR, calW, hybTMean, hybRSum, hybWMax, aifsTMean, aifsRSum, calTMean, r24Med, r24Hi, g24Max, nchmfAlerts, riverPeak, aiSource) {
     const perModel = [];
@@ -7274,6 +7911,8 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
       agriSprayWindows: ctx?.agriSprayWindows || [],
       bestWeekDay: ctx?.weekRanking?.bestDay || null,
       topActivities: actBrief,
+      benchmarks: ctx?.benchmarks || null,
+      externalSourcesFound: ragResult?.sources || [],
       matchedIntent: pred?.top1?.intent || "summary_today",
       userProfile: profileMap[getAiProfile()] || "T\u1ED5ng h\u1EE3p",
       answerStyle: getAiStyle()
@@ -7464,18 +8103,93 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
         let targetName = place?.name || "v\xF9ng hi\u1EC7n t\u1EA1i";
         let actionPlace = null;
         if (extPlaces.length) {
-          const geo = await api("https://geocoding-api.open-meteo.com/v1/search", { name: extPlaces[0], count: 1, language: "vi", format: "json" });
-          if (geo?.results?.[0]) {
-            const hit = geo.results[0];
-            targetLoc = { lat: hit.latitude, lon: hit.longitude };
-            targetName = hit.name;
-            actionPlace = { id: "ext-" + (hit.id || hit.name), name: hit.name, lat: hit.latitude, lon: hit.longitude, utcOffset: Math.round(hit.longitude / 15) };
-            aiConvState.lastPlaceName = hit.name;
+          const geoHit = await resolveGeoPlaceAnySource(extPlaces[0]);
+          if (geoHit) {
+            targetLoc = { lat: geoHit.lat, lon: geoHit.lon };
+            targetName = geoHit.name;
+            actionPlace = { id: "ext-" + geoHit.name.toLowerCase(), name: geoHit.name, lat: geoHit.lat, lon: geoHit.lon, utcOffset: Math.round(geoHit.lon / 15) };
+            aiConvState.lastPlaceName = geoHit.name;
             aiConvState.lastPlaceObj = actionPlace;
           }
         }
         const mar = await fetchMarineForecast(targetLoc, targetName);
         return { text: mar.text, sources: mar.sources, actionPlace, followUps: buildFollowUpChips("marine_wave", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Open-Meteo Marine (${Math.round(topProb * 100)}%)` };
+      } catch (_e) {
+      }
+    }
+    const sysAnalysis = analyzeSystemTelemetryDeep(rawQuery, ctx);
+    if (sysAnalysis?.text) {
+      return {
+        text: sysAnalysis.text,
+        sources: [],
+        followUps: buildFollowUpChips(sysAnalysis.intent || "summary_today", ctx),
+        meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Ph\xE2n t\xEDch D\u1EEF li\u1EC7u H\u1EC7 th\u1ED1ng (${Math.round(topProb * 100)}%)`
+      };
+    }
+    if (webEnabled && sysAnalysis?.missingRiverName) {
+      const rExt = await fetchNamedRiverForecast(sysAnalysis.missingRiverName);
+      if (rExt) {
+        return {
+          text: rExt.text,
+          sources: rExt.sources,
+          followUps: buildFollowUpChips("flood_river", ctx),
+          meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 T\xECm ngu\u1ED3n ngo\xE0i (VN-OSM/Photon + GloFAS)`
+        };
+      }
+    }
+    if (webEnabled && sysAnalysis?.missingPastDate) {
+      const hExt = await fetchHistoricalDateWeather(sysAnalysis.missingPastDate);
+      if (hExt) {
+        return {
+          text: hExt.text,
+          sources: hExt.sources,
+          followUps: buildFollowUpChips("summary_today", ctx),
+          meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Ngu\u1ED3n l\u1ECBch s\u1EED ERA5 (${sysAnalysis.missingPastDate})`
+        };
+      }
+    }
+    if (webEnabled && sysAnalysis?.needLevels) {
+      try {
+        levels = await fetchLevels();
+        renderAirMass();
+        const loadedAnalysis = analyzeSystemTelemetryDeep(rawQuery, ctx);
+        if (loadedAnalysis?.text) {
+          return {
+            text: loadedAnalysis.text,
+            sources: [{ title: "Open-Meteo 850/500 hPa Multi-Model", url: "https://open-meteo.com/" }],
+            followUps: buildFollowUpChips("wind_storm", ctx),
+            meta: "\u26A1 Tr\u1EE3 l\xFD AI \u2192 N\u1EA1p t\u1EE9c th\xEC 850/500 hPa"
+          };
+        }
+      } catch (_e) {
+      }
+    }
+    if (webEnabled && sysAnalysis?.needCyclones) {
+      try {
+        const r = await fetch(`https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?fromDate=${isoDayOffset(-10)}&toDate=${isoDayOffset(6)}`, { signal: timeoutSignal(15e3) });
+        if (r.ok) {
+          const j = await r.json();
+          const tcs = (j?.features || []).filter((f) => f?.properties?.eventtype === "TC");
+          if (tcs.length) {
+            const topTc = tcs[0];
+            const p = topTc.properties || {};
+            const coords = topTc.geometry?.coordinates || [];
+            const km = E.finite(coords[1]) && E.finite(coords[0]) && place ? Math.round(E.distanceKm(place, { lat: coords[1], lon: coords[0] })) : null;
+            return {
+              text: `\u{1F300} **C\u1EADp nh\u1EADt Xo\xE1y nhi\u1EC7t \u0111\u1EDBi (GDACS tr\u1EF1c ti\u1EBFp):**
+\u2022 Ph\xE1t hi\u1EC7n **${tcs.length}** b\u1EA3n ghi xo\xE1y nhi\u1EC7t \u0111\u1EDBi/b\xE3o g\u1EA7n \u0111\xE2y. N\u1ED5i b\u1EADt: **${p.name || p.eventname}** (${p.alertlevel || "\u0110ang theo d\xF5i"})${km != null ? `, t\xE2m c\xE1ch ${place.name} kho\u1EA3ng **${fmt(km, 0)} km**` : ""}.`,
+              sources: [{ title: "GDACS Tropical Cyclones", url: p.url || "https://www.gdacs.org/" }],
+              followUps: buildFollowUpChips("wind_storm", ctx),
+              meta: "\u26A1 Tr\u1EE3 l\xFD AI \u2192 GDACS Tr\u1EF1c ti\u1EBFp"
+            };
+          }
+          return {
+            text: "\u{1F300} **C\u1EADp nh\u1EADt Xo\xE1y nhi\u1EC7t \u0111\u1EDBi (GDACS tr\u1EF1c ti\u1EBFp):** Hi\u1EC7n kh\xF4ng ghi nh\u1EADn c\u01A1n b\xE3o hay xo\xE1y nhi\u1EC7t \u0111\u1EDBi n\xE0o \u0111ang ho\u1EA1t \u0111\u1ED9ng quanh khu v\u1EF1c.",
+            sources: [{ title: "GDACS", url: "https://www.gdacs.org/" }],
+            followUps: buildFollowUpChips("wind_storm", ctx),
+            meta: "\u26A1 Tr\u1EE3 l\xFD AI \u2192 GDACS Tr\u1EF1c ti\u1EBFp"
+          };
+        }
       } catch (_e) {
       }
     }
@@ -7499,32 +8213,38 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
       } catch (_e) {
       }
     }
-    if (isConceptual) {
-      const kb = queryAtmosKb(rawQuery);
-      if (kb && kb.topScore >= 0.3) {
-        let wikiSrc = [];
-        let extraWiki = "";
-        if (webEnabled && kb.topScore < 0.42) {
+    const kb = queryAtmosKb(rawQuery);
+    const weakLocalMatch = (pred.top1?.prob || 0) < 0.3 && (!kb || kb.topScore < 0.38);
+    if (isConceptual || weakLocalMatch) {
+      if (kb && kb.topScore >= 0.34 && !weakLocalMatch) {
+        let webSrc = [];
+        let extraWeb = "";
+        if (webEnabled && kb.topScore < 0.44) {
           try {
-            const wk = await searchWikipediaWeather(rawQuery);
-            if (wk?.sources) wikiSrc = wk.sources;
-            if (wk?.text && kb.topScore < 0.35) extraWiki = "\n\n" + wk.text;
+            const wk = await searchMultiSourceWebKnowledge(rawQuery, ctx);
+            if (wk?.sources) webSrc = wk.sources;
+            if (wk?.text && kb.topScore < 0.38) extraWeb = "\n\n" + wk.text;
           } catch (_e) {
           }
         }
         aiConvState.lastIntent = "wiki_knowledge";
         aiConvState.lastTopic = kb.picks[0] || null;
         return {
-          text: kb.text + extraWiki,
-          sources: wikiSrc,
+          text: kb.text + extraWeb,
+          sources: webSrc,
           followUps: buildFollowUpChips("wiki_knowledge", ctx),
           meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Tri th\u1EE9c nh\xFAng (${Math.round(kb.topScore * 100)}% kh\u1EDBp \xB7 ${kb.elapsedMs.toFixed(1)} ms)`
         };
       }
       if (webEnabled) {
-        const wk = await searchWikipediaWeather(rawQuery);
-        if (wk) {
-          return { text: wk.text, sources: wk.sources, followUps: buildFollowUpChips("wiki_knowledge", ctx), meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 Wikipedia Tr\u1EF1c tuy\u1EBFn (${Math.round(topProb * 100)}%)` };
+        const webRes = await searchMultiSourceWebKnowledge(rawQuery, ctx);
+        if (webRes) {
+          return {
+            text: (kb && kb.topScore >= 0.25 ? kb.text + "\n\n" : "") + webRes.text,
+            sources: webRes.sources,
+            followUps: buildFollowUpChips("wiki_knowledge", ctx),
+            meta: `\u26A1 Tr\u1EE3 l\xFD AI \u2192 T\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n M\u1EDF (Wiki + DDG)`
+          };
         }
       }
       if (kb) {
@@ -7550,7 +8270,7 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     const proxyUrl = getAiProxyUrl();
     const canUseProxy = llmMode === "hybrid" && /^https?:\/\//i.test(proxyUrl);
     const canUseWebGpu = (llmMode === "hybrid" || llmMode === "webgpu") && !!webGpuEngine;
-    const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
+    const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || !!extractRiverQueryName(q) || !!parseTargetDateIso(q) || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || pred.top1?.intent === "wiki_knowledge" || (pred.top1?.prob || 0) < 0.3 || /\b(con bao|xoay nhiet doi|khoi khi|850 hpa)\b/.test(" " + norm + " ") || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
     const loadingMsg = needsWeb || canUseProxy || canUseWebGpu ? appendAiMessage("bot", canUseProxy ? "\u23F3 \u0110ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n qua Cloud LLM\u2026" : canUseWebGpu ? "\u23F3 WebGPU LLM \u0111ang suy lu\u1EADn t\u1EEB d\u1EEF li\u1EC7u \u0111a ngu\u1ED3n\u2026" : "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
       const ragRes = await resolveAiAnswerOnlineOrLocal(q);

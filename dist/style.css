@@ -702,9 +702,65 @@ footer strong{color:#fff}
 .ai-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #e1e9f2;background:#fff;flex:none}
 .ai-form input{flex:1 1 auto;min-width:0;padding:8px 11px;border:1px solid #c9d8ea;border-radius:10px;font-size:13px}
 .ai-form button{flex:none;padding:8px 14px;border-radius:10px;font-size:13px}
+.ai-quick-llm-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#f3f8ff;border-bottom:1px solid #e1ebf7;flex:none}
+.ai-quick-load-btn{flex:none;border:1px solid #93c5fd;background:#fff;color:#0f4c81;border-radius:999px!important;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ai-quick-load-btn:hover{background:#e0efff;border-color:#1f6feb}
+.ai-llm-progress{height:6px;width:100%;background:#dce8f5;border-radius:999px;overflow:hidden;margin-top:6px}
+.ai-llm-progress-bar{height:100%;width:0%;background:linear-gradient(90deg,#1f6feb,#059669);transition:width .25s ease}
+.tab-ico{display:none;font-style:normal}
+.geo-note-subtle{margin:0 0 8px;font-size:12px}
+.geo-note-subtle.is-done{opacity:.76}
+.notice.is-ok-compact{padding:8px 13px;font-size:12.5px;margin:8px 0 12px}
+.panel-collapse{padding:0}
+.panel-collapse-summary{padding:20px 24px;margin:0;list-style:none;cursor:pointer;user-select:none}
+.panel-collapse-summary::-webkit-details-marker{display:none}
+.panel-collapse-summary .section-head{margin-bottom:0}
+.panel-collapse-summary h2::after{content:" ▾";font-size:.8em;color:var(--blue)}
+.panel-collapse[open] .panel-collapse-summary h2::after{content:" ▴"}
+.panel-collapse[open] .panel-collapse-summary{padding-bottom:14px}
+.panel-collapse>*:not(summary){padding-left:24px;padding-right:24px}
+.panel-collapse>*:last-child{padding-bottom:22px}
+#dayDetailPanel.is-empty-day{display:none}
+.ai-compare-collapse{margin:0 0 10px}
+.ai-compare-collapse .ai-compare-box{margin:8px 0 2px}
 @media(max-width:650px){
-  .ai-fab{right:12px;bottom:12px;padding:10px 15px;font-size:13px}
-  .ai-drawer{right:8px;bottom:66px;width:calc(100vw - 16px);max-height:calc(100vh - 84px)}
+  html,body{overflow-x:clip;-webkit-tap-highlight-color:transparent}
+  header{padding:calc(12px + env(safe-area-inset-top)) 14px 12px;margin-bottom:0}
+  main{padding:0 12px calc(86px + env(safe-area-inset-bottom))}
+  .tab-ico{display:block;font-size:17px;line-height:1.1;margin-bottom:2px}
+  nav{
+    position:fixed;left:0;right:0;bottom:0;top:auto;z-index:920;margin:0;width:100%;max-width:100%;
+    border-radius:16px 16px 0 0;border:1px solid rgba(15,27,45,.09);border-bottom:0;
+    padding:5px 4px calc(6px + env(safe-area-inset-bottom));
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+    background:rgba(255,255,255,.96);box-shadow:0 -8px 26px rgba(11,26,51,.14);overflow:visible
+  }
+  .tab{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:6px 2px;min-height:48px;border-radius:11px!important;font-size:10.5px;line-height:1.15;text-align:center
+  }
+  .tab span{font-size:10.5px;margin-left:0;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .toolbar{gap:7px;margin-bottom:8px}
+  .toolbar form{flex:1 1 100%;gap:6px}
+  .toolbar>button{flex:1 1 0;padding:10px 8px;font-size:13px;min-height:44px}
+  .export-btn-opt{flex:0 0 auto!important;padding:10px 12px!important}
+  .quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin:8px 0}
+  .quick::-webkit-scrollbar{display:none}
+  .quick button{flex:0 0 auto;padding:7px 13px;font-size:13px;min-height:38px}
+  .weather-grid{gap:12px;margin:12px 0}
+  .panel{padding:16px 14px;margin-bottom:14px;border-radius:16px}
+  .panel-collapse{padding:0}
+  .panel-collapse-summary{padding:15px 14px}
+  .panel-collapse>*:not(summary){padding-left:14px;padding-right:14px}
+  .panel-collapse>*:last-child{padding-bottom:16px}
+  .ai-form input,.activity-search-input,.ai-settings input,.ai-settings select{font-size:16px}
+  .ai-fab{right:12px;bottom:calc(74px + env(safe-area-inset-bottom));padding:10px 14px;font-size:13px}
+  .ai-drawer{
+    left:0;right:0;bottom:0;width:100%;max-width:100%;
+    max-height:86vh;max-height:86dvh;border-radius:18px 18px 0 0;
+    padding-bottom:env(safe-area-inset-bottom);z-index:980;overscroll-behavior:contain
+  }
+  .ai-messages{min-height:180px}
 }
 
 /* Upgraded River Basin Summary & Radius Toolbar */

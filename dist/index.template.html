@@ -1,24 +1,24 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Dự báo thời tiết đa tham số cho Việt Nam: 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS và dự báo xác suất đã được kiểm thử trên tập dữ liệu đóng băng."><meta name="theme-color" content="#0b1a33"><meta name="color-scheme" content="light"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"><meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:title" content="ATMOS · Dự báo thời tiết đa tham số"><meta property="og:description" content="Dự báo 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS kèm khoảng tin cậy, radar mưa, chất lượng không khí và bản tin NCHMF."><title>ATMOS · Phòng dự báo đa tham số</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101f2d'/%3E%3Cpath d='M14 45L32 14L50 45M22 34H42' fill='none' stroke='%23b5ee72' stroke-width='5'/%3E%3C/svg%3E"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><style>/*STYLE_CSS*/</style></head>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><meta name="format-detection" content="telephone=no"><meta name="description" content="Dự báo thời tiết đa tham số cho Việt Nam: 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS và dự báo xác suất đã được kiểm thử trên tập dữ liệu đóng băng."><meta name="theme-color" content="#0b1a33"><meta name="color-scheme" content="light"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"><meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:title" content="ATMOS · Dự báo thời tiết đa tham số"><meta property="og:description" content="Dự báo 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS kèm khoảng tin cậy, radar mưa, chất lượng không khí và bản tin NCHMF."><title>ATMOS · Phòng dự báo đa tham số</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101f2d'/%3E%3Cpath d='M14 45L32 14L50 45M22 34H42' fill='none' stroke='%23b5ee72' stroke-width='5'/%3E%3C/svg%3E"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><style>/*STYLE_CSS*/</style></head>
 <body><header><div class="brand"><span class="mark">A</span><strong>ATMOS</strong><span class="brand-note">DỰ BÁO ĐA THAM SỐ</span></div><div class="header-right"><span id="headModels">7 VẬT LÝ + AI AIFS · 16 BIẾN</span> <span class="tag" id="headTag">BẢN CHÍNH THỨC</span></div></header>
 <main><div class="intro" style="display: none;"><div><p class="eyebrow">HIỆU CHỈNH SAU DỰ BÁO · ĐÃ KIỂM THỬ</p><h1>64 biến.<br><span>Bảy hệ thống. Một phân phối xác suất.</span></h1></div><p class="intro-note" id="introNote">Mỗi giá trị đều kèm khoảng tin cậy 10–90%<br>và xác suất vượt ngưỡng, không chỉ một con số.</p></div>
-<nav aria-label="Chức năng"><button class="tab active" data-view="forecast"><i class="n">01</i><span>Dự báo</span></button><button class="tab" data-view="mass"><i class="n">02</i><span>Khối khí &amp; sông</span></button><button class="tab" data-view="news"><i class="n">03</i><span>Tin tức</span></button><button class="tab" data-view="methods"><i class="n">04</i><span>Phương pháp</span></button><button class="tab" data-view="disaster"><i class="n">05</i><span>Bản đồ &amp; Thiên tai</span></button><button class="tab" data-view="activities"><i class="n">06</i><span>Hoạt động</span></button></nav>
+<nav aria-label="Chức năng"><button class="tab active" data-view="forecast"><em class="tab-ico" aria-hidden="true">🌤️</em><i class="n">01</i><span>Dự báo</span></button><button class="tab" data-view="mass"><em class="tab-ico" aria-hidden="true">🌊</em><i class="n">02</i><span>Khối khí &amp; sông</span></button><button class="tab" data-view="news"><em class="tab-ico" aria-hidden="true">📰</em><i class="n">03</i><span>Tin tức</span></button><button class="tab" data-view="methods"><em class="tab-ico" aria-hidden="true">📐</em><i class="n">04</i><span>Phương pháp</span></button><button class="tab" data-view="disaster"><em class="tab-ico" aria-hidden="true">🛰️</em><i class="n">05</i><span>Bản đồ</span></button><button class="tab" data-view="activities"><em class="tab-ico" aria-hidden="true">🎯</em><i class="n">06</i><span>Hoạt động</span></button></nav>
 
 <section id="forecast" class="view">
-<div class="toolbar"><form id="searchForm"><label class="sr" for="search">Tìm xã, tỉnh, thành phố Việt Nam và thế giới</label><input id="search" placeholder="Tìm xã, tỉnh, thành phố… (VN và thế giới)" autocomplete="off" required minlength="2"><button class="primary">Tìm địa điểm</button></form><button id="geoBtn" class="secondary" title="Dùng vị trí GPS của thiết bị">Vị trí của tôi</button><button id="refresh" class="secondary">Cập nhật</button><button id="exportForecast" class="secondary" disabled>Tải CSV</button></div>
-<p class="small" id="geoNote" role="status">Đang định vị thiết bị tức thời (GPS qua https:// hoặc vị trí mạng IP). Bấm "Vị trí của tôi" để định vị lại.</p>
+<div class="toolbar"><form id="searchForm"><label class="sr" for="search">Tìm xã, tỉnh, thành phố Việt Nam và thế giới</label><input id="search" placeholder="Tìm xã, tỉnh, thành phố…" autocomplete="off" required minlength="2"><button class="primary">Tìm</button></form><button id="geoBtn" class="secondary" title="Dùng vị trí GPS của thiết bị">📍 Vị trí</button><button id="refresh" class="secondary">🔄 Cập nhật</button><button id="exportForecast" class="secondary export-btn-opt" disabled>CSV</button></div>
+<p class="small geo-note-subtle" id="geoNote" role="status">Đang định vị thiết bị tức thời (GPS qua https:// hoặc vị trí mạng IP)…</p>
 <div id="searchResults" aria-live="polite"></div><div class="quick" id="quick"></div><div id="liveStatus" class="notice" role="status">Đang lấy dữ liệu dự báo…</div>
 <div id="officialBanner"></div>
 
 
 <div class="weather-grid">
-<article class="current panel"><p class="eyebrow">HIỆN TẠI</p><h2 id="place">—</h2><p id="coordinates" class="muted">—</p><div class="temperature"><span id="temp">—</span><span>°C</span></div><p id="condition">Đang tải</p><div class="current-stats"><div>Độ ẩm<strong id="humidity">—</strong></div><div>Gió 10 m<strong id="wind">—</strong></div><div>Cảm giác như<strong id="feels">—</strong></div></div><p id="calibNote" class="small">—</p><p class="small">Nguồn trực tiếp: Open-Meteo</p></article>
+<article class="current panel"><p class="eyebrow">HIỆN TẠI</p><h2 id="place">—</h2><p id="coordinates" class="muted">—</p><div class="temperature"><span id="temp">—</span><span>°C</span></div><p id="condition">Đang tải</p><div class="current-stats"><div>Độ ẩm<strong id="humidity">—</strong></div><div>Gió 10 m<strong id="wind">—</strong></div><div>Cảm giác như<strong id="feels">—</strong></div></div><p id="calibNote" class="small">—</p></article>
 <article class="rain-panel panel"><div class="section-head"><div><p class="eyebrow">24 GIỜ TỚI</p><h2>Mưa &amp; gió cần chú ý</h2></div><span class="tag dark">ĐÃ HIỆU CHỈNH</span></div>
 <div class="risk-number"><strong id="rain24">—</strong><span>mm / 24 giờ</span></div>
 <div class="range"><span>Tổng mưa thấp nhất → cao nhất</span><strong id="rainRange">—</strong></div>
 <div class="risk-row"><div>Xác suất có mưa (24h)<small id="probHeavySub">Mưa lớn ≥ 10 mm/giờ: —</small><strong id="probHeavy">—</strong></div><div>Gió giật ≥ 60 km/h<small>Trong 24 giờ tới</small><strong id="gustRisk">—</strong></div></div>
 <div id="riskMessage" class="notice">Chờ dữ liệu để đánh giá.</div>
-<p class="small">Đối chiếu: <a href="https://nchmf.gov.vn/" target="_blank" rel="noopener">Cảnh báo chính thức NCHMF</a> · <a href="https://www.vrain.vn/" target="_blank" rel="noopener">🌧️ Mưa thực đo trạm Vrain (WATEC)</a>.</p></article>
+<p class="small">Đối chiếu: <a href="https://nchmf.gov.vn/" target="_blank" rel="noopener">NCHMF</a> · <a href="https://www.vrain.vn/" target="_blank" rel="noopener">🌧️ Trạm đo Vrain</a></p></article>
 </div>
 
 <article class="panel hourly24-panel">
@@ -56,22 +56,23 @@
 </div>
 </article>
 
-<article class="panel chart-panel"><div class="section-head"><div><p class="eyebrow">DẢI XÁC SUẤT HIỆU CHỈNH</p><h2>Biến theo giờ</h2></div><div class="chart-controls"><select id="chartVariable" aria-label="Biến dự báo"></select><select id="horizon" aria-label="Thời hạn"><option value="48">48 giờ</option><option value="96">96 giờ</option><option value="168">7 ngày</option></select><label class="inline"><input type="checkbox" id="showBands" checked> Dải 10–90%</label><label class="inline ai-toggle"><input type="checkbox" id="showAiHybrid" checked> 🤖 AI Hybrid</label></div></div><div id="aiCompareBox" class="ai-compare-box"></div><div id="legend" class="legend"></div><div id="chart" class="chart" role="img" aria-label="Dự báo xác suất">Chưa có dữ liệu.</div><p id="spreadNote" class="small">—</p></article>
+<article class="panel chart-panel"><div class="section-head"><div><p class="eyebrow">DẢI XÁC SUẤT HIỆU CHỈNH</p><h2>Biến theo giờ</h2></div><div class="chart-controls"><select id="chartVariable" aria-label="Biến dự báo"></select><select id="horizon" aria-label="Thời hạn"><option value="48">48 giờ</option><option value="96">96 giờ</option><option value="168">7 ngày</option></select><label class="inline"><input type="checkbox" id="showBands" checked> Dải 10–90%</label><label class="inline ai-toggle"><input type="checkbox" id="showAiHybrid" checked> 🤖 AI Hybrid</label></div></div><details class="info-collapse compact ai-compare-collapse"><summary id="aiCompareSummary">🤖 Đối chiếu 24h &amp; Kết quả chạy mô hình thời gian thực (bấm xem chi tiết)</summary><div id="aiCompareBox" class="ai-compare-box"></div></details><div id="legend" class="legend"></div><div id="chart" class="chart" role="img" aria-label="Dự báo xác suất">Chưa có dữ liệu.</div><p id="spreadNote" class="small">—</p></article>
 
-<article class="panel"><div class="section-head"><h2>64 biến, một chỗ</h2><span class="small">Giá trị giữa cùng khoảng 10–90%</span></div><div id="paramGrid" class="param-grid"><p class="muted">Chờ dữ liệu.</p></div></article>
+<details class="panel panel-collapse" id="paramsCollapse"><summary class="panel-collapse-summary"><div class="section-head"><h2>64 biến, một chỗ</h2><span class="small">Bấm để mở · Giá trị giữa + khoảng 10–90%</span></div></summary><div id="paramGrid" class="param-grid"><p class="muted">Chờ dữ liệu.</p></div></details>
 
 <article class="panel"><div class="section-head"><div><p class="eyebrow">HẰNG NGÀY · TỐI ĐA CỦA NGUỒN MỞ</p><h2>Dự báo 16 ngày</h2></div><span class="small" id="daysTz">—</span></div><div id="days" class="days"><p class="muted">Chờ dữ liệu dự báo.</p></div><details class="info-collapse"><summary>Ghi chú nguồn dữ liệu 16 ngày</summary><p class="small">Nguồn mở Open-Meteo chỉ cho dự báo hằng ngày tới 16 ngày; dự báo tất định xa hơn không có độ tin cậy công bố nên ứng dụng không tự vẽ thêm.</p></details></article>
 
-<article class="panel"><div class="section-head"><div><p class="eyebrow">CHI TIẾT TỪNG NGÀY TRONG THÁNG</p><h2 id="dayDetailTitle">Chọn một ngày trong tháng</h2></div><span class="small" id="dayDetailMeta">—</span></div><div id="dayDetail"><p class="muted">Bấm vào một ngày có dự báo trong lịch tháng (hoặc thẻ 16 ngày) để xem chi tiết từng giờ.</p></div></article>
+<article class="panel is-empty-day" id="dayDetailPanel"><div class="section-head"><div><p class="eyebrow">CHI TIẾT TỪNG NGÀY TRONG THÁNG</p><h2 id="dayDetailTitle">Chọn một ngày trong tháng</h2></div><span class="small" id="dayDetailMeta">—</span></div><div id="dayDetail"><p class="muted">Bấm vào một ngày có dự báo trong lịch tháng (hoặc thẻ 16 ngày) để xem chi tiết từng giờ.</p></div></article>
 
-<article class="panel"><div class="section-head"><div><p class="eyebrow">LỊCH THÁNG · QUAN TRẮC + DỰ BÁO</p><h2 id="monthTitle">Tháng này</h2></div><span class="small" id="monthMeta">—</span></div><div class="month-nav"><button id="monthPrev" class="secondary">◀ Tháng trước</button><input type="month" id="monthPicker" aria-label="Chọn tháng năm"><button id="monthNext" class="secondary">Tháng sau ▶</button></div><div id="monthCal" class="month-cal"><p class="muted">Chờ dữ liệu.</p></div><details class="info-collapse"><summary>Chú thích lịch tháng</summary><p class="small">Ô nền nhạt: quan trắc ERA5 các ngày đã qua. Ô viền đậm: ngày có dự báo tất định (bấm để xem chi tiết từng giờ). Ô mờ: ngoài tầm 16 ngày — ứng dụng không tự vẽ thêm dự báo.</p></details></article>
+<details class="panel panel-collapse" id="monthCollapse"><summary class="panel-collapse-summary"><div class="section-head"><div><p class="eyebrow">LỊCH THÁNG · QUAN TRẮC + DỰ BÁO</p><h2 id="monthTitle">Tháng này</h2></div><span class="small" id="monthMeta">Bấm để mở lịch tháng</span></div></summary><div class="month-nav"><button id="monthPrev" class="secondary">◀ Tháng trước</button><input type="month" id="monthPicker" aria-label="Chọn tháng năm"><button id="monthNext" class="secondary">Tháng sau ▶</button></div><div id="monthCal" class="month-cal"><p class="muted">Chờ dữ liệu.</p></div><details class="info-collapse"><summary>Chú thích lịch tháng</summary><p class="small">Ô nền nhạt: quan trắc ERA5 các ngày đã qua. Ô viền đậm: ngày có dự báo tất định (bấm để xem chi tiết từng giờ). Ô mờ: ngoài tầm 16 ngày — ứng dụng không tự vẽ thêm dự báo.</p></details></details>
 
 <article class="panel"><div class="section-head"><div><p class="eyebrow">SỨC KHỎE · CHẤT LƯỢNG KHÔNG KHÍ</p><h2>Không khí hôm nay</h2></div><span class="small" id="aqiMeta">—</span></div>
-<p class="small">Dữ liệu không khí CAMS theo giờ — người nhạy cảm nên theo dõi ngưỡng AQI và PM2.5 bên dưới.</p>
 <div id="aqiNow"><p class="muted">Chờ dữ liệu không khí.</p></div>
+<p class="small" id="aqiAdvice"></p>
+<details class="info-collapse compact"><summary>Xem chi tiết 6 chất ô nhiễm &amp; diễn biến 72 giờ (CAMS)</summary>
 <div id="aqiStrip" class="strip"></div>
 <div id="aqiPollutants" class="pollutant-grid"></div>
-<p class="small" id="aqiAdvice"></p></article>
+</details></article>
 <details class="info-collapse"><summary>Lưu ý nguồn dữ liệu &amp; miễn trừ trách nhiệm</summary><p class="small">Bản đồ radar và cảnh báo ở mục "Bản đồ &amp; Thiên tai" cập nhật trực tiếp theo thời gian thực. Khi có thiên tai hoặc mưa bão lớn, luôn theo dõi thêm bản tin chính thức từ NCHMF và chính quyền địa phương.</p></details>
 </section>
 
@@ -369,25 +370,36 @@
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>⚡ Trợ lý AI (LLM Kết hợp · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div><strong>⚡ Trợ lý AI (LLM Mạnh Lưu Cache · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
     <div id="atmosAiModelMeta" class="tiny">22 ý định · 17.346 tham số · 848 mẫu (91.0% CV) · 44 chuyên đề tri thức.</div>
     <div class="ai-settings-row">
       <select id="atmosAiLlmMode" aria-label="Chế độ Mô hình Ngôn ngữ Lớn (LLM)">
         <option value="hybrid" selected>🧠 Tự động: Proxy Đám mây → WebGPU LLM → Đa nguồn tức thời</option>
-        <option value="webgpu">💻 Ưu tiên WebGPU LLM trong trình duyệt (Qwen2.5 · 0-key)</option>
+        <option value="webgpu">💻 Ưu tiên WebGPU LLM lưu trong thiết bị (0-key)</option>
         <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Hội thoại Đa nguồn RAG)</option>
       </select>
     </div>
-    <div class="ai-settings-row ai-llm-bar">
-      <button type="button" id="atmosAiLoadWebGpu" class="secondary">⚡ Nạp mô hình WebGPU LLM (Qwen2.5)</button>
-      <span id="atmosAiLlmStatus" class="tiny">Tự động nhận diện WebGPU / Proxy</span>
+    <div class="ai-settings-row">
+      <select id="atmosAiLlmModel" aria-label="Chọn mô hình WebGPU LLM lưu cục bộ">
+        <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC" selected>🚀 Qwen2.5-3B-Instruct (3 tỷ tham số · Chính xác &amp; Tiếng Việt sâu)</option>
+        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">📱 Qwen2.5-1.5B-Instruct (1,5 tỷ tham số · Nhanh &amp; hợp Android/iOS)</option>
+        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">🦙 Llama-3.2-3B-Instruct (3,2 tỷ tham số · Đa ngôn ngữ mạnh)</option>
+        <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">⚡ Qwen2.5-0.5B-Instruct (0,5 tỷ tham số · Siêu nhẹ)</option>
+      </select>
     </div>
+    <div class="ai-settings-row ai-llm-bar">
+      <button type="button" id="atmosAiLoadWebGpu" class="secondary">⬇️ Tải &amp; Lưu mô hình LLM</button>
+      <button type="button" id="atmosAiClearLlmCache" class="secondary" title="Xóa mô hình LLM đã lưu trong bộ nhớ trình duyệt">🧹 Xóa cache LLM</button>
+    </div>
+    <div id="atmosAiLlmProgressWrap" class="ai-llm-progress" hidden><div id="atmosAiLlmProgressBar" class="ai-llm-progress-bar"></div></div>
+    <div id="atmosAiLlmStatus" class="tiny">Tự động nhận diện WebGPU &amp; cache cục bộ</div>
+    <div id="atmosAiLlmCacheInfo" class="tiny"></div>
     <div class="ai-settings-row">
       <input id="atmosAiProxyUrl" type="url" placeholder="URL Cloud Worker Proxy (tùy chọn, vd: https://.../chat)" autocomplete="off">
     </div>
     <div class="ai-settings-row">
       <select id="atmosAiFusionMode" aria-label="Chiến lược tổng hợp đa nguồn">
-        <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Đa nguồn + Đánh giá rủi ro)</option>
+        <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Siêu tổ hợp + Thời gian thực)</option>
         <option value="conservative">🛡️ Ưu tiên phòng ngừa thiên tai (Kịch bản P90 + NCHMF)</option>
         <option value="consensus">📊 Trung vị đồng thuận 7 mô hình + AI</option>
       </select>
@@ -406,7 +418,11 @@
         <option value="concise">⚡ Ngắn gọn thực dụng (TL;DR)</option>
       </select>
     </div>
-    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Bật tra cứu trực tuyến 0-key (Đa mô hình thành phố, Sóng biển, USGS, Wikipedia)</label>
+    <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Tự tìm nguồn ngoài khi hệ thống chưa có (Open-Meteo, GloFAS, ERA5, Wikipedia, DDG)</label>
+  </div>
+  <div id="atmosAiQuickLlmBar" class="ai-quick-llm-bar">
+    <span id="atmosAiQuickLlmText" class="tiny">🧠 Đa nguồn tức thời (&lt;1 ms)</span>
+    <button type="button" id="atmosAiQuickLoadBtn" class="ai-quick-load-btn">🚀 Bật LLM 1.5B/3B</button>
   </div>
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất">🎯 Tổng hợp đa nguồn &amp; chọn phương án tốt nhất</button>

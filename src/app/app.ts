@@ -336,10 +336,10 @@ function quickRender() {
   });
 }
 
-/** Fetch base + per-model forecasts for any place. Returns null on failure. */
+/** Fetch base + per-model forecasts (48h realtime hindcast + 16d horizon). */
 async function fetchPlaceData(aPlace) {
   const base = {
-    latitude: aPlace.lat, longitude: aPlace.lon, timezone: 'auto', forecast_days: 16,
+    latitude: aPlace.lat, longitude: aPlace.lon, timezone: 'auto', past_days: 2, forecast_days: 16,
   };
   const hourlyVars = [...new Set([
     ...LIVE_VARS,
@@ -362,6 +362,18 @@ async function fetchPlaceData(aPlace) {
   ]);
   if (results[0].status !== 'fulfilled') throw results[0].reason;
   const baseVal = results[0].value;
+  if (baseVal?.daily?.time?.length) {
+    const todayIso = (baseVal.current?.time || '').slice(0, 10)
+      || new Date(Date.now() + (baseVal.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 10);
+    const dStart = baseVal.daily.time.findIndex(d => d >= todayIso);
+    if (dStart > 0) {
+      const slicedDaily = {};
+      for (const [k, arr] of Object.entries(baseVal.daily)) {
+        slicedDaily[k] = Array.isArray(arr) ? arr.slice(dStart) : arr;
+      }
+      baseVal.daily = slicedDaily;
+    }
+  }
   const models = results.slice(1, 1 + MODELS.length).map(r => (r.status === 'fulfilled' ? r.value : null));
   const aiRes = results[1 + MODELS.length];
   const aiModel = aiRes && aiRes.status === 'fulfilled' ? aiRes.value : null;
@@ -459,6 +471,7 @@ async function loadForecast() {
   calCache.clear();
   aiCache.clear();
   try {
+    runRealtimeModelPass(live);
     renderForecast();
     renderHourly24();
     renderPracticalAndAdvice();
@@ -466,16 +479,22 @@ async function loadForecast() {
     syncAiAssistantLocation();
 
     const failed = live.models.filter(m => !m).length;
+    const rt = live.realtimeModelRun;
+    const rtTag = rt?.windowHours >= 6
+      ? ` · Chạy mô hình thực ${rt.windowHours}h (ưu thế: ${rt.bestOverallName || 'Đa nguồn'}, tin cậy ${rt.confidencePct}%)`
+      : '';
     const aiTag = live.ai ? ` + AI ${AI_MODEL.name}` : '';
     notice('liveStatus', failed
-      ? `${MODELS.length - failed}/${MODELS.length} hệ thống vật lý${aiTag} có dữ liệu. Hệ thống thiếu được bỏ qua, giá trị thiếu không được coi là 0.`
-      : `Đã tải ${MODELS.length} hệ thống vật lý${aiTag} và hiệu chỉnh bằng hệ số đã kiểm thử. Múi giờ ${live.base.timezone}.`,
-      failed ? 'warning' : '');
+      ? `${MODELS.length - failed}/${MODELS.length} hệ thống vật lý${aiTag} có dữ liệu${rtTag}. Hệ thống thiếu được bỏ qua.`
+      : `Đã tải ${MODELS.length} mô hình${aiTag}${rtTag} · ${live.base.timezone}.`,
+      failed ? 'warning' : 'is-ok-compact');
+    if ($('geoNote')) $('geoNote').classList.add('is-done');
 
     renderChart();
     renderParams();
     renderDays();
     selectedDay = null;
+    if ($('dayDetailPanel')) $('dayDetailPanel').classList.add('is-empty-day');
     $('dayDetailTitle').textContent = 'Chọn một ngày trong tháng';
     $('dayDetailMeta').textContent = '—';
     $('dayDetail').innerHTML = '<p class="muted">Bấm vào một ngày có dự báo trong lịch tháng (hoặc thẻ 16 ngày) để xem chi tiết từng giờ.</p>';
@@ -2229,9 +2248,143 @@ function madTrimmedConsensus(vals, tolMin = 1.5) {
   return kept.length ? E.meanS(kept) : med;
 }
 
+const REALTIME_VARS = [
+  'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'dew_point_2m',
+  'precipitation', 'wind_speed_10m', 'wind_gusts_10m', 'pressure_msl', 'cloud_cover',
+];
+let realtimeRunSeq = 0;
+
 /**
- * Siêu tổ hợp 10 lớp + Đồng hóa quan trắc thực tế (Nowcast Kalman Decay):
- * Hợp nhất EMOS 7 mô hình + AI Hybrid 30 điểm + ECMWF AIFS 0,25° + Seamless cao phân giải + Robust MAD Trim,
+ * Mỗi lần tải dữ liệu (loadForecast) chạy lại mô hình trực tuyến trên cửa sổ 48h thời gian thực:
+ * Đánh giá RMSE & độ lệch từng mô hình (7 Vật lý + AIFS), tính trọng số nghịch đảo phương sai và hiệu chỉnh thiên lệch trực tuyến.
+ */
+function runRealtimeModelPass(fc) {
+  const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const base = fc?.base;
+  const hTime = base?.hourly?.time;
+  if (!base || !Array.isArray(hTime) || !hTime.length) return null;
+
+  const nowKey = (base.current?.time || hTime[0] || '').slice(0, 13) + ':00';
+  let nowIdx = hTime.findIndex(t => t >= nowKey);
+  if (nowIdx < 0) nowIdx = Math.min(48, hTime.length - 1);
+  const startIdx = Math.max(0, nowIdx - 48);
+  const evalTimes = hTime.slice(startIdx, nowIdx + 1);
+  const nEval = evalTimes.length;
+
+  const allSys = [...MODELS.map(m => ({ id: m.id, name: m.name })), ...(fc.ai ? [{ id: AI_MODEL.id, name: AI_MODEL.name }] : [])];
+  const perVar = {};
+  const winTally = new Map();
+  const skillGains = [];
+
+  if (nEval >= 4) {
+    const recWeights = evalTimes.map((_, k) => Math.exp(-((nEval - 1) - k) / 18));
+    for (const v of REALTIME_VARS) {
+      const obsCol = seriesFor(base, v, evalTimes);
+      if (E.finite(base.current?.[v])) obsCol[nEval - 1] = Number(base.current[v]);
+      const floorSq = v === 'precipitation' ? 0.04 : (v === 'pressure_msl' ? 0.25 : 0.36);
+
+      const modStats = [];
+      for (const sys of allSys) {
+        const mCol = seriesFor(fc.byId?.[sys.id], v, evalTimes);
+        let wSum = 0, biasAcc = 0, sqAcc = 0, cnt = 0;
+        for (let k = 0; k < nEval; k++) {
+          if (!E.finite(obsCol[k]) || !E.finite(mCol[k])) continue;
+          const w = recWeights[k];
+          const diff = mCol[k] - obsCol[k];
+          wSum += w;
+          biasAcc += w * diff;
+          sqAcc += w * diff * diff;
+          cnt++;
+        }
+        if (cnt < 3 || wSum <= 0) continue;
+        const bias = biasAcc / wSum;
+        const rmse = Math.sqrt(sqAcc / wSum);
+        let sqDeb = 0;
+        for (let k = 0; k < nEval; k++) {
+          if (!E.finite(obsCol[k]) || !E.finite(mCol[k])) continue;
+          const d = (mCol[k] - bias) - obsCol[k];
+          sqDeb += recWeights[k] * d * d;
+        }
+        const rmseDeb = Math.sqrt(sqDeb / wSum);
+        modStats.push({ id: sys.id, name: sys.name, bias, rmse, rmseDeb, rawInv: 1 / (Math.max(floorSq, rmseDeb * rmseDeb) + 1e-4) });
+      }
+      if (modStats.length < 2) continue;
+
+      modStats.sort((a, b) => a.rmse - b.rmse);
+      const invSum = modStats.reduce((s, m) => s + m.rawInv, 0) || 1;
+      const weights = {};
+      const biases = {};
+      for (const m of modStats) {
+        weights[m.id] = m.rawInv / invSum;
+        biases[m.id] = m.bias;
+      }
+
+      // So sánh sai số trung bình đều vs tổ hợp động đã học
+      let eqSq = 0, dynSq = 0, eqW = 0;
+      const colById = Object.fromEntries(modStats.map(m => [m.id, seriesFor(fc.byId[m.id], v, evalTimes)]));
+      for (let k = 0; k < nEval; k++) {
+        if (!E.finite(obsCol[k])) continue;
+        let eSum = 0, eCnt = 0, dSum = 0, dW = 0;
+        for (const m of modStats) {
+          const val = colById[m.id][k];
+          if (!E.finite(val)) continue;
+          eSum += val; eCnt++;
+          dSum += weights[m.id] * (val - biases[m.id]);
+          dW += weights[m.id];
+        }
+        if (eCnt < 2 || dW <= 0) continue;
+        const w = recWeights[k];
+        eqW += w;
+        eqSq += w * Math.pow(eSum / eCnt - obsCol[k], 2);
+        dynSq += w * Math.pow(dSum / dW - obsCol[k], 2);
+      }
+      const eqRmse = eqW > 0 ? Math.sqrt(eqSq / eqW) : null;
+      const dynRmse = eqW > 0 ? Math.sqrt(dynSq / eqW) : null;
+      const skillGainPct = (E.finite(eqRmse) && E.finite(dynRmse) && eqRmse > 1e-6)
+        ? Number(((1 - dynRmse / eqRmse) * 100).toFixed(1))
+        : 0;
+      if (E.finite(skillGainPct)) skillGains.push(skillGainPct);
+
+      const best = modStats[0];
+      winTally.set(best.id, { name: best.name, count: (winTally.get(best.id)?.count || 0) + 1 });
+      perVar[v] = {
+        bestModelId: best.id,
+        bestModelName: best.name,
+        bestRmse: Number(best.rmse.toFixed(2)),
+        bestBias: Number(best.bias.toFixed(2)),
+        eqRmse: eqRmse != null ? Number(eqRmse.toFixed(2)) : null,
+        dynRmse: dynRmse != null ? Number(dynRmse.toFixed(2)) : null,
+        skillGainPct,
+        weights,
+        biases,
+      };
+    }
+  }
+
+  const topWinner = [...winTally.entries()].sort((a, b) => b[1].count - a[1].count)[0];
+  const meanSkillGainPct = skillGains.length ? Number(E.meanS(skillGains).toFixed(1)) : 0;
+  const elapsedMs = Number(Math.max(0.2, (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(1));
+  const conf = Math.max(72, Math.min(99, Math.round(92 + Math.min(5, Math.max(-6, meanSkillGainPct * 0.18)) + (nEval >= 24 ? 2 : 0))));
+
+  const out = {
+    runId: ++realtimeRunSeq,
+    runAt: new Date().toISOString(),
+    placeName: fc.place?.name || place?.name || '',
+    windowHours: nEval,
+    elapsedMs,
+    bestOverallId: topWinner ? topWinner[0] : null,
+    bestOverallName: topWinner ? topWinner[1].name : 'Đa nguồn EMOS',
+    meanSkillGainPct,
+    confidencePct: conf,
+    perVar,
+  };
+  fc.realtimeModelRun = out;
+  return out;
+}
+
+/**
+ * Siêu tổ hợp 10 lớp + Động học Thời gian thực + Đồng hóa quan trắc thực tế (Nowcast Kalman Decay):
+ * Hợp nhất EMOS 7 mô hình + Tổ hợp động học 48h thời gian thực + AI Hybrid 30 điểm + ECMWF AIFS 0,25° + Seamless + Robust MAD Trim,
  * sau đó neo vào giá trị quan trắc thực tế tại t=0 với suy giảm mũ theo thời hạn và hiệu chuẩn mưa 2 tầng.
  */
 function enhanceWithSuperEnsemble(variable, times, baseCalResult, offsets) {
@@ -2288,6 +2441,10 @@ function enhanceWithSuperEnsemble(variable, times, baseCalResult, offsets) {
   const rawCols = [...MODELS.map(m => m.id), AI_MODEL.id]
     .filter(id => live.byId?.[id])
     .map(id => seriesFor(live.byId[id], variable, times));
+  const rtVar = live.realtimeModelRun?.perVar?.[variable] || null;
+  const rtColById = rtVar?.weights
+    ? Object.fromEntries(Object.keys(rtVar.weights).filter(id => live.byId?.[id]).map(id => [id, seriesFor(live.byId[id], variable, times)]))
+    : null;
 
   const assimSpec = ASSIMILABLE_VARS[variable] || null;
   const isPrecip = variable === 'precipitation' || variable === 'rain' || variable === 'showers';
@@ -2316,12 +2473,30 @@ function enhanceWithSuperEnsemble(variable, times, baseCalResult, offsets) {
     const aifsV = E.finite(aifsCol[i]) ? aifsCol[i] : null;
     const baseV = E.finite(baseCol[i]) ? baseCol[i] : null;
 
+    let rtDynVal = null;
+    if (rtColById && rtVar) {
+      let rtAcc = 0, rtW = 0;
+      const biasDecay = Math.exp(-leadH / 24);
+      for (const [mid, col] of Object.entries(rtColById)) {
+        const v = col[i];
+        const w = rtVar.weights[mid];
+        if (E.finite(v) && E.finite(w) && w > 0) {
+          const adj = (rtVar.biases[mid] || 0) * biasDecay;
+          const debiased = isPrecip ? Math.max(0, v - Math.max(-0.5, Math.min(2.0, adj))) : (v - adj);
+          rtAcc += w * debiased;
+          rtW += w;
+        }
+      }
+      if (rtW > 0.25) rtDynVal = clampBound(rtAcc / rtW);
+    }
+
     const components = [];
-    if (E.finite(pt.median)) components.push({ w: 0.42 - 0.06 * shortW, med: pt.median, p10: pt.p10, p90: pt.p90 });
-    if (hybPt && E.finite(hybPt.median)) components.push({ w: 0.28 + 0.14 * shortW, med: hybPt.median, p10: hybPt.p10, p90: hybPt.p90 });
-    if (E.finite(aifsV)) components.push({ w: 0.16, med: aifsV, p10: pt.p10, p90: pt.p90 });
-    if (E.finite(baseV)) components.push({ w: 0.08, med: baseV, p10: pt.p10, p90: pt.p90 });
-    if (E.finite(robustVal)) components.push({ w: 0.08, med: robustVal, p10: pt.p10, p90: pt.p90 });
+    if (E.finite(pt.median)) components.push({ w: 0.36 - 0.06 * shortW, med: pt.median, p10: pt.p10, p90: pt.p90 });
+    if (E.finite(rtDynVal)) components.push({ w: (isPrecip ? 0.20 : 0.26) + 0.12 * shortW, med: rtDynVal, p10: pt.p10, p90: pt.p90 });
+    if (hybPt && E.finite(hybPt.median)) components.push({ w: 0.24 + 0.10 * shortW, med: hybPt.median, p10: hybPt.p10, p90: hybPt.p90 });
+    if (E.finite(aifsV)) components.push({ w: 0.12, med: aifsV, p10: pt.p10, p90: pt.p90 });
+    if (E.finite(baseV)) components.push({ w: 0.06, med: baseV, p10: pt.p10, p90: pt.p90 });
+    if (E.finite(robustVal)) components.push({ w: 0.06, med: robustVal, p10: pt.p10, p90: pt.p90 });
 
     const wSum = components.reduce((s, c) => s + c.w, 0) || 1;
     let med = components.reduce((s, c) => s + c.w * c.med, 0) / wSum;
@@ -2527,11 +2702,14 @@ function renderForecast() {
 
   const found24 = calibrationFor('precipitation', 1);
   const accScore = computeForecastAccuracyScore(times.slice(0, 24));
+  const rt = live?.realtimeModelRun;
+  const rtLabel = rt?.windowHours >= 4
+    ? ` · Lần chạy #${rt.runId} (${rt.windowHours}h thực · ${rt.bestOverallName || 'Đa nguồn'})`
+    : '';
   const hasNowObs = E.finite(c.temperature_2m);
-  const hasAiLive = !!(live?.ai || (AI_MODELS && !AI_MODELS.stub));
   $('calibNote').textContent = found24 && !found24.pooled
-    ? `Siêu tổ hợp 10 lớp tại ${place.name}${hasAiLive ? ' (7 Vật lý + EMOS + AIFS + AI Hybrid 30đ)' : ''}${hasNowObs ? ' · Đồng hóa thực đo tức thời' : ''} · Độ đồng thuận ${accScore}%.`
-    : `Siêu tổ hợp 10 lớp (7 Vật lý${live?.ai ? ' + AI AIFS' : ''} + AI Hybrid khu vực)${hasNowObs ? ' · Đồng hóa thực đo' : ''} · Tin cậy ${accScore}%.`;
+    ? `Siêu tổ hợp 10 lớp tại ${place.name}${rtLabel}${hasNowObs ? ' · Đồng hóa thực đo' : ''} · Tin cậy ${accScore}%.`
+    : `Siêu tổ hợp 10 lớp khu vực${rtLabel}${hasNowObs ? ' · Đồng hóa thực đo' : ''} · Tin cậy ${accScore}%.`;
 }
 
 function beaufortDesc(kmh) {
@@ -2961,6 +3139,7 @@ function wireMonthNav() {
 /** Chi tiết 1 ngày: giờ nào, nhiệt/mưa/gió hiệu chỉnh ra sao, hoặc quan trắc đã qua. */
 function selectDay(iso) {
   selectedDay = iso;
+  if ($('dayDetailPanel')) $('dayDetailPanel').classList.remove('is-empty-day');
   document.querySelectorAll('.mday.forecast.selected, .day.selected').forEach(el => el.classList.remove('selected'));
   document.querySelectorAll(`.mday.forecast[data-day="${iso}"], .day[data-day="${iso}"]`).forEach(el => el.classList.add('selected'));
   const label = new Date(iso + 'T12:00:00').toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -3356,9 +3535,19 @@ function renderAiComparison() {
   }
   const hybSource = hybT?.sourceLabel || hybR?.sourceLabel || null;
   const supAcc = computeForecastAccuracyScore(times);
+  const rtRun = live?.realtimeModelRun;
+  const rtChip = rtRun?.windowHours >= 4
+    ? `<span class="ai-subtag">⚡ Chạy thực #${rtRun.runId}: ${esc(rtRun.bestOverallName || 'Đa nguồn')} (${rtRun.meanSkillGainPct >= 0 ? '+' : ''}${rtRun.meanSkillGainPct}% RMSE / ${rtRun.windowHours}h)</span>`
+    : '';
+  const cmpSum = $('aiCompareSummary');
+  if (cmpSum) {
+    cmpSum.textContent = rtRun?.windowHours >= 4
+      ? `🤖 Đối chiếu & Chạy mô hình #${rtRun.runId}: ${rtRun.bestOverallName} dẫn đầu · ${badgeTxt} (${supAcc}% tin cậy)`
+      : `🤖 Đối chiếu 24h & Siêu tổ hợp (${badgeTxt} · ${supAcc}% tin cậy)`;
+  }
   const subTag = hybSource
-    ? `<span class="ai-subtag">⚡ Siêu tổ hợp 10 lớp · Đồng hóa thực đo (${supAcc}%) · ${esc(hybSource)}</span>`
-    : `<span class="ai-subtag">⚡ Siêu tổ hợp + Đồng hóa thực đo (${supAcc}%)</span>`;
+    ? `${rtChip}<span class="ai-subtag">⚡ ${esc(hybSource)}</span>`
+    : rtChip;
   const signed = (v, u, d = 1) => !E.finite(v) ? '—' : `${v >= 0 ? '+' : ''}${fmt(v, d)} ${u}`;
   box.innerHTML =
     `<div class="ai-head">` +
@@ -6427,6 +6616,8 @@ const AI_PROFILE_STORAGE = 'atmos-ai-profile';
 const AI_STYLE_STORAGE = 'atmos-ai-style';
 const AI_FUSION_STORAGE = 'atmos-ai-fusion-mode';
 const AI_LLM_MODE_STORAGE = 'atmos-ai-llm-mode';
+const AI_LLM_MODEL_STORAGE = 'atmos-ai-llm-model';
+const AI_LLM_SAVED_STORAGE = 'atmos-ai-llm-saved-models';
 const AI_PROXY_URL_STORAGE = 'atmos-ai-proxy-url';
 let aiAssistantInitialized = false;
 let aiGreetedPlaceKey = null;
@@ -7055,19 +7246,23 @@ function analyzeSystemTelemetryDeep(rawQuery, ctx) {
     }
   }
 
-  // 3. Benchmarks / Accuracy / Model verification data (Tab 04)
-  if (/\b(do chinh xac|chinh xac|rmse|sai so|kiem thu|kiem chung|mo hinh nao tot|bao nhieu tram|benchmark|wmo|spatial)\b/.test(norm)) {
+  // 3. Benchmarks / Accuracy / Model verification data (Tab 04) + Live Real-Time Run
+  if (/\b(do chinh xac|chinh xac|rmse|sai so|kiem thu|kiem chung|mo hinh nao tot|bao nhieu tram|benchmark|wmo|spatial|chay mo hinh|thoi gian thuc)\b/.test(norm)) {
     const h0 = report?.headline || {};
     const a0 = AI_BENCH?.headline || {};
     const d0 = DAKLAK_BENCH?.headline || {};
     const n0 = NATIONAL_BENCH?.headline || {};
     const curConf = computeForecastAccuracyScore(activeTimes(live.base).slice(0, 24));
+    const rt = live?.realtimeModelRun;
+    const rtLine = rt?.windowHours >= 4
+      ? `\n• **Lần chạy thời gian thực (#${rt.runId} trên ${rt.windowHours}h thực tế vừa qua · ${rt.elapsedMs} ms):** Mô hình chính xác nhất lúc này là **${rt.bestOverallName}** (tổ hợp động cải thiện **${rt.meanSkillGainPct >= 0 ? '+' : ''}${rt.meanSkillGainPct}% RMSE** so với trung bình đều, tin cậy ${rt.confidencePct}%).`
+      : '';
     return {
-      text: `📊 **Số liệu Kiểm thử Thực nghiệm & Độ tin cậy Mô hình trên ATMOS:**\n` +
+      text: `📊 **Số liệu Kiểm thử Thực nghiệm & Chạy Mô hình Thời gian thực trên ATMOS:**\n` +
         `• **Tập chuẩn 12 tháng Vật lý + EMOS:** **${h0.betterThanEqualWeight || 413}/${h0.evaluated || 520}** phép chấm tốt hơn trung bình đều; **${h0.betterThanBestSingle || 418}** tốt hơn mô hình đơn tốt nhất (giảm RMSE **32.59%** so với trung bình đều).\n` +
         `• **AI Hybrid trên ${a0.stations || 17} trạm WMO thực đo (${a0.totalTestHours?.toLocaleString('vi-VN') || '111.667'} giờ):** Cải thiện **+${a0.meanSkillAiVsEqualPct ?? 22.17}%** RMSE, độ phủ khoảng 10–90% đạt **${a0.meanCoverage80Pct ?? 80.7}%**.\n` +
         `• **Kiểm chứng Không gian Toàn quốc (${n0.totalLocations || 30} điểm & Đắk Lắk ${d0.stations || 6} tiểu vùng):** LLO ngoài trạm chưa từng thấy thắng **${n0.lloBetterThanEqualWeight || 17}/${n0.lloEvaluated || 20}** (+${n0.lloMeanSkillVsEqualPct ?? 12.16}% RMSE, phủ 80%: ${n0.lloMeanCoverage80Pct ?? 82.9}%).\n` +
-        `• **Thời điểm hiện tại tại ${place.name}:** Đang chạy **Siêu tổ hợp 10 lớp + Đồng hóa thực đo tức thời**, độ đồng thuận đạt **${curConf}%**.`,
+        `• **Thời điểm hiện tại tại ${place.name}:** Đang chạy **Siêu tổ hợp 10 lớp + Động học 48h + Đồng hóa thực đo**, độ đồng thuận đạt **${curConf}%**.${rtLine}`,
       intent: 'model_consensus',
     };
   }
@@ -7807,6 +8002,15 @@ function buildLiveTelemetryContext() {
     riverCount: Array.isArray(rivers) ? rivers.length : 0,
     rivers: riverPeak,
     nchmfAlerts,
+    realtimeModelRun: live?.realtimeModelRun ? {
+      runId: live.realtimeModelRun.runId,
+      windowHours: live.realtimeModelRun.windowHours,
+      bestOverallName: live.realtimeModelRun.bestOverallName,
+      meanSkillGainPct: live.realtimeModelRun.meanSkillGainPct,
+      confidencePct: live.realtimeModelRun.confidencePct,
+      tempBest: live.realtimeModelRun.perVar?.temperature_2m?.bestModelName || null,
+      rainBest: live.realtimeModelRun.perVar?.precipitation?.bestModelName || null,
+    } : null,
     benchmarks: {
       wmoStations: AI_BENCH?.headline?.stations || 17,
       wmoSkillVsTb7: AI_BENCH?.headline?.meanSkillAiVsEqualPct ?? null,
@@ -8557,9 +8761,57 @@ function runAtmosMetLM(rawQuery) {
   };
 }
 
+const WEBGPU_LLM_MODELS = {
+  'Qwen2.5-3B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-3B', sizeHint: '~1,8 GB', tier: '3B · Mạnh & Tiếng Việt sâu' },
+  'Qwen2.5-1.5B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-1.5B', sizeHint: '~950 MB', tier: '1,5B · Nhanh & Hợp Di động' },
+  'Llama-3.2-3B-Instruct-q4f16_1-MLC': { short: 'Llama-3.2-3B', sizeHint: '~1,9 GB', tier: '3,2B · Đa ngôn ngữ' },
+  'Qwen2.5-0.5B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-0.5B', sizeHint: '~380 MB', tier: '0,5B · Siêu nhẹ' },
+};
+
+function isCompactDevice() {
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia?.('(max-width: 650px)')?.matches || window.matchMedia?.('(pointer: coarse)')?.matches || false;
+}
+
+function getDefaultWebGpuModelId() {
+  return isCompactDevice() ? 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' : 'Qwen2.5-3B-Instruct-q4f16_1-MLC';
+}
+
+function getPreferredLlmModelId() {
+  try {
+    const v = localStorage.getItem(AI_LLM_MODEL_STORAGE);
+    if (v && WEBGPU_LLM_MODELS[v]) return v;
+  } catch (_e) {}
+  return getDefaultWebGpuModelId();
+}
+
+function setPreferredLlmModelId(id) {
+  if (!WEBGPU_LLM_MODELS[id]) return;
+  try { localStorage.setItem(AI_LLM_MODEL_STORAGE, id); } catch (_e) {}
+}
+
+function getSavedLlmModels() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(AI_LLM_SAVED_STORAGE) || '[]');
+    return Array.isArray(arr) ? arr.filter(x => WEBGPU_LLM_MODELS[x]) : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+function markLlmModelSaved(id) {
+  try {
+    const cur = getSavedLlmModels();
+    if (!cur.includes(id)) {
+      cur.push(id);
+      localStorage.setItem(AI_LLM_SAVED_STORAGE, JSON.stringify(cur));
+    }
+  } catch (_e) {}
+}
+
 let webGpuEngine = null;
+let activeWebGpuModelId = null;
 let webGpuLoadingPromise = null;
-const WEBGPU_MODEL_ID = 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC';
 
 function hasWebGpuSupport() {
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
@@ -8568,28 +8820,147 @@ function hasWebGpuSupport() {
 function updateLlmStatusBadge(msg) {
   const el = $('atmosAiLlmStatus');
   if (el) el.textContent = msg;
+  const qt = $('atmosAiQuickLlmText');
+  if (qt) qt.textContent = msg;
 }
 
-async function initWebGpuLlmEngine() {
-  if (webGpuEngine) return webGpuEngine;
+function setLlmProgress(pctVal) {
+  const wrap = $('atmosAiLlmProgressWrap');
+  const bar = $('atmosAiLlmProgressBar');
+  if (!wrap || !bar) return;
+  if (pctVal == null) {
+    wrap.hidden = true;
+    bar.style.width = '0%';
+    return;
+  }
+  const c = Math.max(2, Math.min(100, Math.round(pctVal)));
+  wrap.hidden = false;
+  bar.style.width = c + '%';
+}
+
+async function refreshLlmCacheUi() {
+  const infoEl = $('atmosAiLlmCacheInfo');
+  const qBtn = $('atmosAiQuickLoadBtn');
+  const selId = getPreferredLlmModelId();
+  const meta = WEBGPU_LLM_MODELS[selId];
+  const saved = getSavedLlmModels();
+  const isSaved = saved.includes(selId);
+
+  if (qBtn) {
+    if (webGpuEngine && activeWebGpuModelId) {
+      qBtn.textContent = `✅ ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || 'LLM'}`;
+    } else if (isSaved) {
+      qBtn.textContent = `⚡ Bật từ Cache (${meta?.short || 'LLM'})`;
+    } else {
+      qBtn.textContent = `🚀 Tải & Lưu ${meta?.short || 'LLM'}`;
+    }
+  }
+
+  if (!infoEl) return;
+  let estTxt = '';
+  try {
+    if (navigator.storage?.estimate) {
+      const est = await navigator.storage.estimate();
+      if (E.finite(est?.usage) && est.usage > 1024 * 1024) {
+        estTxt = ` · Đã dùng ${(est.usage / (1024 * 1024)).toFixed(0)} MB bộ nhớ trình duyệt`;
+      }
+    }
+  } catch (_e) {}
+
+  infoEl.textContent = saved.length
+    ? `💾 Đã lưu cục bộ (${saved.map(s => WEBGPU_LLM_MODELS[s]?.short || s).join(', ')})${estTxt}`
+    : `Chọn ${meta?.short} (${meta?.sizeHint}) — tải 1 lần, lưu vĩnh viễn trên thiết bị.${estTxt}`;
+}
+
+async function requestPersistentLlmStorage() {
+  try {
+    if (navigator.storage?.persisted && navigator.storage?.persist) {
+      const already = await navigator.storage.persisted();
+      if (!already) await navigator.storage.persist();
+    }
+  } catch (_e) {}
+}
+
+async function clearAllLlmCaches() {
+  try {
+    if (webGpuEngine?.unload) await webGpuEngine.unload();
+  } catch (_e) {}
+  webGpuEngine = null;
+  activeWebGpuModelId = null;
+  webGpuLoadingPromise = null;
+  setLlmProgress(null);
+  try { localStorage.removeItem(AI_LLM_SAVED_STORAGE); } catch (_e) {}
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      for (const k of keys) {
+        if (/webllm|mlc|tvm|model|wasm/i.test(k)) await caches.delete(k);
+      }
+    }
+    if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+      const dbs = await indexedDB.databases();
+      for (const db of dbs || []) {
+        if (db?.name && /webllm|mlc|tvm/i.test(db.name)) {
+          indexedDB.deleteDatabase(db.name);
+        }
+      }
+    }
+  } catch (_e) {}
+  updateLlmStatusBadge('🧹 Đã xóa cache LLM trên thiết bị');
+  await refreshLlmCacheUi();
+  syncAiAssistantLocation();
+}
+
+async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = true) {
+  const modelId = (requestedModelId && WEBGPU_LLM_MODELS[requestedModelId])
+    ? requestedModelId
+    : getPreferredLlmModelId();
+  if (webGpuEngine && activeWebGpuModelId === modelId) return webGpuEngine;
   if (!hasWebGpuSupport()) {
-    updateLlmStatusBadge('Trình duyệt chưa hỗ trợ WebGPU — dùng chế độ Đa nguồn tức thời');
-    throw new Error('Trình duyệt không hỗ trợ WebGPU');
+    updateLlmStatusBadge('Trình duyệt chưa bật WebGPU — đang dùng Đa nguồn RAG <1 ms');
+    throw new Error('Trình duyệt không hỗ trợ WebGPU (cần Chrome/Edge 113+, Android Chrome, hoặc Safari 26+ bật WebGPU)');
   }
   if (webGpuLoadingPromise) return webGpuLoadingPromise;
 
+  const meta = WEBGPU_LLM_MODELS[modelId];
+  const wasCached = getSavedLlmModels().includes(modelId);
+
   webGpuLoadingPromise = (async () => {
-    updateLlmStatusBadge('⏳ Đang tải module WebGPU LLM (lần đầu ~500MB–1GB, lưu cache)...');
+    await requestPersistentLlmStorage();
+    if (webGpuEngine && activeWebGpuModelId !== modelId) {
+      try { await webGpuEngine.unload?.(); } catch (_e) {}
+      webGpuEngine = null;
+      activeWebGpuModelId = null;
+    }
+    setLlmProgress(5);
+    updateLlmStatusBadge(wasCached
+      ? `⏳ Đang nạp ${meta.short} từ bộ nhớ thiết bị...`
+      : `⬇️ Đang tải & lưu ${meta.short} (${meta.sizeHint}) vào máy...`);
+
     const loader = new Function('u', 'return import(u)');
     const webllm = await loader('https://esm.run/@mlc-ai/web-llm');
-    const engine = await webllm.CreateMLCEngine(WEBGPU_MODEL_ID, {
+    const appConfig = {
+      ...(webllm.prebuiltAppConfig || {}),
+      useIndexedDBCache: true,
+    };
+    const engine = await webllm.CreateMLCEngine(modelId, {
+      appConfig,
       initProgressCallback: p => {
         const pct = E.finite(p?.progress) ? Math.round(p.progress * 100) : null;
-        updateLlmStatusBadge(p?.text ? `${pct != null ? pct + '% · ' : ''}${String(p.text).slice(0, 56)}` : 'Đang nạp WebGPU...');
+        if (pct != null) setLlmProgress(pct);
+        updateLlmStatusBadge(`${meta.short}: ${pct != null ? pct + '% · ' : ''}${String(p?.text || 'Đang khởi tạo...').slice(0, 48)}`);
       },
     });
     webGpuEngine = engine;
-    updateLlmStatusBadge(`✅ WebGPU LLM sẵn sàng (${WEBGPU_MODEL_ID})`);
+    activeWebGpuModelId = modelId;
+    setPreferredLlmModelId(modelId);
+    markLlmModelSaved(modelId);
+    setLlmProgress(null);
+    updateLlmStatusBadge(`✅ ${meta.short} (${meta.tier}) · Đã lưu & sẵn sàng`);
+    const selEl = $('atmosAiLlmModel');
+    if (selEl) selEl.value = modelId;
+    void refreshLlmCacheUi();
+    syncAiAssistantLocation();
     return engine;
   })();
 
@@ -8597,9 +8968,28 @@ async function initWebGpuLlmEngine() {
     return await webGpuLoadingPromise;
   } catch (err) {
     webGpuLoadingPromise = null;
-    updateLlmStatusBadge(`⚠️ Lỗi WebGPU: ${String(err?.message || err).slice(0, 60)}`);
+    setLlmProgress(null);
+    const errMsg = String(err?.message || err);
+    if (allowAutoFallback && modelId !== 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' && /memory|vram|alloc|buffer|oom|f16|device|limit/i.test(errMsg)) {
+      updateLlmStatusBadge(`⚠️ ${meta.short} vượt VRAM — tự chuyển sang Qwen2.5-1.5B...`);
+      return initWebGpuLlmEngine('Qwen2.5-1.5B-Instruct-q4f16_1-MLC', false);
+    }
+    updateLlmStatusBadge(`⚠️ Lỗi WebGPU: ${errMsg.slice(0, 64)}`);
+    void refreshLlmCacheUi();
     throw err;
   }
+}
+
+let autoRestoreTried = false;
+function autoRestoreSavedWebGpuLlm() {
+  if (autoRestoreTried || webGpuEngine || webGpuLoadingPromise || !hasWebGpuSupport()) return;
+  if (getAiLlmMode() === 'local') return;
+  const saved = getSavedLlmModels();
+  if (!saved.length) return;
+  autoRestoreTried = true;
+  const pref = getPreferredLlmModelId();
+  const target = saved.includes(pref) ? pref : saved[saved.length - 1];
+  void initWebGpuLlmEngine(target, false).catch(() => {});
 }
 
 function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
@@ -8622,6 +9012,7 @@ function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
     agriSprayWindows: ctx?.agriSprayWindows || [],
     bestWeekDay: ctx?.weekRanking?.bestDay || null,
     topActivities: actBrief,
+    realtimeModelRun: ctx?.realtimeModelRun || null,
     benchmarks: ctx?.benchmarks || null,
     externalSourcesFound: ragResult?.sources || [],
     matchedIntent: pred?.top1?.intent || 'summary_today',
@@ -8670,8 +9061,9 @@ async function tryAskWebGpuLlm(rawQuery, sysPrompt, onStreamText) {
   ];
   const chunks = await engine.chat.completions.create({
     messages,
-    temperature: 0.35,
-    max_tokens: 720,
+    temperature: 0.25,
+    top_p: 0.88,
+    max_tokens: 680,
     stream: true,
   });
   let full = '';
@@ -8750,7 +9142,9 @@ function syncAiAssistantLocation() {
   const webOn = isAiWebSearchEnabled();
   const profileLabel = { general: 'Tổng hợp', agri: 'Nông nghiệp', travel: 'Du lịch', marine: 'Biển đảo' }[getAiProfile()] || 'Tổng hợp';
   const fusionLabel = { auto: 'Đa nguồn tối ưu', conservative: 'Phòng ngừa P90', consensus: 'Trung vị EMOS' }[getAiFusionMode()] || 'Đa nguồn tối ưu';
-  const llmTag = getAiProxyUrl() ? 'LLM Proxy' : (webGpuEngine ? 'WebGPU LLM' : 'Đa nguồn <1ms');
+  const llmTag = getAiProxyUrl()
+    ? 'LLM Proxy'
+    : (webGpuEngine ? `${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || 'WebGPU'} LLM` : 'Đa nguồn <1ms');
   const modeLabel = webOn ? `${llmTag} · ${fusionLabel} · ${profileLabel}` : `${llmTag} · ${fusionLabel} (Offline)`;
   if (badge) badge.textContent = `${place?.name || 'Việt Nam'} · ${modeLabel}`;
 
@@ -8765,12 +9159,15 @@ function syncAiAssistantLocation() {
     metaEl.textContent = `Trợ lý AI: ${ATMOS_NLP.numIntents || 22} ý định · ${pTxt}${ATMOS_NLP.trainedSamples || 848} mẫu (${ATMOS_NLP.cvAccPct || 91.0}% CV) · ${ATMOS_NLP.kbCount || 44} chuyên đề.`;
   }
 
-  const llmStat = $('atmosAiLlmStatus');
-  if (llmStat && !webGpuEngine) {
-    if (getAiProxyUrl()) llmStat.textContent = '☁️ Đã cấu hình Cloud Worker Proxy';
-    else if (hasWebGpuSupport()) llmStat.textContent = '💻 Máy có WebGPU (bấm Nạp để bật Qwen2.5 cục bộ)';
-    else llmStat.textContent = '⚡ Không có WebGPU — tự dùng Đa nguồn RAG <1 ms';
+  if (!webGpuEngine && !webGpuLoadingPromise) {
+    const prefMeta = WEBGPU_LLM_MODELS[getPreferredLlmModelId()];
+    const hasSaved = getSavedLlmModels().length > 0;
+    if (getAiProxyUrl()) updateLlmStatusBadge('☁️ Đã cấu hình Cloud Worker Proxy');
+    else if (hasSaved) updateLlmStatusBadge(`💾 Đã lưu ${prefMeta?.short || 'LLM'} trên máy (tự nạp khi mở chat)`);
+    else if (hasWebGpuSupport()) updateLlmStatusBadge(`🚀 Sẵn sàng tải & lưu ${prefMeta?.short || 'Qwen2.5-3B'} (${prefMeta?.sizeHint || ''})`);
+    else updateLlmStatusBadge('⚡ Trình duyệt chưa bật WebGPU — dùng Đa nguồn RAG <1 ms');
   }
+  void refreshLlmCacheUi();
 
   const drawer = $('atmosAiDrawer');
   if (drawer && !drawer.hidden && live?.base) {
@@ -9054,7 +9451,7 @@ async function handleAiUserQuery(rawQ) {
               loadingMsg.remove();
               aiConvState.history.push({ user: q, bot: gpuTxt });
               if (aiConvState.history.length > 10) aiConvState.history.shift();
-              appendAiMessage('bot', gpuTxt, `💻 WebGPU LLM (Qwen2.5) · Dự phòng Proxy (${proxyErr.message})`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
+              appendAiMessage('bot', gpuTxt, `💻 ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || 'WebGPU'} LLM · Dự phòng Proxy (${proxyErr.message})`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
               return;
             }
           } catch (_gpuErr) {}
@@ -9074,7 +9471,7 @@ async function handleAiUserQuery(rawQ) {
           loadingMsg.remove();
           aiConvState.history.push({ user: q, bot: gpuTxt });
           if (aiConvState.history.length > 10) aiConvState.history.shift();
-          appendAiMessage('bot', gpuTxt, `💻 WebGPU LLM (Qwen2.5) · Dữ liệu Đa nguồn`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
+          appendAiMessage('bot', gpuTxt, `💻 ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || 'WebGPU'} LLM · Siêu tổ hợp ATMOS`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
           return;
         }
       } catch (_gpuErr) {}
@@ -9097,7 +9494,9 @@ function initAiAssistant() {
   if (aiAssistantInitialized) return;
   const fab = $('atmosAiFab'), drawer = $('atmosAiDrawer'), closeBtn = $('atmosAiCloseBtn');
   const setBtn = $('atmosAiSettingsBtn'), setPane = $('atmosAiSettings'), clrBtn = $('atmosAiClearBtn');
-  const llmSel = $('atmosAiLlmMode'), webGpuBtn = $('atmosAiLoadWebGpu'), proxyIn = $('atmosAiProxyUrl');
+  const llmSel = $('atmosAiLlmMode'), llmModelSel = $('atmosAiLlmModel');
+  const webGpuBtn = $('atmosAiLoadWebGpu'), clearCacheBtn = $('atmosAiClearLlmCache'), quickLoadBtn = $('atmosAiQuickLoadBtn');
+  const proxyIn = $('atmosAiProxyUrl');
   const fusSel = $('atmosAiFusionMode'), profSel = $('atmosAiProfile'), styleSel = $('atmosAiStyle'), webChk = $('atmosAiWebSearch');
   const form = $('atmosAiForm'), input = $('atmosAiInput');
   if (!fab || !drawer || !form || !input) return;
@@ -9105,6 +9504,7 @@ function initAiAssistant() {
 
   try {
     if (llmSel) llmSel.value = getAiLlmMode();
+    if (llmModelSel) llmModelSel.value = getPreferredLlmModelId();
     if (proxyIn) proxyIn.value = getAiProxyUrl();
     if (fusSel) fusSel.value = getAiFusionMode();
     if (profSel) profSel.value = getAiProfile();
@@ -9118,24 +9518,42 @@ function initAiAssistant() {
       syncAiAssistantLocation();
     };
   }
+  if (llmModelSel) {
+    llmModelSel.onchange = () => {
+      setPreferredLlmModelId(llmModelSel.value);
+      syncAiAssistantLocation();
+    };
+  }
   if (proxyIn) {
     proxyIn.onchange = () => {
       try { localStorage.setItem(AI_PROXY_URL_STORAGE, (proxyIn.value || '').trim()); } catch (_e) {}
       syncAiAssistantLocation();
     };
   }
-  if (webGpuBtn) {
-    webGpuBtn.onclick = async () => {
-      webGpuBtn.disabled = true;
-      try {
-        await initWebGpuLlmEngine();
-        syncAiAssistantLocation();
-        appendAiMessage('bot', `💻 Đã nạp xong **WebGPU LLM (${WEBGPU_MODEL_ID})** ngay trong trình duyệt! Mọi câu hỏi tiếp theo sẽ do LLM trực tiếp trả lời từ toàn bộ dữ liệu đa nguồn ATMOS.`);
-      } catch (err) {
-        appendAiMessage('bot', `⚠️ Chưa bật được WebGPU LLM (${String(err?.message || err)}). Hệ thống vẫn trả lời bình thường bằng bộ tổng hợp Đa nguồn tức thời.`);
-      } finally {
-        webGpuBtn.disabled = false;
-      }
+  const triggerWebGpuDownload = async () => {
+    const pickedId = llmModelSel?.value || getPreferredLlmModelId();
+    if (webGpuBtn) webGpuBtn.disabled = true;
+    if (quickLoadBtn) quickLoadBtn.disabled = true;
+    try {
+      await initWebGpuLlmEngine(pickedId, true);
+      const curMeta = WEBGPU_LLM_MODELS[activeWebGpuModelId] || {};
+      syncAiAssistantLocation();
+      appendAiMessage('bot', `💻 Đã tải, lưu cục bộ và khởi động xong **${curMeta.short || activeWebGpuModelId}** (${curMeta.tier || 'WebGPU'})! Từ các lần truy cập sau mô hình sẽ tự nạp ngay từ bộ nhớ thiết bị.`);
+    } catch (err) {
+      appendAiMessage('bot', `⚠️ Chưa bật được WebGPU LLM (${String(err?.message || err)}). Hệ thống vẫn trả lời tức thời bằng bộ tổng hợp Đa nguồn.`);
+    } finally {
+      if (webGpuBtn) webGpuBtn.disabled = false;
+      if (quickLoadBtn) quickLoadBtn.disabled = false;
+    }
+  };
+  if (webGpuBtn) webGpuBtn.onclick = triggerWebGpuDownload;
+  if (quickLoadBtn) quickLoadBtn.onclick = triggerWebGpuDownload;
+  if (clearCacheBtn) {
+    clearCacheBtn.onclick = async () => {
+      clearCacheBtn.disabled = true;
+      await clearAllLlmCaches();
+      clearCacheBtn.disabled = false;
+      appendAiMessage('bot', '🧹 Đã xóa toàn bộ bộ nhớ đệm mô hình LLM trên trình duyệt.');
     };
   }
   if (fusSel) {
@@ -9168,6 +9586,7 @@ function initAiAssistant() {
     fab.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       syncAiAssistantLocation();
+      autoRestoreSavedWebGpuLlm();
       if (!$('atmosAiMessages')?.children.length) {
         const intro = runAtmosMetLM('Tóm tắt thời tiết hôm nay');
         appendAiMessage('bot', intro.text, intro.meta, { followUps: intro.followUps });

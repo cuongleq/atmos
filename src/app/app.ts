@@ -2096,6 +2096,7 @@ async function loadAqi() {
       return `<div class="strip-cell" style="background:${b.color}22;border-top:3px solid ${b.color}" title="${lab}: AQI ${Math.round(v)} · ${b.label}"><span>${String(d.getHours()).padStart(2, '0')}h</span><strong>${Math.round(v)}</strong></div>`;
     }).join('');
     renderPracticalAndAdvice();
+    updateTopLiveStrip();
   } catch (e) {
     if (token !== aqiToken) return;
     $('aqiNow').innerHTML = `<p class="muted">Không tải được dữ liệu không khí: ${esc(e.message)}</p>`;
@@ -2716,6 +2717,18 @@ function renderForecast() {
   $('calibNote').textContent = found24 && !found24.pooled
     ? `Siêu tổ hợp 10 lớp tại ${place.name}${rtLabel}${hasNowObs ? ' · Đồng hóa thực đo' : ''} · Tin cậy ${accScore}%.`
     : `Siêu tổ hợp 10 lớp khu vực${rtLabel}${hasNowObs ? ' · Đồng hóa thực đo' : ''} · Tin cậy ${accScore}%.`;
+  updateTopLiveStrip();
+}
+
+function updateTopLiveStrip() {
+  if (!$('topLiveStrip') || !live?.base) return;
+  const c = live.base.current || {};
+  if ($('tlsPlace')) $('tlsPlace').textContent = `📍 ${place?.name || '—'}`;
+  if ($('tlsTemp')) $('tlsTemp').textContent = `🌡️ ${fmt(c.temperature_2m, 1)}°C · ${condition(c.weather_code)}`;
+  if ($('tlsRain')) $('tlsRain').textContent = `🌧️ 24h: ${$('rain24')?.textContent || '—'} mm (${$('probHeavy')?.textContent || '—'})`;
+  if ($('tlsWind')) $('tlsWind').textContent = `💨 ${fmt(c.wind_speed_10m, 0)} km/h`;
+  if ($('tlsAqi')) $('tlsAqi').textContent = latestAqi ? `🫁 AQI ${fmt(latestAqi.aqi, 0)} (${latestAqi.label})` : '🫁 AQI —';
+  if ($('tlsTime')) $('tlsTime').textContent = c.time ? `🕒 ${String(c.time).slice(11, 16)}` : 'Trực tiếp';
 }
 
 function beaufortDesc(kmh) {
@@ -6563,6 +6576,9 @@ function switchToTab(viewId) {
   if (viewId === 'activities') {
     renderActivityPlanner();
   }
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
 }
 
 function wireTabs() {
@@ -10118,6 +10134,12 @@ function initAiAssistant() {
 }
 
 export async function initApp() {
+  if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+    history.scrollRestoration = 'manual';
+  }
+  if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+    window.scrollTo(0, 0);
+  }
   // If embedded benchmark-data was not populated (e.g. dev mode), fetch ./benchmark.json
   if (!report.locations || !report.locations[0]?.tests?.length) {
     try {

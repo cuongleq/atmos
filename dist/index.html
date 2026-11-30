@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><meta name="format-detection" content="telephone=no"><meta name="description" content="Dự báo thời tiết đa tham số cho Việt Nam: 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS và dự báo xác suất đã được kiểm thử trên tập dữ liệu đóng băng."><meta name="theme-color" content="#0b1a33"><meta name="color-scheme" content="light"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"><meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:title" content="ATMOS · Dự báo thời tiết đa tham số"><meta property="og:description" content="Dự báo 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS kèm khoảng tin cậy, radar mưa, chất lượng không khí và bản tin NCHMF."><title>ATMOS · Phòng dự báo đa tham số</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101f2d'/%3E%3Cpath d='M14 45L32 14L50 45M22 34H42' fill='none' stroke='%23b5ee72' stroke-width='5'/%3E%3C/svg%3E"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><style>* { box-sizing: border-box }
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="mobile-web-app-capable" content="yes"><meta name="format-detection" content="telephone=no"><meta name="description" content="Dự báo thời tiết đa tham số cho Việt Nam: 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS và dự báo xác suất đã được kiểm thử trên tập dữ liệu đóng băng."><meta name="theme-color" content="#0b1a33"><meta name="color-scheme" content="light"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"><meta property="og:type" content="website"><meta property="og:locale" content="vi_VN"><meta property="og:title" content="ATMOS · Dự báo thời tiết đa tham số"><meta property="og:description" content="Dự báo 16 biến, 7 hệ thống mô hình, hiệu chỉnh EMOS kèm khoảng tin cậy, radar mưa, chất lượng không khí và bản tin NCHMF."><title>ATMOS · Phòng dự báo đa tham số</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23101f2d'/%3E%3Cpath d='M14 45L32 14L50 45M22 34H42' fill='none' stroke='%23b5ee72' stroke-width='5'/%3E%3C/svg%3E"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script><script>if('scrollRestoration' in history)history.scrollRestoration='manual';window.scrollTo(0,0);</script><style>* { box-sizing: border-box }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 'Segoe UI', Arial, sans-serif }
 /* ==== giao diện chuyên nghiệp (UI/UX) ==== */
 :root{
@@ -934,6 +934,15 @@ footer strong{color:#fff}
 @media(min-width:1024px){
   .practical-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:8px}
 }
+.top-live-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 12px;margin:0 0 8px;border-radius:11px;background:#fff;border:1px solid #e1e8f2;font-size:12.5px;color:var(--ink-2);box-shadow:0 1px 2px rgba(15,27,45,.04)}
+.top-live-strip .tls-item{display:inline-flex;align-items:center;gap:4px;font-weight:600;white-space:nowrap}
+.top-live-strip .tls-time{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap}
+@media(max-width:650px){
+  .top-live-strip{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:10px;padding:6px 10px;font-size:12px}
+  .top-live-strip::-webkit-scrollbar{display:none}
+  .top-live-strip .tls-time{margin-left:0}
+}
+
 
 
 
@@ -944,6 +953,7 @@ footer strong{color:#fff}
 <nav aria-label="Chức năng"><button class="tab active" data-view="forecast"><em class="tab-ico" aria-hidden="true">🌤️</em><i class="n">01</i><span>Dự báo</span></button><button class="tab" data-view="mass"><em class="tab-ico" aria-hidden="true">🌊</em><i class="n">02</i><span>Khối khí &amp; sông</span></button><button class="tab" data-view="news"><em class="tab-ico" aria-hidden="true">📰</em><i class="n">03</i><span>Tin tức</span></button><button class="tab" data-view="methods"><em class="tab-ico" aria-hidden="true">📐</em><i class="n">04</i><span>Phương pháp</span></button><button class="tab" data-view="disaster"><em class="tab-ico" aria-hidden="true">🛰️</em><i class="n">05</i><span>Bản đồ</span></button><button class="tab" data-view="activities"><em class="tab-ico" aria-hidden="true">🎯</em><i class="n">06</i><span>Hoạt động</span></button></nav>
 
 <section id="forecast" class="view">
+<div id="topLiveStrip" class="top-live-strip" role="region" aria-label="Thông tin thời tiết nhanh đầu trang"><span class="tls-item" id="tlsPlace">📍 Đang nạp vị trí…</span><span class="tls-item" id="tlsTemp">🌡️ —</span><span class="tls-item" id="tlsRain">🌧️ —</span><span class="tls-item" id="tlsWind">💨 —</span><span class="tls-item" id="tlsAqi">🫁 —</span><span class="tls-time" id="tlsTime">—</span></div>
 <div class="toolbar"><form id="searchForm"><label class="sr" for="search">Tìm xã, tỉnh, thành phố Việt Nam và thế giới</label><input id="search" placeholder="Tìm xã, tỉnh, thành phố…" autocomplete="off" required minlength="2"><button class="primary">Tìm</button></form><button id="geoBtn" class="secondary" title="Dùng vị trí GPS của thiết bị">📍 Vị trí</button><button id="refresh" class="secondary">🔄 Cập nhật</button><button id="exportForecast" class="secondary export-btn-opt" disabled>CSV</button></div>
 <p class="small geo-note-subtle" id="geoNote" role="status">Đang định vị thiết bị tức thời (GPS qua https:// hoặc vị trí mạng IP)…</p>
 <div id="searchResults" aria-live="polite"></div><div class="quick" id="quick"></div><div id="liveStatus" class="notice" role="status">Đang lấy dữ liệu dự báo…</div>
@@ -3430,6 +3440,7 @@ var AtmosApp = (() => {
         return `<div class="strip-cell" style="background:${b.color}22;border-top:3px solid ${b.color}" title="${lab}: AQI ${Math.round(v)} \xB7 ${b.label}"><span>${String(d.getHours()).padStart(2, "0")}h</span><strong>${Math.round(v)}</strong></div>`;
       }).join("");
       renderPracticalAndAdvice();
+      updateTopLiveStrip();
     } catch (e) {
       if (token !== aqiToken) return;
       $("aqiNow").innerHTML = `<p class="muted">Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u kh\xF4ng kh\xED: ${esc(e.message)}</p>`;
@@ -3986,6 +3997,17 @@ var AtmosApp = (() => {
     const rtLabel = rt?.windowHours >= 4 ? ` \xB7 L\u1EA7n ch\u1EA1y #${rt.runId} (${rt.windowHours}h th\u1EF1c \xB7 ${rt.bestOverallName || "\u0110a ngu\u1ED3n"})` : "";
     const hasNowObs = E.finite(c.temperature_2m);
     $("calibNote").textContent = found24 && !found24.pooled ? `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp t\u1EA1i ${place.name}${rtLabel}${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o" : ""} \xB7 Tin c\u1EADy ${accScore}%.` : `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp khu v\u1EF1c${rtLabel}${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o" : ""} \xB7 Tin c\u1EADy ${accScore}%.`;
+    updateTopLiveStrip();
+  }
+  function updateTopLiveStrip() {
+    if (!$("topLiveStrip") || !live?.base) return;
+    const c = live.base.current || {};
+    if ($("tlsPlace")) $("tlsPlace").textContent = `\u{1F4CD} ${place?.name || "\u2014"}`;
+    if ($("tlsTemp")) $("tlsTemp").textContent = `\u{1F321}\uFE0F ${fmt(c.temperature_2m, 1)}\xB0C \xB7 ${condition(c.weather_code)}`;
+    if ($("tlsRain")) $("tlsRain").textContent = `\u{1F327}\uFE0F 24h: ${$("rain24")?.textContent || "\u2014"} mm (${$("probHeavy")?.textContent || "\u2014"})`;
+    if ($("tlsWind")) $("tlsWind").textContent = `\u{1F4A8} ${fmt(c.wind_speed_10m, 0)} km/h`;
+    if ($("tlsAqi")) $("tlsAqi").textContent = latestAqi ? `\u{1FAC1} AQI ${fmt(latestAqi.aqi, 0)} (${latestAqi.label})` : "\u{1FAC1} AQI \u2014";
+    if ($("tlsTime")) $("tlsTime").textContent = c.time ? `\u{1F552} ${String(c.time).slice(11, 16)}` : "Tr\u1EF1c ti\u1EBFp";
   }
   function beaufortDesc(kmh) {
     if (!E.finite(kmh)) return "\u2014";
@@ -7418,6 +7440,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     });
     if (viewId === "activities") {
       renderActivityPlanner();
+    }
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
   }
   function wireTabs() {
@@ -10855,6 +10880,12 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     syncAiAssistantLocation();
   }
   async function initApp() {
+    if (typeof history !== "undefined" && "scrollRestoration" in history) {
+      history.scrollRestoration = "manual";
+    }
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
     if (!report.locations || !report.locations[0]?.tests?.length) {
       try {
         const r = await fetch("./benchmark.json", { cache: "no-cache" });

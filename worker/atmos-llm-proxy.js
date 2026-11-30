@@ -45,13 +45,19 @@ function buildChatMessages(systemPrompt, history, query) {
 
 export default {
   async fetch(request, env) {
-    const allowedOrigin = env.ALLOWED_ORIGIN || 'https://cuongleq.github.io';
+    const allowedList = String(env.ALLOWED_ORIGIN || 'https://atmos-vn.pages.dev,https://cuongleq.github.io')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const primaryOrigin = allowedList[0] || 'https://atmos-vn.pages.dev';
     const origin = request.headers.get('Origin') || '';
     const isLocalhost = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-    const corsOrigin = (origin === allowedOrigin || isLocalhost || allowedOrigin === '*') ? origin : allowedOrigin;
+    const isPagesPreview = /^https:\/\/[a-z0-9-]+\.atmos-vn\.pages\.dev$/i.test(origin);
+    const isAllowed = allowedList.includes('*') || allowedList.includes(origin) || isLocalhost || isPagesPreview;
+    const corsOrigin = (origin && isAllowed) ? origin : primaryOrigin;
 
     const corsHeaders = {
-      'Access-Control-Allow-Origin': corsOrigin || allowedOrigin,
+      'Access-Control-Allow-Origin': corsOrigin,
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
       'Vary': 'Origin',
@@ -70,7 +76,7 @@ export default {
       return jsonResp({ error: 'Method Not Allowed' }, 405);
     }
 
-    if (origin && origin !== allowedOrigin && !isLocalhost && allowedOrigin !== '*') {
+    if (origin && !isAllowed) {
       return jsonResp({ error: 'Origin not allowed' }, 403);
     }
 
@@ -116,7 +122,7 @@ export default {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${env.OPENROUTER_API_KEY}`,
-            'HTTP-Referer': allowedOrigin,
+            'HTTP-Referer': primaryOrigin,
             'X-Title': 'ATMOS Weather AI',
           },
           body: JSON.stringify({ model, messages, temperature: 0.3, max_tokens: 1024 }),

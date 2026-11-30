@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "atmos-llm-proxy",
+  "main": "atmos-llm-proxy.js",
+  "compatibility_date": "2026-11-30",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
+  },
+  "vars": {
+    "ALLOWED_ORIGIN": "https://atmos-vn.pages.dev,https://cuongleq.github.io"
+  }
+}

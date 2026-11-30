@@ -1956,6 +1956,7 @@ var AtmosApp = (() => {
         return `<div class="strip-cell" style="background:${b.color}22;border-top:3px solid ${b.color}" title="${lab}: AQI ${Math.round(v)} \xB7 ${b.label}"><span>${String(d.getHours()).padStart(2, "0")}h</span><strong>${Math.round(v)}</strong></div>`;
       }).join("");
       renderPracticalAndAdvice();
+      updateTopLiveStrip();
     } catch (e) {
       if (token !== aqiToken) return;
       $("aqiNow").innerHTML = `<p class="muted">Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u kh\xF4ng kh\xED: ${esc(e.message)}</p>`;
@@ -2512,6 +2513,17 @@ var AtmosApp = (() => {
     const rtLabel = rt?.windowHours >= 4 ? ` \xB7 L\u1EA7n ch\u1EA1y #${rt.runId} (${rt.windowHours}h th\u1EF1c \xB7 ${rt.bestOverallName || "\u0110a ngu\u1ED3n"})` : "";
     const hasNowObs = E.finite(c.temperature_2m);
     $("calibNote").textContent = found24 && !found24.pooled ? `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp t\u1EA1i ${place.name}${rtLabel}${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o" : ""} \xB7 Tin c\u1EADy ${accScore}%.` : `Si\xEAu t\u1ED5 h\u1EE3p 10 l\u1EDBp khu v\u1EF1c${rtLabel}${hasNowObs ? " \xB7 \u0110\u1ED3ng h\xF3a th\u1EF1c \u0111o" : ""} \xB7 Tin c\u1EADy ${accScore}%.`;
+    updateTopLiveStrip();
+  }
+  function updateTopLiveStrip() {
+    if (!$("topLiveStrip") || !live?.base) return;
+    const c = live.base.current || {};
+    if ($("tlsPlace")) $("tlsPlace").textContent = `\u{1F4CD} ${place?.name || "\u2014"}`;
+    if ($("tlsTemp")) $("tlsTemp").textContent = `\u{1F321}\uFE0F ${fmt(c.temperature_2m, 1)}\xB0C \xB7 ${condition(c.weather_code)}`;
+    if ($("tlsRain")) $("tlsRain").textContent = `\u{1F327}\uFE0F 24h: ${$("rain24")?.textContent || "\u2014"} mm (${$("probHeavy")?.textContent || "\u2014"})`;
+    if ($("tlsWind")) $("tlsWind").textContent = `\u{1F4A8} ${fmt(c.wind_speed_10m, 0)} km/h`;
+    if ($("tlsAqi")) $("tlsAqi").textContent = latestAqi ? `\u{1FAC1} AQI ${fmt(latestAqi.aqi, 0)} (${latestAqi.label})` : "\u{1FAC1} AQI \u2014";
+    if ($("tlsTime")) $("tlsTime").textContent = c.time ? `\u{1F552} ${String(c.time).slice(11, 16)}` : "Tr\u1EF1c ti\u1EBFp";
   }
   function beaufortDesc(kmh) {
     if (!E.finite(kmh)) return "\u2014";
@@ -5944,6 +5956,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     });
     if (viewId === "activities") {
       renderActivityPlanner();
+    }
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
   }
   function wireTabs() {
@@ -9381,6 +9396,12 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     syncAiAssistantLocation();
   }
   async function initApp() {
+    if (typeof history !== "undefined" && "scrollRestoration" in history) {
+      history.scrollRestoration = "manual";
+    }
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo(0, 0);
+    }
     if (!report.locations || !report.locations[0]?.tests?.length) {
       try {
         const r = await fetch("./benchmark.json", { cache: "no-cache" });

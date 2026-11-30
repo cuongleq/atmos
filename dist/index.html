@@ -1320,46 +1320,28 @@ footer strong{color:#fff}
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>⚡ Trợ lý AI (LLM Mạnh Lưu Cache · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div><strong>☁️ Trợ lý AI (Cloudflare Workers AI Online · 0 MB tải về)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng Online</span></div>
     <div id="atmosAiModelMeta" class="tiny">22 ý định · 17.346 tham số · 848 mẫu (91.0% CV) · 44 chuyên đề tri thức.</div>
     <div class="ai-settings-row">
-      <select id="atmosAiLlmMode" aria-label="Chế độ Mô hình Ngôn ngữ Lớn (LLM)">
-        <option value="hybrid" selected>🧠 Tự động: Proxy Đám mây → WebGPU LLM → Đa nguồn tức thời</option>
-        <option value="webgpu">💻 Ưu tiên WebGPU LLM lưu trong thiết bị (0-key)</option>
-        <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Hội thoại Đa nguồn RAG)</option>
+      <select id="atmosAiLlmMode" aria-label="Chế độ Trợ lý AI">
+        <option value="cloud" selected>☁️ Cloudflare Cloud AI Online (Qwen 27B · Không tải về máy)</option>
+        <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Đa nguồn Offline, không cần AI đám mây)</option>
       </select>
     </div>
     <div class="ai-settings-row">
-      <select id="atmosAiLlmModel" aria-label="Chọn mô hình cục bộ WebGPU hoặc WASM">
-        <option value="onnx-community/Qwen3.5-2B-ONNX" selected>🔥 Qwen3.5-2B (2 tỷ · Nhanh, Tiếng Việt chuẩn · Khuyên dùng PC)</option>
-        <option value="onnx-community/Qwen3.5-4B-ONNX">🚀 Qwen3.5-4B (4 tỷ · Suy luận sâu · WebGPU ≥4GB VRAM)</option>
-        <option value="onnx-community/Qwen3.5-0.8B-ONNX">📱 Qwen3.5-0.8B (0,8 tỷ · Siêu nhẹ · Hợp Android/iOS)</option>
-        <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">⚡ Qwen2.5-3B-MLC (3 tỷ · WebLLM tốc độ cao)</option>
-        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">⚡ Qwen2.5-1.5B-MLC (1,5 tỷ · WebLLM gọn nhẹ)</option>
-        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">🦙 Llama-3.2-3B-MLC (3,2 tỷ · Đa ngôn ngữ)</option>
+      <select id="atmosAiProxyModel" aria-label="Chọn mô hình AI đám mây">
+        <option value="auto" selected>🌟 Cloudflare Qwen 3.8 27B (Mặc định Online · 0-key)</option>
+        <option value="cf-llama-70b">🦙 Cloudflare Llama 3.3 70B Fast (Online · 0-key)</option>
+        <option value="cf-deepseek-flash">⚡ Cloudflare DeepSeek Flash (Online · 0-key)</option>
+        <option value="qwen3.5-plus">☁️ Qwen 3.5 Plus (Khi Worker gắn DashScope/OpenRouter)</option>
+        <option value="qwen3.5-flash">⚡ Qwen 3.5 Flash (Khi Worker gắn DashScope/OpenRouter)</option>
       </select>
     </div>
-    <div class="ai-settings-row ai-llm-bar">
-      <button type="button" id="atmosAiLoadWebGpu" class="secondary">⬇️ Tải &amp; Lưu mô hình LLM</button>
-      <button type="button" id="atmosAiClearLlmCache" class="secondary" title="Xóa mô hình LLM đã lưu trong bộ nhớ trình duyệt">🧹 Xóa cache LLM</button>
+    <div class="ai-settings-row">
+      <input id="atmosAiProxyUrl" type="url" placeholder="Mặc định: https://atmos-llm-proxy.xetulai-vn.workers.dev" autocomplete="off">
     </div>
-    <div id="atmosAiLlmProgressWrap" class="ai-llm-progress" hidden><div id="atmosAiLlmProgressBar" class="ai-llm-progress-bar"></div></div>
-    <div id="atmosAiLlmStatus" class="tiny">Tự động nhận diện WebGPU &amp; cache cục bộ</div>
+    <div id="atmosAiLlmStatus" class="tiny">☁️ Kết nối mặc định Cloudflare Workers AI Online</div>
     <div id="atmosAiLlmCacheInfo" class="tiny"></div>
-    <div class="ai-settings-row">
-      <input id="atmosAiProxyUrl" type="url" placeholder="URL Cloud Worker Proxy (tùy chọn, vd: https://.../chat)" autocomplete="off">
-    </div>
-    <div class="ai-settings-row">
-      <select id="atmosAiProxyModel" aria-label="Chọn preset mô hình Cloud Worker Proxy">
-        <option value="auto" selected>☁️ Proxy Preset: Tự động (theo cấu hình Worker)</option>
-        <option value="qwen3.5-plus">🌟 Qwen 3.5 Plus (Chủ lực 397B-A17B · DashScope / OpenRouter)</option>
-        <option value="qwen3.5-flash">⚡ Qwen 3.5 Flash (Tốc độ cực nhanh · DashScope / OpenRouter)</option>
-        <option value="qwen3.5-35b-a3b">🔥 Qwen 3.5 35B-A3B (MoE hiệu năng cao · Mã nguồn mở)</option>
-        <option value="qwen3.5-122b-a10b">🧠 Qwen 3.5 122B-A10B (MoE suy luận sâu)</option>
-        <option value="qwen3.5-27b">💪 Qwen 3.5 27B Dense</option>
-        <option value="qwen3.5-9b">⚙️ Qwen 3.5 9B Compact</option>
-      </select>
-    </div>
     <div class="ai-settings-row">
       <select id="atmosAiFusionMode" aria-label="Chiến lược tổng hợp đa nguồn">
         <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Siêu tổ hợp + Thời gian thực)</option>
@@ -1384,8 +1366,7 @@ footer strong{color:#fff}
     <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Tự tìm nguồn ngoài khi hệ thống chưa có (Open-Meteo, GloFAS, ERA5, Wikipedia, DDG)</label>
   </div>
   <div id="atmosAiQuickLlmBar" class="ai-quick-llm-bar">
-    <span id="atmosAiQuickLlmText" class="tiny">🧠 Đa nguồn tức thời (&lt;1 ms)</span>
-    <button type="button" id="atmosAiQuickLoadBtn" class="ai-quick-load-btn">🚀 Bật Qwen3.5</button>
+    <span id="atmosAiQuickLlmText" class="tiny">☁️ Cloudflare Cloud AI · Qwen Online (0 MB tải về máy)</span>
   </div>
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất">🎯 Tổng hợp đa nguồn &amp; chọn phương án tốt nhất</button>
@@ -7513,10 +7494,9 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   var AI_STYLE_STORAGE = "atmos-ai-style";
   var AI_FUSION_STORAGE = "atmos-ai-fusion-mode";
   var AI_LLM_MODE_STORAGE = "atmos-ai-llm-mode";
-  var AI_LLM_MODEL_STORAGE = "atmos-ai-llm-model";
-  var AI_LLM_SAVED_STORAGE = "atmos-ai-llm-saved-models";
   var AI_PROXY_URL_STORAGE = "atmos-ai-proxy-url";
   var AI_PROXY_MODEL_STORAGE = "atmos-ai-proxy-model";
+  var DEFAULT_CLOUD_AI_URL = "https://atmos-llm-proxy.xetulai-vn.workers.dev";
   var aiAssistantInitialized = false;
   var aiGreetedPlaceKey = null;
   var aiConvState = {
@@ -7532,20 +7512,24 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
   function getAiLlmMode() {
     try {
       const v = localStorage.getItem(AI_LLM_MODE_STORAGE);
-      if (v === "hybrid" || v === "webgpu" || v === "local") return v;
+      if (v === "local") return "local";
     } catch (_e) {
     }
-    return "hybrid";
+    return "cloud";
   }
   function getAiProxyUrl() {
     try {
-      return String(localStorage.getItem(AI_PROXY_URL_STORAGE) || "").trim();
+      const v = String(localStorage.getItem(AI_PROXY_URL_STORAGE) || "").trim();
+      if (/^https?:\/\//i.test(v)) return v;
     } catch (_e) {
-      return "";
     }
+    return DEFAULT_CLOUD_AI_URL;
   }
   var VALID_PROXY_PRESETS = /* @__PURE__ */ new Set([
     "auto",
+    "cf-qwen-27b",
+    "cf-llama-70b",
+    "cf-deepseek-flash",
     "qwen3.5-plus",
     "qwen3.5-flash",
     "qwen3.5-35b-a3b",
@@ -9706,10 +9690,10 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
 \u2022 **\u26A0\uFE0F C\u1EA7n tr\xE1nh / L\u01B0u \xFD:** ${avoidTxt}${alertLine}`;
     }
     if (intent === "greeting_help") {
-      return `\u26A1 **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI c\u1EE7a ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 NLP + " : ""}H\u1ED7 tr\u1EE3 LLM K\u1EBFt h\u1EE3p WebGPU / Proxy \u0110\xE1m m\xE2y, 100% kh\xF4ng c\u1EA7n d\xE1n key tr\xEAn tr\xECnh duy\u1EC7t):
+      return `\u2601\uFE0F **Xin ch\xE0o! T\xF4i l\xE0 Tr\u1EE3 l\xFD AI c\u1EE7a ATMOS** (${ATMOS_NLP?.parameterCount ? ATMOS_NLP.parameterCount.toLocaleString("vi-VN") + " tham s\u1ED1 NLP + " : ""}Ch\u1EA1y m\u1EB7c \u0111\u1ECBnh tr\u1EF1c tuy\u1EBFn tr\xEAn Cloudflare Workers AI Qwen 27B, 0 MB t\u1EA3i v\u1EC1 m\xE1y & 0-key tr\xEAn tr\xECnh duy\u1EC7t):
 \u2022 **T\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n & Ch\u1EA5m \u0111i\u1EC3m 18 Ho\u1EA1t \u0111\u1ED9ng:** H\u1EE3p nh\u1EA5t 7 m\xF4 h\xECnh v\u1EADt l\xFD + AI AIFS + AI Hybrid 30 \u0111i\u1EC3m + EMOS + CAMS + GloFAS + NCHMF, t\u1EF1 \u0111\xE1nh gi\xE1 ngu\u1ED3n l\u1EC7ch chu\u1EA9n v\xE0 ch\u1EA5m \u0111i\u1EC3m Th\u1EC3 thao, S\u1EE9c kh\u1ECFe, Du l\u1ECBch, N\xF4ng nghi\u1EC7p, Bi\u1EC3n/C\xE2u c\xE1, Nh\xE0 c\u1EEDa/X\xE2y d\u1EF1ng.
 \u2022 **Hi\u1EC3u ng\u1EEF c\u1EA3nh t\u1EF1 nhi\xEAn:** ${ATMOS_NLP?.numIntents || 22} nh\xF3m \xFD \u0111\u1ECBnh (${ATMOS_NLP?.trainedSamples || 848} m\u1EABu \xB7 ${ATMOS_NLP?.cvAccPct || 91}% CV) + **${ATMOS_NLP?.kbCount || 44} chuy\xEAn \u0111\u1EC1 tri th\u1EE9c kh\xED t\u01B0\u1EE3ng\u2013\u0111\u1EDDi s\u1ED1ng**.
-\u2022 **T\u01B0\u01A1ng t\xE1c LLM linh ho\u1EA1t:** V\xE0o **\u2699\uFE0F** \u0111\u1EC3 b\u1EADt **WebGPU LLM (Qwen2.5)** ch\u1EA1y c\u1EE5c b\u1ED9 ho\u1EB7c g\u1EAFn URL **Cloud Worker Proxy**, ho\u1EB7c d\xF9ng ch\u1EBF \u0111\u1ED9 \u0111a ngu\u1ED3n (<1 ms) tr\u1EF1c ti\u1EBFp.
+\u2022 **Ch\u1EA1y \u0111\xE1m m\xE2y t\u1EE9c th\xEC:** V\xE0o **\u2699\uFE0F** \u0111\u1EC3 chuy\u1EC3n gi\u1EEFa **Cloudflare Qwen 27B / Llama 70B / DeepSeek** ho\u1EB7c ch\u1EBF \u0111\u1ED9 **\u0110a ngu\u1ED3n Offline (<1 ms)**.
 \u2022 \u0110\u1ECBa \u0111i\u1EC3m \u0111ang xem: **${p.name}** (${fmt(cur.tempC, 1)}\xB0C \xB7 ${cur.condition} \xB7 Tin c\u1EADy \u0111a ngu\u1ED3n ${ctx.fusion?.confidencePct || "\u2014"}%).`;
     }
     const winSummary = winStats ? `
@@ -9930,14 +9914,6 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
       followUps: buildFollowUpChips(primary, ctx)
     };
   }
-  var WEBGPU_LLM_MODELS = {
-    "onnx-community/Qwen3.5-2B-ONNX": { short: "Qwen3.5-2B", sizeHint: "~1,4 GB", tier: "2B \xB7 Qwen 3.5 ONNX", backend: "transformers" },
-    "onnx-community/Qwen3.5-4B-ONNX": { short: "Qwen3.5-4B", sizeHint: "~2,6 GB", tier: "4B \xB7 Qwen 3.5 S\xE2u", backend: "transformers" },
-    "onnx-community/Qwen3.5-0.8B-ONNX": { short: "Qwen3.5-0.8B", sizeHint: "~600 MB", tier: "0,8B \xB7 Qwen 3.5 Nh\u1EB9", backend: "transformers" },
-    "Qwen2.5-3B-Instruct-q4f16_1-MLC": { short: "Qwen2.5-3B", sizeHint: "~1,8 GB", tier: "3B \xB7 WebLLM", backend: "webllm" },
-    "Qwen2.5-1.5B-Instruct-q4f16_1-MLC": { short: "Qwen2.5-1.5B", sizeHint: "~950 MB", tier: "1,5B \xB7 WebLLM", backend: "webllm" },
-    "Llama-3.2-3B-Instruct-q4f16_1-MLC": { short: "Llama-3.2-3B", sizeHint: "~1,9 GB", tier: "3,2B \xB7 WebLLM", backend: "webllm" }
-  };
   function stripLlmThinkTags(text) {
     let s = String(text || "");
     s = s.replace(/<think>[\s\S]*?<\/think>/gi, "");
@@ -9945,273 +9921,11 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     if (openIdx >= 0) s = s.slice(0, openIdx);
     return s.replace(/^[\s\S]*?<\/think>/i, "").trim();
   }
-  function isCompactDevice() {
-    if (typeof window === "undefined") return false;
-    return window.matchMedia?.("(max-width: 650px)")?.matches || window.matchMedia?.("(pointer: coarse)")?.matches || false;
-  }
-  function getDefaultWebGpuModelId() {
-    return isCompactDevice() ? "onnx-community/Qwen3.5-0.8B-ONNX" : "onnx-community/Qwen3.5-2B-ONNX";
-  }
-  function getPreferredLlmModelId() {
-    try {
-      const v = localStorage.getItem(AI_LLM_MODEL_STORAGE);
-      if (v && WEBGPU_LLM_MODELS[v]) return v;
-    } catch (_e) {
-    }
-    return getDefaultWebGpuModelId();
-  }
-  function setPreferredLlmModelId(id) {
-    if (!WEBGPU_LLM_MODELS[id]) return;
-    try {
-      localStorage.setItem(AI_LLM_MODEL_STORAGE, id);
-    } catch (_e) {
-    }
-  }
-  function getSavedLlmModels() {
-    try {
-      const arr = JSON.parse(localStorage.getItem(AI_LLM_SAVED_STORAGE) || "[]");
-      return Array.isArray(arr) ? arr.filter((x) => WEBGPU_LLM_MODELS[x]) : [];
-    } catch (_e) {
-      return [];
-    }
-  }
-  function markLlmModelSaved(id) {
-    try {
-      const cur = getSavedLlmModels();
-      if (!cur.includes(id)) {
-        cur.push(id);
-        localStorage.setItem(AI_LLM_SAVED_STORAGE, JSON.stringify(cur));
-      }
-    } catch (_e) {
-    }
-  }
-  var webGpuEngine = null;
-  var activeWebGpuModelId = null;
-  var webGpuLoadingPromise = null;
-  function hasWebGpuSupport() {
-    return typeof navigator !== "undefined" && "gpu" in navigator;
-  }
   function updateLlmStatusBadge(msg) {
     const el = $("atmosAiLlmStatus");
     if (el) el.textContent = msg;
     const qt = $("atmosAiQuickLlmText");
     if (qt) qt.textContent = msg;
-  }
-  function setLlmProgress(pctVal) {
-    const wrap = $("atmosAiLlmProgressWrap");
-    const bar = $("atmosAiLlmProgressBar");
-    if (!wrap || !bar) return;
-    if (pctVal == null) {
-      wrap.hidden = true;
-      bar.style.width = "0%";
-      return;
-    }
-    const c = Math.max(2, Math.min(100, Math.round(pctVal)));
-    wrap.hidden = false;
-    bar.style.width = c + "%";
-  }
-  async function refreshLlmCacheUi() {
-    const infoEl = $("atmosAiLlmCacheInfo");
-    const qBtn = $("atmosAiQuickLoadBtn");
-    const selId = getPreferredLlmModelId();
-    const meta = WEBGPU_LLM_MODELS[selId];
-    const saved = getSavedLlmModels();
-    const isSaved = saved.includes(selId);
-    if (qBtn) {
-      if (webGpuEngine && activeWebGpuModelId) {
-        qBtn.textContent = `\u2705 ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || "LLM"}`;
-      } else if (isSaved) {
-        qBtn.textContent = `\u26A1 B\u1EADt t\u1EEB Cache (${meta?.short || "LLM"})`;
-      } else {
-        qBtn.textContent = `\u{1F680} T\u1EA3i & L\u01B0u ${meta?.short || "LLM"}`;
-      }
-    }
-    if (!infoEl) return;
-    let estTxt = "";
-    try {
-      if (navigator.storage?.estimate) {
-        const est = await navigator.storage.estimate();
-        if (E.finite(est?.usage) && est.usage > 1024 * 1024) {
-          estTxt = ` \xB7 \u0110\xE3 d\xF9ng ${(est.usage / (1024 * 1024)).toFixed(0)} MB b\u1ED9 nh\u1EDB tr\xECnh duy\u1EC7t`;
-        }
-      }
-    } catch (_e) {
-    }
-    infoEl.textContent = saved.length ? `\u{1F4BE} \u0110\xE3 l\u01B0u c\u1EE5c b\u1ED9 (${saved.map((s) => WEBGPU_LLM_MODELS[s]?.short || s).join(", ")})${estTxt}` : `Ch\u1ECDn ${meta?.short} (${meta?.sizeHint}) \u2014 t\u1EA3i 1 l\u1EA7n, l\u01B0u v\u0129nh vi\u1EC5n tr\xEAn thi\u1EBFt b\u1ECB.${estTxt}`;
-  }
-  async function requestPersistentLlmStorage() {
-    try {
-      if (navigator.storage?.persisted && navigator.storage?.persist) {
-        const already = await navigator.storage.persisted();
-        if (!already) await navigator.storage.persist();
-      }
-    } catch (_e) {
-    }
-  }
-  async function clearAllLlmCaches() {
-    try {
-      if (webGpuEngine?.unload) await webGpuEngine.unload();
-    } catch (_e) {
-    }
-    webGpuEngine = null;
-    activeWebGpuModelId = null;
-    webGpuLoadingPromise = null;
-    setLlmProgress(null);
-    try {
-      localStorage.removeItem(AI_LLM_SAVED_STORAGE);
-    } catch (_e) {
-    }
-    try {
-      if (typeof caches !== "undefined") {
-        const keys = await caches.keys();
-        for (const k of keys) {
-          if (/webllm|mlc|tvm|model|wasm|transformers|onnx|huggingface/i.test(k)) await caches.delete(k);
-        }
-      }
-      if (typeof indexedDB !== "undefined" && typeof indexedDB.databases === "function") {
-        const dbs = await indexedDB.databases();
-        for (const db of dbs || []) {
-          if (db?.name && /webllm|mlc|tvm|transformers|onnx/i.test(db.name)) {
-            indexedDB.deleteDatabase(db.name);
-          }
-        }
-      }
-    } catch (_e) {
-    }
-    updateLlmStatusBadge("\u{1F9F9} \u0110\xE3 x\xF3a cache LLM tr\xEAn thi\u1EBFt b\u1ECB");
-    await refreshLlmCacheUi();
-    syncAiAssistantLocation();
-  }
-  async function loadTransformersModule() {
-    const loader = new Function("u", "return import(u)");
-    try {
-      return await loader("https://cdn.jsdelivr.net/npm/@huggingface/transformers@4");
-    } catch (_e) {
-      return loader("https://esm.run/@huggingface/transformers");
-    }
-  }
-  async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = true) {
-    const modelId = requestedModelId && WEBGPU_LLM_MODELS[requestedModelId] ? requestedModelId : getPreferredLlmModelId();
-    if (webGpuEngine && activeWebGpuModelId === modelId) return webGpuEngine;
-    const meta = WEBGPU_LLM_MODELS[modelId];
-    const isTransformers = meta?.backend === "transformers";
-    if (!isTransformers && !hasWebGpuSupport()) {
-      updateLlmStatusBadge("Tr\xECnh duy\u1EC7t ch\u01B0a b\u1EADt WebGPU \u2014 \u0111ang d\xF9ng \u0110a ngu\u1ED3n RAG <1 ms (ho\u1EB7c ch\u1ECDn Qwen3.5 ONNX)");
-      throw new Error("M\xF4 h\xECnh WebLLM c\u1EA7n tr\xECnh duy\u1EC7t b\u1EADt WebGPU (ho\u1EB7c ch\u1ECDn Qwen3.5 ONNX \u0111\u1EC3 t\u1EF1 d\u1EF1 ph\xF2ng WASM)");
-    }
-    if (webGpuLoadingPromise) return webGpuLoadingPromise;
-    const wasCached = getSavedLlmModels().includes(modelId);
-    webGpuLoadingPromise = (async () => {
-      await requestPersistentLlmStorage();
-      if (webGpuEngine && activeWebGpuModelId !== modelId) {
-        try {
-          await webGpuEngine.unload?.();
-        } catch (_e) {
-        }
-        webGpuEngine = null;
-        activeWebGpuModelId = null;
-      }
-      setLlmProgress(5);
-      updateLlmStatusBadge(wasCached ? `\u23F3 \u0110ang n\u1EA1p ${meta.short} t\u1EEB b\u1ED9 nh\u1EDB thi\u1EBFt b\u1ECB...` : `\u2B07\uFE0F \u0110ang t\u1EA3i & l\u01B0u ${meta.short} (${meta.sizeHint}) v\xE0o m\xE1y...`);
-      if (isTransformers) {
-        const tf = await loadTransformersModule();
-        if (tf?.env) {
-          tf.env.useBrowserCache = true;
-          tf.env.allowLocalModels = false;
-        }
-        const device = hasWebGpuSupport() ? "webgpu" : "wasm";
-        const filePcts = /* @__PURE__ */ new Map();
-        const onProg = (p) => {
-          if (p?.file && E.finite(p?.progress)) filePcts.set(p.file, p.progress);
-          const vals = Array.from(filePcts.values());
-          const pct2 = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : E.finite(p?.progress) ? Math.round(p.progress) : null;
-          if (pct2 != null) setLlmProgress(pct2);
-          const fName = p?.file ? String(p.file).split("/").pop() : p?.status || "\u0110ang kh\u1EDFi t\u1EA1o...";
-          updateLlmStatusBadge(`${meta.short} (${device.toUpperCase()}): ${pct2 != null ? pct2 + "% \xB7 " : ""}${String(fName).slice(0, 36)}`);
-        };
-        const processor = tf.AutoProcessor ? await tf.AutoProcessor.from_pretrained(modelId, { progress_callback: onProg }) : await tf.AutoTokenizer.from_pretrained(modelId, { progress_callback: onProg });
-        const ModelCls = tf.Qwen3_5ForConditionalGeneration || tf.AutoModelForImageTextToText || tf.AutoModelForCausalLM;
-        if (!ModelCls) throw new Error("Phi\xEAn b\u1EA3n Transformers.js ch\u01B0a n\u1EA1p \u0111\u01B0\u1EE3c l\u1EDBp m\xF4 h\xECnh Qwen3.5");
-        const model = await ModelCls.from_pretrained(modelId, {
-          device,
-          dtype: {
-            embed_tokens: "q4",
-            vision_encoder: "q4",
-            decoder_model_merged: "q4"
-          },
-          progress_callback: onProg
-        });
-        webGpuEngine = {
-          kind: "transformers",
-          tf,
-          processor,
-          model,
-          device,
-          unload: () => model?.dispose?.()
-        };
-      } else {
-        const loader = new Function("u", "return import(u)");
-        const webllm = await loader("https://esm.run/@mlc-ai/web-llm");
-        const appConfig = {
-          ...webllm.prebuiltAppConfig || {},
-          useIndexedDBCache: true
-        };
-        const engine = await webllm.CreateMLCEngine(modelId, {
-          appConfig,
-          initProgressCallback: (p) => {
-            const pct2 = E.finite(p?.progress) ? Math.round(p.progress * 100) : null;
-            if (pct2 != null) setLlmProgress(pct2);
-            updateLlmStatusBadge(`${meta.short}: ${pct2 != null ? pct2 + "% \xB7 " : ""}${String(p?.text || "\u0110ang kh\u1EDFi t\u1EA1o...").slice(0, 48)}`);
-          }
-        });
-        webGpuEngine = {
-          kind: "webllm",
-          engine,
-          unload: () => engine?.unload?.()
-        };
-      }
-      activeWebGpuModelId = modelId;
-      setPreferredLlmModelId(modelId);
-      markLlmModelSaved(modelId);
-      setLlmProgress(null);
-      updateLlmStatusBadge(`\u2705 ${meta.short} (${meta.tier}) \xB7 \u0110\xE3 l\u01B0u & s\u1EB5n s\xE0ng`);
-      const selEl = $("atmosAiLlmModel");
-      if (selEl) selEl.value = modelId;
-      void refreshLlmCacheUi();
-      syncAiAssistantLocation();
-      return webGpuEngine;
-    })();
-    try {
-      return await webGpuLoadingPromise;
-    } catch (err) {
-      webGpuLoadingPromise = null;
-      setLlmProgress(null);
-      const errMsg = String(err?.message || err);
-      if (allowAutoFallback && /memory|vram|alloc|buffer|oom|f16|device|limit/i.test(errMsg)) {
-        const fallbackId = isTransformers ? "onnx-community/Qwen3.5-0.8B-ONNX" : "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
-        if (modelId !== fallbackId) {
-          updateLlmStatusBadge(`\u26A0\uFE0F ${meta.short} v\u01B0\u1EE3t VRAM \u2014 t\u1EF1 chuy\u1EC3n sang ${WEBGPU_LLM_MODELS[fallbackId]?.short || fallbackId}...`);
-          return initWebGpuLlmEngine(fallbackId, false);
-        }
-      }
-      updateLlmStatusBadge(`\u26A0\uFE0F L\u1ED7i WebGPU: ${errMsg.slice(0, 64)}`);
-      void refreshLlmCacheUi();
-      throw err;
-    }
-  }
-  var autoRestoreTried = false;
-  function autoRestoreSavedWebGpuLlm() {
-    if (autoRestoreTried || webGpuEngine || webGpuLoadingPromise) return;
-    if (getAiLlmMode() === "local") return;
-    const saved = getSavedLlmModels();
-    if (!saved.length) return;
-    const pref = getPreferredLlmModelId();
-    const target = saved.includes(pref) ? pref : saved[saved.length - 1];
-    const isTf = WEBGPU_LLM_MODELS[target]?.backend === "transformers";
-    if (!isTf && !hasWebGpuSupport()) return;
-    autoRestoreTried = true;
-    void initWebGpuLlmEngine(target, false).catch(() => {
-    });
   }
   function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
     const p = ctx?.place || {};
@@ -10252,7 +9966,7 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     const res = await fetch(proxyUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: timeoutSignal(18e3),
+      signal: timeoutSignal(25e3),
       body: JSON.stringify({
         query: rawQuery,
         systemPrompt: sysPrompt,
@@ -10264,76 +9978,7 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     if (!res.ok || !j?.text) {
       throw new Error(j?.error || `Proxy HTTP ${res.status}`);
     }
-    return { text: stripLlmThinkTags(j.text), model: j.model || "Cloud LLM" };
-  }
-  async function tryAskWebGpuLlm(rawQuery, sysPrompt, onStreamText) {
-    const eng = await initWebGpuLlmEngine();
-    const messages = [
-      { role: "system", content: sysPrompt },
-      ...aiConvState.history.slice(-4).flatMap((h) => h?.user && h?.bot ? [{ role: "user", content: h.user }, { role: "assistant", content: String(h.bot).slice(0, 600) }] : []),
-      { role: "user", content: rawQuery }
-    ];
-    if (eng?.kind === "transformers") {
-      const { tf, processor, model } = eng;
-      let promptText;
-      try {
-        promptText = processor.apply_chat_template(messages, {
-          tokenize: false,
-          add_generation_prompt: true,
-          enable_thinking: false
-        });
-      } catch (_e) {
-        promptText = processor.apply_chat_template(messages, {
-          tokenize: false,
-          add_generation_prompt: true
-        });
-      }
-      const inputs = typeof processor === "function" ? await processor(promptText) : await processor.tokenizer(promptText, { return_tensors: "pt" });
-      let rawAcc = "";
-      const tok = processor.tokenizer || processor;
-      const streamer = tf?.TextStreamer ? new tf.TextStreamer(tok, {
-        skip_prompt: true,
-        skip_special_tokens: true,
-        callback_function: (chunk) => {
-          if (!chunk) return;
-          rawAcc += chunk;
-          const clean = stripLlmThinkTags(rawAcc);
-          if (clean && onStreamText) onStreamText(clean);
-        }
-      }) : void 0;
-      const outputs = await model.generate({
-        ...inputs,
-        max_new_tokens: 512,
-        do_sample: true,
-        temperature: 0.25,
-        top_p: 0.88,
-        ...streamer ? { streamer } : {}
-      });
-      if (!rawAcc && typeof processor?.batch_decode === "function" && outputs) {
-        const promptLen = inputs?.input_ids?.dims?.at?.(-1) ?? 0;
-        const sliced = typeof outputs.slice === "function" ? outputs.slice(null, [promptLen, null]) : outputs;
-        rawAcc = (processor.batch_decode(sliced, { skip_special_tokens: true }) || [""])[0];
-      }
-      return stripLlmThinkTags(rawAcc);
-    }
-    const rawEngine = eng?.engine || eng;
-    const chunks = await rawEngine.chat.completions.create({
-      messages,
-      temperature: 0.25,
-      top_p: 0.88,
-      max_tokens: 680,
-      stream: true
-    });
-    let full = "";
-    for await (const chunk of chunks) {
-      const delta = chunk?.choices?.[0]?.delta?.content || "";
-      if (delta) {
-        full += delta;
-        const clean = stripLlmThinkTags(full);
-        if (clean && onStreamText) onStreamText(clean);
-      }
-    }
-    return stripLlmThinkTags(full);
+    return { text: stripLlmThinkTags(j.text), model: j.model || "Cloudflare Qwen", provider: j.provider || "Cloudflare Workers AI" };
   }
   function appendAiMessage(role, text, meta = "", opts = {}) {
     const box = $("atmosAiMessages");
@@ -10393,27 +10038,34 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     const profileLabel = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" }[getAiProfile()] || "T\u1ED5ng h\u1EE3p";
     const fusionLabel = { auto: "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u", conservative: "Ph\xF2ng ng\u1EEBa P90", consensus: "Trung v\u1ECB EMOS" }[getAiFusionMode()] || "\u0110a ngu\u1ED3n t\u1ED1i \u01B0u";
     const proxyPreset = getAiProxyModel();
-    const llmTag = getAiProxyUrl() ? proxyPreset !== "auto" ? `Cloud ${proxyPreset}` : "LLM Proxy" : webGpuEngine ? `${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || "WebGPU"} LLM` : "\u0110a ngu\u1ED3n <1ms";
+    const isCloud = getAiLlmMode() !== "local";
+    const presetLabelMap = {
+      "auto": "Cloudflare Qwen 27B",
+      "cf-qwen-27b": "Cloudflare Qwen 27B",
+      "cf-llama-70b": "Cloudflare Llama 70B",
+      "cf-deepseek-flash": "Cloudflare DeepSeek"
+    };
+    const llmTag = isCloud ? presetLabelMap[proxyPreset] || `Cloud ${proxyPreset}` : "\u0110a ngu\u1ED3n Offline <1ms";
     const modeLabel = webOn ? `${llmTag} \xB7 ${fusionLabel} \xB7 ${profileLabel}` : `${llmTag} \xB7 ${fusionLabel} (Offline)`;
     if (badge) badge.textContent = `${place?.name || "Vi\u1EC7t Nam"} \xB7 ${modeLabel}`;
     const keyStat = $("atmosAiKeyStatus");
     if (keyStat) {
-      keyStat.textContent = webOn ? `\u26A1 ${llmTag} \xB7 Tr\u1EF1c tuy\u1EBFn 0-key` : `\u26A1 ${llmTag} \xB7 Offline`;
+      keyStat.textContent = isCloud ? `\u2601\uFE0F ${llmTag} \xB7 Online 0-key` : `\u26A1 ${llmTag}`;
     }
     const metaEl = $("atmosAiModelMeta");
     if (metaEl && ATMOS_NLP && !ATMOS_NLP.stub) {
       const pTxt = ATMOS_NLP.parameterCount ? `${ATMOS_NLP.parameterCount.toLocaleString("vi-VN")} tham s\u1ED1 \xB7 ` : "";
       metaEl.textContent = `Tr\u1EE3 l\xFD AI: ${ATMOS_NLP.numIntents || 22} \xFD \u0111\u1ECBnh \xB7 ${pTxt}${ATMOS_NLP.trainedSamples || 848} m\u1EABu (${ATMOS_NLP.cvAccPct || 91}% CV) \xB7 ${ATMOS_NLP.kbCount || 44} chuy\xEAn \u0111\u1EC1.`;
     }
-    if (!webGpuEngine && !webGpuLoadingPromise) {
-      const prefMeta = WEBGPU_LLM_MODELS[getPreferredLlmModelId()];
-      const hasSaved = getSavedLlmModels().length > 0;
-      if (getAiProxyUrl()) updateLlmStatusBadge(`\u2601\uFE0F Cloud Worker Proxy${proxyPreset !== "auto" ? ` (${proxyPreset})` : ""}`);
-      else if (hasSaved) updateLlmStatusBadge(`\u{1F4BE} \u0110\xE3 l\u01B0u ${prefMeta?.short || "Qwen3.5"} tr\xEAn m\xE1y (t\u1EF1 n\u1EA1p khi m\u1EDF chat)`);
-      else if (hasWebGpuSupport() || prefMeta?.backend === "transformers") updateLlmStatusBadge(`\u{1F680} S\u1EB5n s\xE0ng t\u1EA3i & l\u01B0u ${prefMeta?.short || "Qwen3.5-2B"} (${prefMeta?.sizeHint || ""})`);
-      else updateLlmStatusBadge("\u26A1 Tr\xECnh duy\u1EC7t ch\u01B0a b\u1EADt WebGPU \u2014 d\xF9ng \u0110a ngu\u1ED3n RAG <1 ms");
+    if (isCloud) {
+      updateLlmStatusBadge(`\u2601\uFE0F ${llmTag} Online (0 MB t\u1EA3i v\u1EC1 m\xE1y)`);
+    } else {
+      updateLlmStatusBadge("\u26A1 Ch\u1EBF \u0111\u1ED9 \u0110a ngu\u1ED3n Offline (<1 ms)");
     }
-    void refreshLlmCacheUi();
+    const cacheInfoEl = $("atmosAiLlmCacheInfo");
+    if (cacheInfoEl) {
+      cacheInfoEl.textContent = "Ch\u1EA1y tr\u1EF1c tuy\u1EBFn tr\xEAn h\u1EA1 t\u1EA7ng Cloudflare GPU \u2014 kh\xF4ng t\u1EA3i m\xF4 h\xECnh v\u1EC1 thi\u1EBFt b\u1ECB.";
+    }
     const drawer = $("atmosAiDrawer");
     if (drawer && !drawer.hidden && live?.base) {
       const curKey = `${place?.name}|${live.downloadedAt}`;
@@ -10648,10 +10300,9 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     const webEnabled = isAiWebSearchEnabled();
     const llmMode = getAiLlmMode();
     const proxyUrl = getAiProxyUrl();
-    const canUseProxy = llmMode === "hybrid" && /^https?:\/\//i.test(proxyUrl);
-    const canUseWebGpu = (llmMode === "hybrid" || llmMode === "webgpu") && !!webGpuEngine;
+    const canUseProxy = llmMode !== "local" && /^https?:\/\//i.test(proxyUrl);
     const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || !!extractRiverQueryName(q) || !!parseTargetDateIso(q) || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || pred.top1?.intent === "wiki_knowledge" && !isWeatherQ || !isWeatherQ && (pred.top1?.prob || 0) < 0.28 || /\b(con bao|xoay nhiet doi|khoi khi|850 hpa)\b/.test(" " + norm + " ") || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
-    const loadingMsg = needsWeb || canUseProxy || canUseWebGpu ? appendAiMessage("bot", canUseProxy ? "\u23F3 \u0110ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n qua Cloud LLM\u2026" : canUseWebGpu ? "\u23F3 WebGPU LLM \u0111ang suy lu\u1EADn t\u1EEB d\u1EEF li\u1EC7u \u0111a ngu\u1ED3n\u2026" : "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
+    const loadingMsg = needsWeb || canUseProxy ? appendAiMessage("bot", canUseProxy ? "\u23F3 Tr\u1EE3 l\xFD AI \u0111\xE1m m\xE2y (Cloudflare Qwen) \u0111ang ph\xE2n t\xEDch\u2026" : "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
       const ragRes = await resolveAiAnswerOnlineOrLocal(q);
       const ctx = buildLiveTelemetryContext();
@@ -10662,46 +10313,10 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
           const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
           const proxyOut = await tryAskCloudProxyLlm(q, sysPrompt, proxyUrl);
           finalText = proxyOut.text;
-          finalMeta = `\u2601\uFE0F Cloud LLM (${proxyOut.model}) \xB7 D\u1EEF li\u1EC7u \u0110a ngu\u1ED3n ATMOS`;
-        } catch (proxyErr) {
-          if (canUseWebGpu && loadingMsg) {
-            try {
-              const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
-              loadingMsg.classList.remove("loading");
-              const gpuTxt = await tryAskWebGpuLlm(q, sysPrompt, (partial) => {
-                loadingMsg.innerHTML = aiFormatReply(partial) + '<span class="ai-msg-meta">\u{1F4BB} WebGPU LLM \u0111ang g\xF5\u2026</span>';
-                const box = $("atmosAiMessages");
-                if (box) box.scrollTop = box.scrollHeight;
-              });
-              if (gpuTxt) {
-                loadingMsg.remove();
-                aiConvState.history.push({ user: q, bot: gpuTxt });
-                if (aiConvState.history.length > 10) aiConvState.history.shift();
-                appendAiMessage("bot", gpuTxt, `\u{1F4BB} ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || "WebGPU"} LLM \xB7 D\u1EF1 ph\xF2ng Proxy (${proxyErr.message})`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
-                return;
-              }
-            } catch (_gpuErr) {
-            }
-          }
-          finalMeta = `${ragRes.meta} \xB7 D\u1EF1 ph\xF2ng \u0110a ngu\u1ED3n`;
-        }
-      } else if (canUseWebGpu && loadingMsg) {
-        try {
-          const sysPrompt = buildLlmSystemPrompt(q, ctx, ragRes, pred);
-          loadingMsg.classList.remove("loading");
-          const gpuTxt = await tryAskWebGpuLlm(q, sysPrompt, (partial) => {
-            loadingMsg.innerHTML = aiFormatReply(partial) + '<span class="ai-msg-meta">\u{1F4BB} WebGPU LLM \u0111ang g\xF5\u2026</span>';
-            const box = $("atmosAiMessages");
-            if (box) box.scrollTop = box.scrollHeight;
-          });
-          if (gpuTxt) {
-            loadingMsg.remove();
-            aiConvState.history.push({ user: q, bot: gpuTxt });
-            if (aiConvState.history.length > 10) aiConvState.history.shift();
-            appendAiMessage("bot", gpuTxt, `\u{1F4BB} ${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || "WebGPU"} LLM \xB7 Si\xEAu t\u1ED5 h\u1EE3p ATMOS`, { sources: ragRes.sources, actionPlace: ragRes.actionPlace, followUps: ragRes.followUps });
-            return;
-          }
-        } catch (_gpuErr) {
+          const shortModel = String(proxyOut.model || "").split("/").pop() || "Cloud Qwen";
+          finalMeta = `\u2601\uFE0F ${proxyOut.provider} (${shortModel}) \xB7 D\u1EEF li\u1EC7u \u0110a ngu\u1ED3n ATMOS`;
+        } catch (_proxyErr) {
+          finalMeta = `${ragRes.meta} \xB7 D\u1EF1 ph\xF2ng Offline`;
         }
       }
       if (loadingMsg) loadingMsg.remove();
@@ -10720,8 +10335,7 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     if (aiAssistantInitialized) return;
     const fab = $("atmosAiFab"), drawer = $("atmosAiDrawer"), closeBtn = $("atmosAiCloseBtn");
     const setBtn = $("atmosAiSettingsBtn"), setPane = $("atmosAiSettings"), clrBtn = $("atmosAiClearBtn");
-    const llmSel = $("atmosAiLlmMode"), llmModelSel = $("atmosAiLlmModel");
-    const webGpuBtn = $("atmosAiLoadWebGpu"), clearCacheBtn = $("atmosAiClearLlmCache"), quickLoadBtn = $("atmosAiQuickLoadBtn");
+    const llmSel = $("atmosAiLlmMode");
     const proxyIn = $("atmosAiProxyUrl"), proxyModelSel = $("atmosAiProxyModel");
     const fusSel = $("atmosAiFusionMode"), profSel = $("atmosAiProfile"), styleSel = $("atmosAiStyle"), webChk = $("atmosAiWebSearch");
     const form = $("atmosAiForm"), input = $("atmosAiInput");
@@ -10729,8 +10343,10 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     aiAssistantInitialized = true;
     try {
       if (llmSel) llmSel.value = getAiLlmMode();
-      if (llmModelSel) llmModelSel.value = getPreferredLlmModelId();
-      if (proxyIn) proxyIn.value = getAiProxyUrl();
+      if (proxyIn) {
+        const savedUrl = localStorage.getItem(AI_PROXY_URL_STORAGE);
+        proxyIn.value = savedUrl && /^https?:\/\//i.test(savedUrl) ? savedUrl : DEFAULT_CLOUD_AI_URL;
+      }
       if (proxyModelSel) proxyModelSel.value = getAiProxyModel();
       if (fusSel) fusSel.value = getAiFusionMode();
       if (profSel) profSel.value = getAiProfile();
@@ -10741,22 +10357,18 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     if (llmSel) {
       llmSel.onchange = () => {
         try {
-          localStorage.setItem(AI_LLM_MODE_STORAGE, llmSel.value || "hybrid");
+          localStorage.setItem(AI_LLM_MODE_STORAGE, llmSel.value || "cloud");
         } catch (_e) {
         }
         syncAiAssistantLocation();
       };
     }
-    if (llmModelSel) {
-      llmModelSel.onchange = () => {
-        setPreferredLlmModelId(llmModelSel.value);
-        syncAiAssistantLocation();
-      };
-    }
     if (proxyIn) {
       proxyIn.onchange = () => {
+        const rawUrl = (proxyIn.value || "").trim();
         try {
-          localStorage.setItem(AI_PROXY_URL_STORAGE, (proxyIn.value || "").trim());
+          if (rawUrl) localStorage.setItem(AI_PROXY_URL_STORAGE, rawUrl);
+          else localStorage.removeItem(AI_PROXY_URL_STORAGE);
         } catch (_e) {
         }
         syncAiAssistantLocation();
@@ -10769,32 +10381,6 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
         } catch (_e) {
         }
         syncAiAssistantLocation();
-      };
-    }
-    const triggerWebGpuDownload = async () => {
-      const pickedId = llmModelSel?.value || getPreferredLlmModelId();
-      if (webGpuBtn) webGpuBtn.disabled = true;
-      if (quickLoadBtn) quickLoadBtn.disabled = true;
-      try {
-        await initWebGpuLlmEngine(pickedId, true);
-        const curMeta = WEBGPU_LLM_MODELS[activeWebGpuModelId] || {};
-        syncAiAssistantLocation();
-        appendAiMessage("bot", `\u{1F4BB} \u0110\xE3 t\u1EA3i, l\u01B0u c\u1EE5c b\u1ED9 v\xE0 kh\u1EDFi \u0111\u1ED9ng xong **${curMeta.short || activeWebGpuModelId}** (${curMeta.tier || "WebGPU"})! T\u1EEB c\xE1c l\u1EA7n truy c\u1EADp sau m\xF4 h\xECnh s\u1EBD t\u1EF1 n\u1EA1p ngay t\u1EEB b\u1ED9 nh\u1EDB thi\u1EBFt b\u1ECB.`);
-      } catch (err) {
-        appendAiMessage("bot", `\u26A0\uFE0F Ch\u01B0a b\u1EADt \u0111\u01B0\u1EE3c WebGPU LLM (${String(err?.message || err)}). H\u1EC7 th\u1ED1ng v\u1EABn tr\u1EA3 l\u1EDDi t\u1EE9c th\u1EDDi b\u1EB1ng b\u1ED9 t\u1ED5ng h\u1EE3p \u0110a ngu\u1ED3n.`);
-      } finally {
-        if (webGpuBtn) webGpuBtn.disabled = false;
-        if (quickLoadBtn) quickLoadBtn.disabled = false;
-      }
-    };
-    if (webGpuBtn) webGpuBtn.onclick = triggerWebGpuDownload;
-    if (quickLoadBtn) quickLoadBtn.onclick = triggerWebGpuDownload;
-    if (clearCacheBtn) {
-      clearCacheBtn.onclick = async () => {
-        clearCacheBtn.disabled = true;
-        await clearAllLlmCaches();
-        clearCacheBtn.disabled = false;
-        appendAiMessage("bot", "\u{1F9F9} \u0110\xE3 x\xF3a to\xE0n b\u1ED9 b\u1ED9 nh\u1EDB \u0111\u1EC7m m\xF4 h\xECnh LLM tr\xEAn tr\xECnh duy\u1EC7t.");
       };
     }
     if (fusSel) {
@@ -10838,7 +10424,6 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
       fab.setAttribute("aria-expanded", open ? "true" : "false");
       if (open) {
         syncAiAssistantLocation();
-        autoRestoreSavedWebGpuLlm();
         if (!$("atmosAiMessages")?.children.length) {
           const intro = runAtmosMetLM("T\xF3m t\u1EAFt th\u1EDDi ti\u1EBFt h\xF4m nay");
           appendAiMessage("bot", intro.text, intro.meta, { followUps: intro.followUps });

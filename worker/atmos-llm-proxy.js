@@ -1,21 +1,19 @@
 /**
- * ATMOS Cloud LLM Proxy (Cloudflare Worker — Miễn phí 100.000 req/ngày)
- * -------------------------------------------------------------------
- * Mục đích: Gọi mô hình ngôn ngữ lớn đám mây (Qwen 3.5 qua DashScope / OpenRouter /
- * OpenAI-compatible, hoặc Gemini) mà KHÔNG bao giờ lưu hay để lộ API Key trên trình duyệt.
- *
- * Triển khai nhanh trên Cloudflare Workers (3 bước):
- * 1. Tạo Worker mới trên Cloudflare Dashboard và dán tệp này.
- * 2. Vào Settings -> Variables and Secrets, thêm một trong các Secret:
- *    - DASHSCOPE_API_KEY (cho Qwen 3.5 Plus / Flash chính hãng Alibaba Cloud)
- *      (tùy chọn: QWEN_MODEL = qwen3.5-plus | qwen3.5-flash | qwen3.5-35b-a3b)
- *    - hoặc OPENROUTER_API_KEY (cho qwen/qwen3.5-plus, qwen/qwen3.5-35b-a3b...)
- *    - hoặc OPENAI_API_KEY (+ OPENAI_BASE_URL / OPENAI_MODEL cho Ollama/vLLM/OpenAI)
- *    - hoặc GEMINI_API_KEY (dự phòng Gemini)
- *    - ALLOWED_ORIGIN = https://cuongleq.github.io
- * 3. Sao chép URL Worker (vd: https://atmos-llm.yourname.workers.dev)
- *    dán vào mục "URL Cloud Worker Proxy" trong ⚙️ Trợ lý AI ATMOS.
+ * ATMOS Cloud AI Worker (Cloudflare Workers AI Online + Optional Proxy Fallback)
+ * -------------------------------------------------------------------------------
+ * Chạy mặc định trực tuyến trên GPU đám mây Cloudflare Workers AI (0-key, không tải về máy):
+ * - Mô hình chính: @cf/qwen/qwen3.8-27b (Alibaba Qwen 27B)
+ * - Dự phòng đám mây: @cf/meta/llama-3.3-70b-instruct-fp8-fast
+ * - Nếu Secret DASHSCOPE_API_KEY / OPENROUTER_API_KEY được cấu hình thêm, Worker sẽ
+ *   hỗ trợ cả Qwen 3.5 Plus/Flash khi người dùng chọn hoặc làm nguồn ngoài.
  */
+
+const CF_AI_MODELS = {
+  'auto': '@cf/qwen/qwen3.8-27b',
+  'cf-qwen-27b': '@cf/qwen/qwen3.8-27b',
+  'cf-llama-70b': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  'cf-deepseek-flash': '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+};
 
 const QWEN35_PRESETS = {
   'qwen3.5-plus': { dashscope: 'qwen3.5-plus', openrouter: 'qwen/qwen3.5-plus', openai: 'qwen3.5-plus' },
@@ -33,8 +31,14 @@ function stripThinkBlocks(text) {
     .trim();
 }
 
+function extractAiText(aiRes) {
+  const raw = aiRes?.choices?.[0]?.message?.content ?? aiRes?.response ?? aiRes?.result?.response ?? '';
+  return stripThinkBlocks(raw);
+}
+
 function buildChatMessages(systemPrompt, history, query) {
-  const messages = [{ role: 'system', content: systemPrompt }];
+  const messages = [];
+  if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
   for (const turn of history) {
     if (turn?.user) messages.push({ role: 'user', content: String(turn.user).slice(0, 600) });
     if (turn?.bot) messages.push({ role: 'assistant', content: String(turn.bot).slice(0, 1200) });
@@ -185,8 +189,43 @@ export default {
         return jsonResp({ text, model, provider: 'Gemini' }, 200);
       }
 
+      if (env.AI) {
+        const cfModel = (allowClient && CF_AI_MODELS[rawPreset]) || env.CF_AI_MODEL || '@cf/qwen/qwen3.8-27b';
+        const messages = buildChatMessages(systemPrompt, history, query);
+        let usedModel = cfModel;
+        let text = '';
+        let firstErr = '';
+
+        try {
+          const aiRes = await env.AI.run(cfModel, {
+            messages,
+            temperature: 0.25,
+            max_completion_tokens: 768,
+            ...(cfModel.includes('qwen') ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+          });
+          text = extractAiText(aiRes);
+        } catch (err) {
+          firstErr = String(err?.message || err);
+        }
+
+        if (!text && cfModel !== '@cf/meta/llama-3.3-70b-instruct-fp8-fast') {
+          usedModel = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+          const fallbackRes = await env.AI.run(usedModel, {
+            messages,
+            temperature: 0.25,
+            max_tokens: 768,
+          });
+          text = extractAiText(fallbackRes);
+        }
+
+        if (!text) {
+          return jsonResp({ error: firstErr || 'Cloudflare Workers AI returned empty response' }, 502);
+        }
+        return jsonResp({ text, model: usedModel, provider: 'Cloudflare Workers AI' }, 200);
+      }
+
       return jsonResp({
-        error: 'Worker missing DASHSCOPE_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY secret',
+        error: 'Worker missing AI binding or DASHSCOPE_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY',
       }, 500);
     } catch (err) {
       return jsonResp({ error: String(err?.message || err) }, 500);

@@ -3,6 +3,9 @@
   "name": "atmos-llm-proxy",
   "main": "atmos-llm-proxy.js",
   "compatibility_date": "2026-11-30",
+  "ai": {
+    "binding": "AI"
+  },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

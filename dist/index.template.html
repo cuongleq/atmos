@@ -372,46 +372,28 @@
     </div>
   </div>
   <div id="atmosAiSettings" class="ai-settings" hidden>
-    <div><strong>⚡ Trợ lý AI (LLM Mạnh Lưu Cache · Đa nguồn · 0-key)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng · &lt;1 ms</span></div>
+    <div><strong>☁️ Trợ lý AI (Cloudflare Workers AI Online · 0 MB tải về)</strong> <span id="atmosAiKeyStatus" class="tiny">Sẵn sàng Online</span></div>
     <div id="atmosAiModelMeta" class="tiny">22 ý định · 17.346 tham số · 848 mẫu (91.0% CV) · 44 chuyên đề tri thức.</div>
     <div class="ai-settings-row">
-      <select id="atmosAiLlmMode" aria-label="Chế độ Mô hình Ngôn ngữ Lớn (LLM)">
-        <option value="hybrid" selected>🧠 Tự động: Proxy Đám mây → WebGPU LLM → Đa nguồn tức thời</option>
-        <option value="webgpu">💻 Ưu tiên WebGPU LLM lưu trong thiết bị (0-key)</option>
-        <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Hội thoại Đa nguồn RAG)</option>
+      <select id="atmosAiLlmMode" aria-label="Chế độ Trợ lý AI">
+        <option value="cloud" selected>☁️ Cloudflare Cloud AI Online (Qwen 27B · Không tải về máy)</option>
+        <option value="local">⚡ Phản hồi tức thời &lt;1 ms (Đa nguồn Offline, không cần AI đám mây)</option>
       </select>
     </div>
     <div class="ai-settings-row">
-      <select id="atmosAiLlmModel" aria-label="Chọn mô hình cục bộ WebGPU hoặc WASM">
-        <option value="onnx-community/Qwen3.5-2B-ONNX" selected>🔥 Qwen3.5-2B (2 tỷ · Nhanh, Tiếng Việt chuẩn · Khuyên dùng PC)</option>
-        <option value="onnx-community/Qwen3.5-4B-ONNX">🚀 Qwen3.5-4B (4 tỷ · Suy luận sâu · WebGPU ≥4GB VRAM)</option>
-        <option value="onnx-community/Qwen3.5-0.8B-ONNX">📱 Qwen3.5-0.8B (0,8 tỷ · Siêu nhẹ · Hợp Android/iOS)</option>
-        <option value="Qwen2.5-3B-Instruct-q4f16_1-MLC">⚡ Qwen2.5-3B-MLC (3 tỷ · WebLLM tốc độ cao)</option>
-        <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">⚡ Qwen2.5-1.5B-MLC (1,5 tỷ · WebLLM gọn nhẹ)</option>
-        <option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">🦙 Llama-3.2-3B-MLC (3,2 tỷ · Đa ngôn ngữ)</option>
+      <select id="atmosAiProxyModel" aria-label="Chọn mô hình AI đám mây">
+        <option value="auto" selected>🌟 Cloudflare Qwen 3.8 27B (Mặc định Online · 0-key)</option>
+        <option value="cf-llama-70b">🦙 Cloudflare Llama 3.3 70B Fast (Online · 0-key)</option>
+        <option value="cf-deepseek-flash">⚡ Cloudflare DeepSeek Flash (Online · 0-key)</option>
+        <option value="qwen3.5-plus">☁️ Qwen 3.5 Plus (Khi Worker gắn DashScope/OpenRouter)</option>
+        <option value="qwen3.5-flash">⚡ Qwen 3.5 Flash (Khi Worker gắn DashScope/OpenRouter)</option>
       </select>
     </div>
-    <div class="ai-settings-row ai-llm-bar">
-      <button type="button" id="atmosAiLoadWebGpu" class="secondary">⬇️ Tải &amp; Lưu mô hình LLM</button>
-      <button type="button" id="atmosAiClearLlmCache" class="secondary" title="Xóa mô hình LLM đã lưu trong bộ nhớ trình duyệt">🧹 Xóa cache LLM</button>
+    <div class="ai-settings-row">
+      <input id="atmosAiProxyUrl" type="url" placeholder="Mặc định: https://atmos-llm-proxy.xetulai-vn.workers.dev" autocomplete="off">
     </div>
-    <div id="atmosAiLlmProgressWrap" class="ai-llm-progress" hidden><div id="atmosAiLlmProgressBar" class="ai-llm-progress-bar"></div></div>
-    <div id="atmosAiLlmStatus" class="tiny">Tự động nhận diện WebGPU &amp; cache cục bộ</div>
+    <div id="atmosAiLlmStatus" class="tiny">☁️ Kết nối mặc định Cloudflare Workers AI Online</div>
     <div id="atmosAiLlmCacheInfo" class="tiny"></div>
-    <div class="ai-settings-row">
-      <input id="atmosAiProxyUrl" type="url" placeholder="URL Cloud Worker Proxy (tùy chọn, vd: https://.../chat)" autocomplete="off">
-    </div>
-    <div class="ai-settings-row">
-      <select id="atmosAiProxyModel" aria-label="Chọn preset mô hình Cloud Worker Proxy">
-        <option value="auto" selected>☁️ Proxy Preset: Tự động (theo cấu hình Worker)</option>
-        <option value="qwen3.5-plus">🌟 Qwen 3.5 Plus (Chủ lực 397B-A17B · DashScope / OpenRouter)</option>
-        <option value="qwen3.5-flash">⚡ Qwen 3.5 Flash (Tốc độ cực nhanh · DashScope / OpenRouter)</option>
-        <option value="qwen3.5-35b-a3b">🔥 Qwen 3.5 35B-A3B (MoE hiệu năng cao · Mã nguồn mở)</option>
-        <option value="qwen3.5-122b-a10b">🧠 Qwen 3.5 122B-A10B (MoE suy luận sâu)</option>
-        <option value="qwen3.5-27b">💪 Qwen 3.5 27B Dense</option>
-        <option value="qwen3.5-9b">⚙️ Qwen 3.5 9B Compact</option>
-      </select>
-    </div>
     <div class="ai-settings-row">
       <select id="atmosAiFusionMode" aria-label="Chiến lược tổng hợp đa nguồn">
         <option value="auto" selected>🎯 Tự chọn phương án tối ưu (Siêu tổ hợp + Thời gian thực)</option>
@@ -436,8 +418,7 @@
     <label class="ai-web-toggle"><input type="checkbox" id="atmosAiWebSearch" checked> 🌐 Tự tìm nguồn ngoài khi hệ thống chưa có (Open-Meteo, GloFAS, ERA5, Wikipedia, DDG)</label>
   </div>
   <div id="atmosAiQuickLlmBar" class="ai-quick-llm-bar">
-    <span id="atmosAiQuickLlmText" class="tiny">🧠 Đa nguồn tức thời (&lt;1 ms)</span>
-    <button type="button" id="atmosAiQuickLoadBtn" class="ai-quick-load-btn">🚀 Bật Qwen3.5</button>
+    <span id="atmosAiQuickLlmText" class="tiny">☁️ Cloudflare Cloud AI · Qwen Online (0 MB tải về máy)</span>
   </div>
   <div id="atmosAiChips" class="ai-chips">
     <button type="button" class="ai-chip-btn" data-ai-q="Tổng hợp tất cả các nguồn dự báo hôm nay và chọn phương án tốt nhất">🎯 Tổng hợp đa nguồn &amp; chọn phương án tốt nhất</button>

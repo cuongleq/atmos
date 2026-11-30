@@ -27,48 +27,49 @@
 </article>
 
 <article class="panel practical-panel">
-<div class="section-head"><div><p class="eyebrow">CHỈ SỐ THIẾT THỰC &amp; KHUYẾN NGHỊ</p><h2>Điều kiện chi tiết hôm nay</h2></div><span class="small" id="practicalMeta">—</span></div>
+<div class="section-head"><div><p class="eyebrow">CHỈ SỐ THIẾT THỰC &amp; KHUYẾN NGHỊ</p><h2>Điều kiện chi tiết hôm nay</h2></div><div class="head-actions"><span class="small" id="practicalMeta">—</span><button type="button" id="btnOpenActivityTab" class="secondary map-jump-btn">🎯 18 Hoạt động ↗</button></div></div>
 <div id="practicalGrid" class="practical-grid"><p class="muted">Đang tải chỉ số…</p></div>
-<div id="dailyAdvice" class="advice-grid"></div>
-<div class="activity-planner-head">
-  <div>
-    <p class="eyebrow">CHẤM ĐIỂM ĐA NGUỒN · KHUNG GIỜ VÀNG 24H</p>
-    <h3>Hoạt động phù hợp với thời tiết hôm nay</h3>
+<details class="info-collapse compact practical-more-collapse" id="practicalDetailsCollapse">
+  <summary>💡 Xem khuyến nghị sinh hoạt &amp; hoạt động phù hợp hôm nay</summary>
+  <div id="dailyAdvice" class="advice-grid"></div>
+  <div class="activity-planner-head">
+    <div>
+      <p class="eyebrow">CHẤM ĐIỂM ĐA NGUỒN · KHUNG GIỜ VÀNG 24H</p>
+      <h3>Hoạt động phù hợp với thời tiết hôm nay</h3>
+    </div>
+    <div class="activity-head-actions">
+      <span class="small" id="activitySummaryMeta">—</span>
+      <button type="button" id="btnToggleActivityInline" class="secondary" aria-expanded="false">🔽 Xem 18 hoạt động tại đây</button>
+    </div>
   </div>
-  <div class="activity-head-actions">
-    <span class="small" id="activitySummaryMeta">—</span>
-    <button type="button" id="btnToggleActivityInline" class="secondary" aria-expanded="false">🔽 Xem 18 hoạt động tại đây</button>
-    <button type="button" id="btnOpenActivityTab" class="secondary">🎯 Mở sang tab Hoạt động ↗</button>
+  <div id="activityQuickPreview" class="activity-quick-preview"><span class="muted small">Đang tổng hợp gợi ý hoạt động hôm nay…</span></div>
+  <div id="activityCollapsibleBody" class="activity-collapsible-body" hidden>
+    <div id="activityFilterBar" class="chips activity-filter-bar" role="tablist" aria-label="Nhóm hoạt động">
+      <button type="button" class="chip selected" data-act-cat="all">Tất cả (18)</button>
+      <button type="button" class="chip" data-act-cat="sport">🏃 Thể thao</button>
+      <button type="button" class="chip" data-act-cat="health">🩺 Sức khỏe</button>
+      <button type="button" class="chip" data-act-cat="travel">🏕️ Du lịch &amp; Ảnh</button>
+      <button type="button" class="chip" data-act-cat="agri">🌾 Nông nghiệp</button>
+      <button type="button" class="chip" data-act-cat="marine">⚓ Biển &amp; Câu cá</button>
+      <button type="button" class="chip" data-act-cat="home">🏠 Việc nhà &amp; Xây dựng</button>
+    </div>
+    <div id="activityPlannerGrid" class="activity-grid"><p class="muted">Đang tính điểm hoạt động…</p></div>
   </div>
-</div>
-<div id="activityQuickPreview" class="activity-quick-preview"><span class="muted small">Đang tổng hợp gợi ý hoạt động hôm nay…</span></div>
-<div id="activityCollapsibleBody" class="activity-collapsible-body" hidden>
-  <div id="activityFilterBar" class="chips activity-filter-bar" role="tablist" aria-label="Nhóm hoạt động">
-    <button type="button" class="chip selected" data-act-cat="all">Tất cả (18)</button>
-    <button type="button" class="chip" data-act-cat="sport">🏃 Thể thao</button>
-    <button type="button" class="chip" data-act-cat="health">🩺 Sức khỏe</button>
-    <button type="button" class="chip" data-act-cat="travel">🏕️ Du lịch &amp; Ảnh</button>
-    <button type="button" class="chip" data-act-cat="agri">🌾 Nông nghiệp</button>
-    <button type="button" class="chip" data-act-cat="marine">⚓ Biển &amp; Câu cá</button>
-    <button type="button" class="chip" data-act-cat="home">🏠 Việc nhà &amp; Xây dựng</button>
-  </div>
-  <div id="activityPlannerGrid" class="activity-grid"><p class="muted">Đang tính điểm hoạt động…</p></div>
-</div>
+</details>
 </article>
 
 <article class="panel chart-panel"><div class="section-head"><div><p class="eyebrow">DẢI XÁC SUẤT HIỆU CHỈNH</p><h2>Biến theo giờ</h2></div><div class="chart-controls"><select id="chartVariable" aria-label="Biến dự báo"></select><select id="horizon" aria-label="Thời hạn"><option value="48">48 giờ</option><option value="96">96 giờ</option><option value="168">7 ngày</option></select><label class="inline"><input type="checkbox" id="showBands" checked> Dải 10–90%</label><label class="inline ai-toggle"><input type="checkbox" id="showAiHybrid" checked> 🤖 AI Hybrid</label></div></div><details class="info-collapse compact ai-compare-collapse"><summary id="aiCompareSummary">🤖 Đối chiếu 24h &amp; Kết quả chạy mô hình thời gian thực (bấm xem chi tiết)</summary><div id="aiCompareBox" class="ai-compare-box"></div></details><div id="legend" class="legend"></div><div id="chart" class="chart" role="img" aria-label="Dự báo xác suất">Chưa có dữ liệu.</div><p id="spreadNote" class="small">—</p></article>
 
 <details class="panel panel-collapse" id="paramsCollapse"><summary class="panel-collapse-summary"><div class="section-head"><h2>64 biến, một chỗ</h2><span class="small">Bấm để mở · Giá trị giữa + khoảng 10–90%</span></div></summary><div id="paramGrid" class="param-grid"><p class="muted">Chờ dữ liệu.</p></div></details>
 
-<article class="panel"><div class="section-head"><div><p class="eyebrow">HẰNG NGÀY · TỐI ĐA CỦA NGUỒN MỞ</p><h2>Dự báo 16 ngày</h2></div><span class="small" id="daysTz">—</span></div><div id="days" class="days"><p class="muted">Chờ dữ liệu dự báo.</p></div><details class="info-collapse"><summary>Ghi chú nguồn dữ liệu 16 ngày</summary><p class="small">Nguồn mở Open-Meteo chỉ cho dự báo hằng ngày tới 16 ngày; dự báo tất định xa hơn không có độ tin cậy công bố nên ứng dụng không tự vẽ thêm.</p></details></article>
+<article class="panel"><div class="section-head"><div><p class="eyebrow">HẰNG NGÀY · TỐI ĐA CỦA NGUỒN MỞ</p><h2>Dự báo 16 ngày</h2></div><div class="head-actions"><span class="small" id="daysTz">—</span><button type="button" id="btnToggleDays16" class="secondary days-toggle-btn" aria-expanded="false">Xem đủ 16 ngày ▾</button></div></div><div id="days" class="days days-compact-7"><p class="muted">Chờ dữ liệu dự báo.</p></div><details class="info-collapse"><summary>Ghi chú nguồn dữ liệu 16 ngày</summary><p class="small">Nguồn mở Open-Meteo chỉ cho dự báo hằng ngày tới 16 ngày; dự báo tất định xa hơn không có độ tin cậy công bố nên ứng dụng không tự vẽ thêm.</p></details></article>
 
 <article class="panel is-empty-day" id="dayDetailPanel"><div class="section-head"><div><p class="eyebrow">CHI TIẾT TỪNG NGÀY TRONG THÁNG</p><h2 id="dayDetailTitle">Chọn một ngày trong tháng</h2></div><span class="small" id="dayDetailMeta">—</span></div><div id="dayDetail"><p class="muted">Bấm vào một ngày có dự báo trong lịch tháng (hoặc thẻ 16 ngày) để xem chi tiết từng giờ.</p></div></article>
 
 <details class="panel panel-collapse" id="monthCollapse"><summary class="panel-collapse-summary"><div class="section-head"><div><p class="eyebrow">LỊCH THÁNG · QUAN TRẮC + DỰ BÁO</p><h2 id="monthTitle">Tháng này</h2></div><span class="small" id="monthMeta">Bấm để mở lịch tháng</span></div></summary><div class="month-nav"><button id="monthPrev" class="secondary">◀ Tháng trước</button><input type="month" id="monthPicker" aria-label="Chọn tháng năm"><button id="monthNext" class="secondary">Tháng sau ▶</button></div><div id="monthCal" class="month-cal"><p class="muted">Chờ dữ liệu.</p></div><details class="info-collapse"><summary>Chú thích lịch tháng</summary><p class="small">Ô nền nhạt: quan trắc ERA5 các ngày đã qua. Ô viền đậm: ngày có dự báo tất định (bấm để xem chi tiết từng giờ). Ô mờ: ngoài tầm 16 ngày — ứng dụng không tự vẽ thêm dự báo.</p></details></details>
 
 <article class="panel"><div class="section-head"><div><p class="eyebrow">SỨC KHỎE · CHẤT LƯỢNG KHÔNG KHÍ</p><h2>Không khí hôm nay</h2></div><span class="small" id="aqiMeta">—</span></div>
-<div id="aqiNow"><p class="muted">Chờ dữ liệu không khí.</p></div>
-<p class="small" id="aqiAdvice"></p>
+<div class="aqi-compact-row"><div id="aqiNow"><p class="muted">Chờ dữ liệu không khí.</p></div><p class="small" id="aqiAdvice"></p></div>
 <details class="info-collapse compact"><summary>Xem chi tiết 6 chất ô nhiễm &amp; diễn biến 72 giờ (CAMS)</summary>
 <div id="aqiStrip" class="strip"></div>
 <div id="aqiPollutants" class="pollutant-grid"></div>

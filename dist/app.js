@@ -1423,11 +1423,17 @@ var AtmosApp = (() => {
     if (geoBusy) return;
     geoBusy = true;
     if (btn) btn.disabled = true;
-    if (note) note.textContent = isAuto ? "\u0110ang \u0111\u1ECBnh v\u1ECB thi\u1EBFt b\u1ECB t\u1EE9c th\u1EDDi\u2026" : "\u0110ang x\xE1c \u0111\u1ECBnh v\u1ECB tr\xED ch\xEDnh x\xE1c c\u1EE7a b\u1EA1n\u2026";
+    if (note) {
+      note.classList.remove("is-done");
+      note.textContent = isAuto ? "\u0110ang \u0111\u1ECBnh v\u1ECB thi\u1EBFt b\u1ECB t\u1EE9c th\u1EDDi\u2026" : "\u0110ang x\xE1c \u0111\u1ECBnh v\u1ECB tr\xED ch\xEDnh x\xE1c c\u1EE7a b\u1EA1n\u2026";
+    }
     const done = (msg, located = false) => {
       geoBusy = false;
       if (btn) btn.disabled = false;
-      if (note && msg) note.textContent = msg;
+      if (note && msg) {
+        note.textContent = msg;
+        note.classList.toggle("is-done", located || isAuto);
+      }
       if (typeof onDone === "function") onDone(located);
     };
     const fallbackToIp = async (whyGps) => {
@@ -5983,6 +5989,15 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     if (aiHybToggle) aiHybToggle.onchange = () => renderChart();
     const reloadNewsBtn = $("btnReloadNews");
     if (reloadNewsBtn) reloadNewsBtn.onclick = () => fetchLatestNchmf();
+    const daysToggle = $("btnToggleDays16");
+    const daysGrid = $("days");
+    if (daysToggle && daysGrid) {
+      daysToggle.onclick = () => {
+        const compact = daysGrid.classList.toggle("days-compact-7");
+        daysToggle.setAttribute("aria-expanded", compact ? "false" : "true");
+        daysToggle.textContent = compact ? "Xem \u0111\u1EE7 16 ng\xE0y \u25BE" : "Thu g\u1ECDn 7 ng\xE0y \u25B4";
+      };
+    }
   }
   if (typeof window !== "undefined") {
     window.fetchLatestNchmf = fetchLatestNchmf;
@@ -6118,6 +6133,50 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     ["quang binh", "Qu\u1EA3ng B\xECnh"],
     ["quang tri", "Qu\u1EA3ng Tr\u1ECB"],
     ["quang ngai", "Qu\u1EA3ng Ng\xE3i"],
+    ["dong nai", "\u0110\u1ED3ng Nai"],
+    ["binh duong", "B\xECnh D\u01B0\u01A1ng"],
+    ["ba ria", "B\xE0 R\u1ECBa"],
+    ["long an", "Long An"],
+    ["tien giang", "Ti\u1EC1n Giang"],
+    ["ben tre", "B\u1EBFn Tre"],
+    ["vinh long", "V\u0129nh Long"],
+    ["an giang", "An Giang"],
+    ["kien giang", "Ki\xEAn Giang"],
+    ["soc trang", "S\xF3c Tr\u0103ng"],
+    ["bac lieu", "B\u1EA1c Li\xEAu"],
+    ["tra vinh", "Tr\xE0 Vinh"],
+    ["hau giang", "H\u1EADu Giang"],
+    ["tay ninh", "T\xE2y Ninh"],
+    ["binh phuoc", "B\xECnh Ph\u01B0\u1EDBc"],
+    ["khanh hoa", "Kh\xE1nh H\xF2a"],
+    ["binh dinh", "B\xECnh \u0110\u1ECBnh"],
+    ["quang nam", "Qu\u1EA3ng Nam"],
+    ["thua thien hue", "Th\u1EEBa Thi\xEAn Hu\u1EBF"],
+    ["ha nam", "H\xE0 Nam"],
+    ["hung yen", "H\u01B0ng Y\xEAn"],
+    ["hai duong", "H\u1EA3i D\u01B0\u01A1ng"],
+    ["thai binh", "Th\xE1i B\xECnh"],
+    ["vinh phuc", "V\u0129nh Ph\xFAc"],
+    ["phu tho", "Ph\xFA Th\u1ECD"],
+    ["bac giang", "B\u1EAFc Giang"],
+    ["tuyen quang", "Tuy\xEAn Quang"],
+    ["hoa binh", "H\xF2a B\xECnh"],
+    ["lai chau", "Lai Ch\xE2u"],
+    ["moc chau", "M\u1ED9c Ch\xE2u"],
+    ["tam dao", "Tam \u0110\u1EA3o"],
+    ["cat ba", "C\xE1t B\xE0"],
+    ["phan rang", "Phan Rang"],
+    ["mui ne", "M\u0169i N\xE9"],
+    ["cua lo", "C\u1EEDa L\xF2"],
+    ["sam son", "S\u1EA7m S\u01A1n"],
+    ["my tho", "M\u1EF9 Tho"],
+    ["rach gia", "R\u1EA1ch Gi\xE1"],
+    ["long xuyen", "Long Xuy\xEAn"],
+    ["bien hoa", "Bi\xEAn H\xF2a"],
+    ["thu dau mot", "Th\u1EE7 D\u1EA7u M\u1ED9t"],
+    ["buon ho", "Bu\xF4n H\u1ED3"],
+    ["ea kar", "Ea Kar"],
+    ["krong pac", "Kr\xF4ng P\u1EAFc"],
     ["tokyo", "Tokyo"],
     ["seoul", "Seoul"],
     ["bangkok", "Bangkok"],
@@ -6129,6 +6188,76 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     ["bac kinh", "B\u1EAFc Kinh"],
     ["dai bac", "\u0110\xE0i B\u1EAFc"]
   ];
+  var NON_PLACE_STOP = /* @__PURE__ */ new Set([
+    "viet nam",
+    "day",
+    "nay",
+    "khu vuc",
+    "dia diem",
+    "noi day",
+    "noi nay",
+    "cho nay",
+    "o day",
+    "the gioi",
+    "ngoai troi",
+    "trong nha",
+    "he thong",
+    "trinh duyet",
+    "quanh day",
+    "gan day",
+    "luc",
+    "may gio",
+    "bao nhieu",
+    "the nao",
+    "ra sao",
+    "co mua",
+    "khong",
+    "ko",
+    "sao",
+    "nhe",
+    "nong",
+    "lanh",
+    "mat",
+    "mua",
+    "nang",
+    "gio",
+    "am",
+    "hom nay",
+    "hom qua",
+    "hom kia",
+    "ngay mai",
+    "ngay kia",
+    "sang nay",
+    "trua nay",
+    "chieu nay",
+    "toi nay",
+    "dem nay",
+    "bay gio",
+    "hien tai",
+    "luc nay",
+    "chut nua",
+    "lat nua",
+    "ty nua",
+    "ti nua",
+    "troi",
+    "duong",
+    "san",
+    "vuon",
+    "ruong",
+    "bien",
+    "nha",
+    "tren mang",
+    "thoi tiet",
+    "nhiet do",
+    "tuan nay",
+    "tuan toi",
+    "cuoi tuan",
+    "ban ngay",
+    "ban dem",
+    "moi nguoi",
+    "nguoi gia",
+    "tre em"
+  ]);
   function stripViAccentsBasic(s) {
     return String(s || "").toLowerCase().normalize("NFC").replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
@@ -6138,11 +6267,31 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     return !!(na && nb && (na.includes(nb) || nb.includes(na)));
   }
   function extractRiverQueryName(rawQuery) {
-    const m = String(rawQuery || "").match(/\b(sông|suối|krông|kênh|rạch)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,26})/iu);
+    const qStr = String(rawQuery || "");
+    const m = qStr.match(/\b(sông|suối|krông|kênh|rạch)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,26})/iu);
     if (!m || !m[2]) return null;
-    const body = m[2].replace(/\b(hôm nay|ngày mai|tuần này|lúc này|bao nhiêu|lưu lượng|mực nước|có lũ|không|ngập|nguy cơ|cao|ra sao|thế nào).*$/i, "").trim();
-    if (!body || body.length < 2 || /^(ngòi|nào|quanh đây|gần đây|ở đây)$/i.test(body)) return null;
+    const body = m[2].replace(/\b(hôm nay|ngày mai|tuần này|lúc này|bao nhiêu|lưu lượng|mực nước|có lũ|không|ngập|nguy cơ|cao|ra sao|thế nào|quanh đây|gần đây|ở đây).*$/i, "").trim();
+    if (!body || body.length < 2) return null;
+    const bodyNorm = stripViAccentsBasic(body);
+    if (/^(ngoi|nao|gi|quanh day|gan day|o day|nay|do|dang|bi|co|lon|nho|can|dang lu|lu|ngap)$/.test(bodyNorm)) return null;
+    if (/^(co|nao|gi|dang|bi|quanh|gan|o|lon|nho|can|ngap)\b/.test(bodyNorm)) return null;
+    const fullNorm = stripViAccentsBasic(`${m[1]} ${body}`);
+    const catalog = Array.isArray(VN_RIVERS?.rivers) ? VN_RIVERS.rivers : [];
+    const inCatalog = catalog.some((entry) => {
+      const nm = stripViAccentsBasic(entry?.[0] || "");
+      return nm && (nm === fullNorm || nm.includes(bodyNorm) || bodyNorm.includes(nm));
+    });
+    const isCapitalized = /^[A-ZÀ-Ỹ]/.test(body);
+    if (!inCatalog && !isCapitalized) return null;
     return `${m[1]} ${body}`.replace(/\s+/g, " ").trim();
+  }
+  function cleanPlaceCandidate(rawCand) {
+    const trimmed = String(rawCand || "").replace(/\b(hôm nay|hôm qua|hôm kia|ngày mai|ngày kia|tuần tới|tuần này|cuối tuần|hiện tại|lúc này|bây giờ|sáng nay|trưa nay|chiều nay|tối nay|đêm nay|sáng mai|chiều mai|tối mai|thế nào|ra sao|có mưa|không mưa|không|ko|bao nhiêu|mấy giờ|lúc|lạnh không|nóng không|đẹp không|sao|thế|nhỉ|nhé).*$/iu, "").replace(/^[\s,.;:?!]+|[\s,.;:?!]+$/g, "").replace(/\s+/g, " ").trim();
+    const norm = stripViAccentsBasic(trimmed);
+    if (!trimmed || trimmed.length < 2 || norm.length < 2) return null;
+    if (NON_PLACE_STOP.has(norm)) return null;
+    if (/^\d+$/.test(norm)) return null;
+    return trimmed;
   }
   function extractExternalPlaces(rawQuery) {
     const q = String(rawQuery || "").trim();
@@ -6158,12 +6307,17 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       }
     }
     if (!found.length && !extractRiverQueryName(q)) {
-      const m = q.match(/(?:thời tiết|nhiệt độ|mưa|không khí|aqi|sóng biển|biển|ở vùng|tại|ở|tới|đến|du lịch)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,28})/iu);
-      if (m && m[1]) {
-        const cleaned = m[1].replace(/\b(hôm nay|hôm qua|hôm kia|ngày mai|ngày kia|tuần tới|cuối tuần|hiện tại|lúc này|sáng nay|chiều nay|tối nay|thế nào|ra sao|có mưa|không|bao nhiêu|bây giờ|lạnh không|nóng không).*$/i, "").trim();
-        if (cleaned.length >= 2 && !/^(việt nam|đây|này|khu vực|địa điểm|nơi đây|thế giới|ngoài trời|trong nhà|hệ thống|trình duyệt|quanh đây|gần đây)$/i.test(cleaned) && !samePlaceName(cleaned, place?.name)) {
-          found.push(cleaned);
-        }
+      const adminMatch = q.match(/(?:thành phố|tp\.?|tỉnh|huyện|quận|thị xã|xã|phường|đảo|vịnh|núi|đèo)\s+([A-ZÀ-Ỹa-zà-ỹ0-9.\- ]{2,26})/iu);
+      if (adminMatch?.[1]) {
+        const cleaned = cleanPlaceCandidate(adminMatch[1]);
+        if (cleaned && !samePlaceName(cleaned, place?.name)) found.push(cleaned);
+      }
+    }
+    if (!found.length && !extractRiverQueryName(q)) {
+      const propMatch = q.match(/(?:(?:[Tt]hời tiết|[Nn]hiệt độ|[Mm]ưa|[Kk]hông khí|[Ss]óng biển|[Bb]iển|[Dd]u lịch)\s+(?:ở|tại)\s+|(?:[Tt]ại|[Ởở]|[Đđ]ến|[Tt]ới)\s+)([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9.\-]*(?:\s+[A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ0-9.\-]*){0,3})/u);
+      if (propMatch?.[1]) {
+        const cleaned = cleanPlaceCandidate(propMatch[1]);
+        if (cleaned && !samePlaceName(cleaned, place?.name)) found.push(cleaned);
       }
     }
     return found.slice(0, 2);
@@ -6534,22 +6688,34 @@ ${abs}`,
     { id: "visibility", keys: ["tam nhin xa", "tam nhin", "visibility"] }
   ];
   function parseTargetDateIso(rawQuery) {
-    const norm = " " + normalizeViForNlp(rawQuery) + " ";
+    const qStr = String(rawQuery || "").trim();
+    const norm = " " + normalizeViForNlp(qStr) + " ";
     const today = placeToday();
     const baseMs = Date.parse(today + "T12:00:00Z");
     if (!Number.isFinite(baseMs)) return null;
     if (norm.includes(" hom qua ")) return { iso: new Date(baseMs - 864e5).toISOString().slice(0, 10), label: "H\xF4m qua" };
     if (norm.includes(" hom kia ")) return { iso: new Date(baseMs - 2 * 864e5).toISOString().slice(0, 10), label: "H\xF4m kia" };
-    const isoMatch = String(rawQuery || "").match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+    const isoMatch = qStr.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
     if (isoMatch) {
-      const iso = `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
-      return { iso, label: iso };
+      const mon = Number(isoMatch[2]), day = Number(isoMatch[3]);
+      if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+        const iso = `${isoMatch[1]}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        return { iso, label: iso };
+      }
     }
-    const dmyMatch = String(rawQuery || "").match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](20\d{2}))?\b/);
-    if (dmyMatch) {
-      const day = Number(dmyMatch[1]), mon = Number(dmyMatch[2]);
-      const yr = Number(dmyMatch[3] || today.slice(0, 4));
+    const fullDmy = qStr.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2})\b/);
+    if (fullDmy) {
+      const day = Number(fullDmy[1]), mon = Number(fullDmy[2]), yr = Number(fullDmy[3]);
       if (day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
+        const iso = `${yr}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        return { iso, label: `${String(day).padStart(2, "0")}/${String(mon).padStart(2, "0")}/${yr}` };
+      }
+    }
+    const cueDmy = qStr.match(/(?:ngày|mùng|mồng|hôm|vào|từ|đến)\s+(\d{1,2})[/-](\d{1,2})(?!\d|[/-]\d)/i);
+    if (cueDmy) {
+      const day = Number(cueDmy[1]), mon = Number(cueDmy[2]);
+      if (!(day === 30 && mon === 30) && !(day === 24 && mon === 7) && day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
+        const yr = Number(today.slice(0, 4));
         const iso = `${yr}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
         return { iso, label: `${String(day).padStart(2, "0")}/${String(mon).padStart(2, "0")}/${yr}` };
       }
@@ -6742,8 +6908,14 @@ ${listTxt}`,
         intent: "wind_storm"
       };
     }
-    for (const specAlias of DEEP_VAR_ALIASES) {
-      if (specAlias.keys.some((k) => norm.includes(" " + k + " ") || norm.includes(k))) {
+    const isConceptualQ = /\b(la gi|nghia la gi|khai niem|giai thich|khac nhau|khac gi)\b/.test(norm);
+    const isActivityQ = /\b(chay bo|dap xe|da bong|phoi|giat|be tong|son|phun thuoc|cau ca|tam bien|cam trai|du lich|mac gi|ao mua|nen lam gi|ngam sao|the thao)\b/.test(norm);
+    const wantsMetricVal = /\b(bao nhieu|may|chi so|bien|thong so|xem|hien tai|luc nay|bay gio|24h)\b/.test(norm);
+    if (!isConceptualQ && !isActivityQ) {
+      for (const specAlias of DEEP_VAR_ALIASES) {
+        const matchedAlias = specAlias.keys.some((k) => norm.includes(" " + k + " ") || norm.includes(k));
+        if (!matchedAlias) continue;
+        if (specAlias.id === "apparent_temperature" && !wantsMetricVal && /\boi buc\b/.test(norm)) continue;
         const times24 = activeTimes(live.base).slice(0, 24);
         const spec = report.variables?.[specAlias.id];
         if (spec) {
@@ -7228,7 +7400,8 @@ ${listTxt}`,
         tMax,
         tMin,
         rainMm,
-        rainProbPct,
+        calibrated24hRainMm: idx === 0 ? Number(r24Med.toFixed(1)) : rainMm,
+        rainProbPct: idx === 0 ? Math.max(rainProbPct ?? 0, Math.round(probRain24 * 100)) : rainProbPct,
         gustMaxKmh,
         uvMax,
         sunrise: typeof d.sunrise?.[idx] === "string" ? d.sunrise[idx] : null,
@@ -7298,7 +7471,38 @@ ${listTxt}`,
       elevM: E.finite(b.elevation) ? Math.round(b.elevation) : null,
       timezone: b.timezone || "Asia/Ho_Chi_Minh"
     };
+    const hourly24 = times24.map((t, i) => {
+      const k = idxMap.get(t);
+      const tc = E.finite(calT[i]?.median) ? calT[i].median : k != null ? h.temperature_2m?.[k] : null;
+      const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? h.precipitation?.[k] ?? 0 : 0;
+      const omP = k != null && E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : 0;
+      const calP01 = E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0;
+      const probPct = Math.round(Math.max(omP, calP01) * 100);
+      const wind = E.finite(calW[i]?.median) ? calW[i].median : k != null ? h.wind_speed_10m?.[k] ?? 0 : 0;
+      const uv = k != null && E.finite(h.uv_index?.[k]) ? h.uv_index[k] : null;
+      return {
+        iso: t,
+        time: t.slice(11, 16),
+        hr: Number(t.slice(11, 13)),
+        tempC: E.finite(tc) ? Number(tc.toFixed(1)) : null,
+        rainMm: Number(mm.toFixed(1)),
+        rainProbPct: probPct,
+        windKmh: E.finite(wind) ? Math.round(wind) : null,
+        uv: E.finite(uv) ? Number(uv.toFixed(1)) : null
+      };
+    });
+    const isRainingNow = E.finite(c.precipitation) && c.precipitation >= 0.1 || E.finite(c.weather_code) && c.weather_code >= 51;
+    const rainNowMmH = E.finite(c.precipitation) ? Number(c.precipitation.toFixed(1)) : hourly24[0] ? hourly24[0].rainMm : 0;
+    const nextRainStart = hourly24.find((slot, idx) => idx > 0 && (slot.rainMm >= 0.2 || slot.rainProbPct >= 50)) || null;
+    let rainStopTime = null;
+    if (isRainingNow) {
+      rainStopTime = hourly24.find((slot, idx) => idx > 0 && slot.rainMm < 0.1 && slot.rainProbPct < 35)?.time || null;
+    } else if (nextRainStart) {
+      const startIdx = hourly24.indexOf(nextRainStart);
+      rainStopTime = hourly24.find((slot, idx) => idx > startIdx && slot.rainMm < 0.1 && slot.rainProbPct < 35)?.time || null;
+    }
     const ctxCur = {
+      time: c.time || times24[0] || "",
       tempC: c.temperature_2m,
       feelsC: c.apparent_temperature,
       humidityPct: c.relative_humidity_2m,
@@ -7309,6 +7513,8 @@ ${listTxt}`,
       dewPointC: c.dew_point_2m,
       pressureHpa: E.finite(c.pressure_msl) ? c.pressure_msl : E.finite(c.surface_pressure) ? c.surface_pressure : null,
       cloudPct: E.finite(c.cloud_cover) ? c.cloud_cover : null,
+      isRainingNow,
+      rainNowMmH,
       condition: condition(c.weather_code)
     };
     const ctxSun = {
@@ -7357,6 +7563,9 @@ ${listTxt}`,
     return {
       place: ctxPlace,
       current: ctxCur,
+      hourly24,
+      nextRainStart,
+      rainStopTime,
       sun: ctxSun,
       next24h: ctxNext24,
       dryWindows48h: ctxDry,
@@ -7495,7 +7704,31 @@ ${listTxt}`,
     };
   }
   function extractTimeSlot(rawQuery) {
-    const norm = " " + normalizeViForNlp(rawQuery) + " ";
+    const qRaw = String(rawQuery || "").replace(/(\d{1,2}):\d{2}/g, "$1h");
+    const norm = " " + normalizeViForNlp(qRaw) + " ";
+    const qAscii = " " + stripViAccentsBasic(qRaw) + " ";
+    const hrMatch = qAscii.match(/\b(\d{1,2})\s*(?:h|gio)\b(?:\s*(sang|trua|chieu|toi|dem))?(?:\s*(mai|ngay mai|hom nay))?/);
+    if (hrMatch) {
+      let hr = Number(hrMatch[1]);
+      const period = hrMatch[2] || "";
+      const dayWord = hrMatch[3] || "";
+      const afterMatch = qAscii.slice(qAscii.indexOf(hrMatch[0]) + hrMatch[0].length).trim();
+      const isDuration = /^(toi|qua|lien tuc|nua|sau|truoc)\b/.test(afterMatch) && !period;
+      if (!isDuration && hr >= 0 && hr <= 23) {
+        if ((period === "chieu" || period === "toi") && hr >= 1 && hr <= 11) hr += 12;
+        else if (period === "trua" && hr >= 1 && hr <= 3) hr += 12;
+        else if (period === "dem" && hr === 12) hr = 0;
+        const dayOffset = dayWord === "mai" || dayWord === "ngay mai" || norm.includes(" ngay mai ") ? 1 : 0;
+        return {
+          dayOffset,
+          hStart: hr,
+          hEnd: Math.min(23, hr + 1),
+          exactHour: hr,
+          label: `${String(hr).padStart(2, "0")}:00 ${dayOffset === 1 ? "ng\xE0y mai" : "h\xF4m nay"}`,
+          kind: "hour"
+        };
+      }
+    }
     if (norm.includes(" sang nay ")) return { dayOffset: 0, hStart: 5, hEnd: 11, label: "S\xE1ng nay (05:00\u201311:00)", kind: "window" };
     if (norm.includes(" trua nay ")) return { dayOffset: 0, hStart: 11, hEnd: 14, label: "Tr\u01B0a nay (11:00\u201314:00)", kind: "window" };
     if (norm.includes(" chieu nay ")) return { dayOffset: 0, hStart: 13, hEnd: 18, label: "Chi\u1EC1u nay (13:00\u201318:00)", kind: "window" };
@@ -7508,6 +7741,8 @@ ${listTxt}`,
     if (norm.includes(" dem mai ")) return { dayOffset: 1, hStart: 20, hEnd: 23, label: "\u0110\xEAm mai (20:00\u201323:00)", kind: "window" };
     if (norm.includes(" ngay mai ")) return { dayOffset: 1, hStart: 0, hEnd: 23, label: "Ng\xE0y mai", kind: "day" };
     if (norm.includes(" ngay kia ") || norm.includes(" ngay mot ")) return { dayOffset: 2, hStart: 0, hEnd: 23, label: "Ng\xE0y kia", kind: "day" };
+    if (/\b(chut nua|lat nua|ty nua|ti nua|vai tieng nua|vai gio toi|sap toi)\b/.test(norm)) return { dayOffset: 0, hoursAhead: 4, label: "3\u20134 gi\u1EDD t\u1EDBi", kind: "soon" };
+    if (/\b(bay gio|luc nay|hien tai|ngay luc nay|ngay bay gio)\b/.test(norm)) return { dayOffset: 0, label: "Hi\u1EC7n t\u1EA1i", kind: "now" };
     if (norm.includes(" cuoi tuan ")) return { dayOffset: -1, label: "Cu\u1ED1i tu\u1EA7n n\xE0y (T7\u2013CN)", kind: "weekend" };
     if (norm.includes(" thu bay ")) return { dayOffset: -1, weekday: 6, label: "Th\u1EE9 B\u1EA3y t\u1EDBi", kind: "weekday" };
     if (norm.includes(" chu nhat ")) return { dayOffset: -1, weekday: 0, label: "Ch\u1EE7 Nh\u1EADt t\u1EDBi", kind: "weekday" };
@@ -7517,43 +7752,82 @@ ${listTxt}`,
     return null;
   }
   function summarizeHourlyWindow(slot) {
-    if (!slot || slot.dayOffset < 0 || !live?.base?.hourly?.time?.length || !live?.base?.daily?.time?.length) return null;
-    const targetDate = live.base.daily.time[slot.dayOffset];
-    if (!targetDate) return null;
+    if (!slot || slot.dayOffset < 0 || slot.kind === "now" || !live?.base?.hourly?.time?.length || !live?.base?.daily?.time?.length) return null;
     const times = activeTimes(live.base);
     const h = live.base.hourly;
     const idxMap = new Map((h.time || []).map((t, i) => [t, i]));
-    const calT = calFor("temperature_2m"), calR = calFor("precipitation"), calW = calFor("wind_speed_10m");
+    const calT = calFor("temperature_2m")?.series || [];
+    const calR = calFor("precipitation")?.series || [];
+    const calW = calFor("wind_speed_10m")?.series || [];
+    const targetDate = live.base.daily.time[slot.dayOffset];
+    if (!targetDate) return null;
     const temps = [];
     let rainSum = 0, rainProbMax = 0, windMax = 0, uvMax = 0, matched = 0;
     let peak = { time: null, mm: 0, probPct: 0 };
-    for (let i = 0; i < times.length; i++) {
-      const t = times[i];
-      if (!t.startsWith(targetDate)) continue;
-      const hr = Number(t.slice(11, 13));
-      if (hr < slot.hStart || hr > slot.hEnd) continue;
+    let isPastWindow = false;
+    const pushEntry = (tStr, tc, mm, prob, wind, uv) => {
       matched++;
-      const k = idxMap.get(t);
-      const tc = E.finite(calT[i]?.median) ? calT[i].median : k != null ? h.temperature_2m?.[k] : null;
       if (E.finite(tc)) temps.push(tc);
-      const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? h.precipitation?.[k] ?? 0 : 0;
-      const omP = k != null && E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : 0;
-      const calP01 = E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0;
-      const prob = Math.max(omP, calP01);
-      const wind = E.finite(calW[i]?.median) ? calW[i].median : k != null ? h.wind_speed_10m?.[k] ?? 0 : 0;
-      const uv = k != null && E.finite(h.uv_index?.[k]) ? h.uv_index[k] : 0;
-      rainSum += mm;
-      if (prob > rainProbMax) rainProbMax = prob;
-      if (wind > windMax) windMax = wind;
-      if (uv > uvMax) uvMax = uv;
-      if (mm > peak.mm || mm === peak.mm && Math.round(prob * 100) > peak.probPct) {
-        peak = { time: t.slice(11, 16), mm: Number(mm.toFixed(1)), probPct: Math.round(prob * 100) };
+      const rainVal = E.finite(mm) ? mm : 0;
+      const probVal = E.finite(prob) ? prob : 0;
+      const windVal = E.finite(wind) ? wind : 0;
+      const uvVal = E.finite(uv) ? uv : 0;
+      rainSum += rainVal;
+      if (probVal > rainProbMax) rainProbMax = probVal;
+      if (windVal > windMax) windMax = windVal;
+      if (uvVal > uvMax) uvMax = uvVal;
+      if (rainVal > peak.mm || rainVal === peak.mm && Math.round(probVal * 100) > peak.probPct) {
+        peak = { time: tStr.slice(11, 16), mm: Number(rainVal.toFixed(1)), probPct: Math.round(probVal * 100) };
+      }
+    };
+    if (slot.kind === "soon") {
+      const limit = Math.min(slot.hoursAhead || 4, times.length);
+      for (let i = 0; i < limit; i++) {
+        const t = times[i];
+        const k = idxMap.get(t);
+        const tc = E.finite(calT[i]?.median) ? calT[i].median : k != null ? h.temperature_2m?.[k] : null;
+        const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? h.precipitation?.[k] : 0;
+        const omP = k != null && E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : 0;
+        const calP01 = E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0;
+        const wind = E.finite(calW[i]?.median) ? calW[i].median : k != null ? h.wind_speed_10m?.[k] : 0;
+        const uv = k != null && E.finite(h.uv_index?.[k]) ? h.uv_index[k] : 0;
+        pushEntry(t, tc, mm, Math.max(omP, calP01), wind, uv);
+      }
+    } else {
+      for (let i = 0; i < times.length; i++) {
+        const t = times[i];
+        if (!t.startsWith(targetDate)) continue;
+        const hr = Number(t.slice(11, 13));
+        if (hr < slot.hStart || hr > slot.hEnd) continue;
+        const k = idxMap.get(t);
+        const tc = E.finite(calT[i]?.median) ? calT[i].median : k != null ? h.temperature_2m?.[k] : null;
+        const mm = E.finite(calR[i]?.median) ? calR[i].median : k != null ? h.precipitation?.[k] : 0;
+        const omP = k != null && E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : 0;
+        const calP01 = E.finite(calR[i]?.probs?.["0.1"]) ? calR[i].probs["0.1"] : 0;
+        const wind = E.finite(calW[i]?.median) ? calW[i].median : k != null ? h.wind_speed_10m?.[k] : 0;
+        const uv = k != null && E.finite(h.uv_index?.[k]) ? h.uv_index[k] : 0;
+        pushEntry(t, tc, mm, Math.max(omP, calP01), wind, uv);
+      }
+      if (!matched && slot.dayOffset === 0) {
+        isPastWindow = true;
+        const allH = h.time || [];
+        for (let k = 0; k < allH.length; k++) {
+          const t = allH[k];
+          if (!t.startsWith(targetDate)) continue;
+          const hr = Number(t.slice(11, 13));
+          if (hr < slot.hStart || hr > slot.hEnd) continue;
+          const prob = E.finite(h.precipitation_probability?.[k]) ? h.precipitation_probability[k] / 100 : (h.precipitation?.[k] ?? 0) >= 0.1 ? 0.9 : 0;
+          pushEntry(t, h.temperature_2m?.[k], h.precipitation?.[k] ?? 0, prob, h.wind_speed_10m?.[k] ?? 0, h.uv_index?.[k] ?? 0);
+        }
       }
     }
     if (!matched) return null;
     return {
       label: slot.label,
       date: targetDate,
+      kind: slot.kind,
+      exactHour: slot.exactHour ?? null,
+      isPastWindow,
       tMin: temps.length ? Math.min(...temps) : null,
       tMax: temps.length ? Math.max(...temps) : null,
       rainSumMm: Number(rainSum.toFixed(1)),
@@ -7966,6 +8240,91 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     }
     return (lead ? lead : "") + bodyText + tail;
   }
+  function buildDirectContextualAnswer(rawQuery, ctx, slot, winStats, norm, primary) {
+    const p = ctx.place, cur = ctx.current, n24 = ctx.next24h;
+    const nowHhmm = cur.time ? cur.time.slice(11, 16) : "hi\u1EC7n t\u1EA1i";
+    const hasActCue = /\b(chay bo|dap xe|da bong|phoi|giat|be tong|son|phun thuoc|cau ca|tam bien|cam trai|du lich|hoat dong|nen lam)\b/.test(norm);
+    if (/\b(tai sao|vi sao)\b/.test(norm) && /\b(nong|lanh|mua|am|oi|gio|hom nay|luc nay|bay gio|chieu nay|toi nay)\b/.test(norm)) {
+      return {
+        intentOverride: "summary_today",
+        text: `\u{1F50E} **L\xFD gi\u1EA3i tr\u1EF1c ti\u1EBFp t\u1EEB s\u1ED1 li\u1EC7u th\u1EF1c t\u1EBF t\u1EA1i ${p.name} (${nowHhmm}):**
+\u2022 **Hi\u1EC7n tr\u1EA1ng:** **${fmt(cur.tempC, 1)}\xB0C** (c\u1EA3m gi\xE1c **${fmt(cur.feelsC, 1)}\xB0C**), b\u1EA7u tr\u1EDDi **${cur.condition}**, m\xE2y che ph\u1EE7 **${E.finite(cur.cloudPct) ? fmt(cur.cloudPct, 0) + "%" : "\u2014"}**.
+\u2022 **\u0110\u1ED9 \u1EA9m & \u0110i\u1EC3m s\u01B0\u01A1ng:** \u1EA8m **${fmt(cur.humidityPct, 0)}%**, \u0111i\u1EC3m s\u01B0\u01A1ng **${E.finite(cur.dewPointC) ? fmt(cur.dewPointC, 1) + "\xB0C" : "\u2014"}**${(cur.humidityPct ?? 0) >= 82 ? " (\u1EA9m cao l\xE0m gi\u1EA3m tho\xE1t m\u1ED3 h\xF4i v\xE0 t\u0103ng c\u1EA3m gi\xE1c oi/n\u1ED3m)" : ""}.
+\u2022 **Gi\xF3 & M\u01B0a 24h:** Gi\xF3 **${fmt(cur.windKmh, 0)} km/h** h\u01B0\u1EDBng **${cur.windDir}** \xB7 M\u01B0a 24h d\u1EF1 b\xE1o ~**${fmt(n24.rainSumMm, 1)} mm** (x\xE1c su\u1EA5t ${n24.rainProbPct}%).`
+      };
+    }
+    if (slot?.kind === "hour" && winStats) {
+      const rainVerdict = winStats.rainProbPct >= 50 || winStats.rainSumMm >= 0.4 ? `C\xF3 kh\u1EA3 n\u0103ng m\u01B0a (${winStats.rainProbPct}%, ~${fmt(winStats.rainSumMm, 1)} mm)` : `\xCDt kh\u1EA3 n\u0103ng m\u01B0a (x\xE1c su\u1EA5t ${winStats.rainProbPct}%, ~${fmt(winStats.rainSumMm, 1)} mm)`;
+      const tag = winStats.isPastWindow ? "\u0110\xE3 qua trong ng\xE0y (s\u1ED1 li\u1EC7u quan tr\u1EAFc/n\u1EC1n)" : "D\u1EF1 b\xE1o Si\xEAu t\u1ED5 h\u1EE3p ATMOS";
+      return {
+        intentOverride: "rain_timing",
+        text: `\u{1F552} **T\u1EA1i ${p.name} khung ${winStats.label}** (${tag}):
+\u2022 **Tr\u1EA3 l\u1EDDi nhanh:** **${rainVerdict}**.
+\u2022 **Th\xF4ng s\u1ED1:** Nhi\u1EC7t \u0111\u1ED9 **${fmt(winStats.tMin, 1)}\u2013${fmt(winStats.tMax, 1)}\xB0C** \xB7 Gi\xF3 max **${winStats.windMaxKmh} km/h**` + (winStats.uvMax >= 1 ? ` \xB7 UV ~${fmt(winStats.uvMax, 1)}` : "") + "."
+      };
+    }
+    if (/\b(het mua|tanh mua|bao gio tanh|khi nao tanh|may gio tanh|ngung mua)\b/.test(norm)) {
+      const dryWin = ctx.dryWindows48h?.[0];
+      let headline;
+      if (cur.isRainingNow) {
+        headline = ctx.rainStopTime ? `Hi\u1EC7n t\u1EA1i ${p.name} \u0111ang ${cur.condition.toLowerCase()} (~${fmt(cur.rainNowMmH, 1)} mm/h); d\u1EF1 ki\u1EBFn **gi\u1EA3m v\xE0 t\u1EA1nh d\u1EA7n t\u1EEB kho\u1EA3ng ${ctx.rainStopTime}**.` : `Hi\u1EC7n t\u1EA1i ${p.name} \u0111ang ${cur.condition.toLowerCase()}, m\u01B0a c\xF3 th\u1EC3 k\xE9o d\xE0i r\u1EA3i r\xE1c trong v\xE0i gi\u1EDD t\u1EDBi.`;
+      } else if (ctx.nextRainStart) {
+        headline = `L\xFAc n\xE0y (${nowHhmm}) **ch\u01B0a m\u01B0a** (${cur.condition}). Kh\u1EA3 n\u0103ng m\u01B0a s\u1EAFp t\u1EDBi t\u1EADp trung quanh **${ctx.nextRainStart.time}** (${ctx.nextRainStart.rainProbPct}%)${ctx.rainStopTime ? ` v\xE0 t\u1EA1nh t\u1EEB kho\u1EA3ng **${ctx.rainStopTime}**` : ""}.`;
+      } else {
+        headline = `L\xFAc n\xE0y (${nowHhmm}) t\u1EA1i ${p.name} **kh\xF4ng m\u01B0a** (${cur.condition}) v\xE0 24h t\u1EDBi kh\u1EA3 n\u0103ng m\u01B0a th\u1EA5p (${n24.rainProbPct}%).`;
+      }
+      return {
+        intentOverride: "rain_timing",
+        text: `\u{1F326}\uFE0F **Th\u1EDDi \u0111i\u1EC3m t\u1EA1nh m\u01B0a t\u1EA1i ${p.name}:**
+\u2022 ${headline}` + (dryWin ? `
+\u2022 **Khung kh\xF4 r\xE1o li\xEAn t\u1EE5c:** ${dryWin.day} l\xFAc **${dryWin.start}\u2013${dryWin.end}** (${dryWin.hours}h, gi\xF3 \u226422 km/h).` : "")
+      };
+    }
+    if ((slot?.kind === "now" || /\b(bay gio|luc nay|hien tai|ngoai troi dang|dang mua)\b/.test(norm)) && /\b(mua|thoi tiet|the nao|ra sao)\b/.test(norm) && !hasActCue) {
+      const yesNo = cur.isRainingNow ? `**C\xF3**, hi\u1EC7n t\u1EA1i (${nowHhmm}) \u1EDF ${p.name} \u0111ang **${cur.condition.toLowerCase()}** (~${fmt(cur.rainNowMmH, 1)} mm/h).` : `**Kh\xF4ng**, l\xFAc n\xE0y (${nowHhmm}) t\u1EA1i ${p.name} ch\u01B0a ghi nh\u1EADn m\u01B0a (**${cur.condition}**).`;
+      const nextNote = ctx.nextRainStart ? `
+\u2022 **S\u1EAFp t\u1EDBi:** D\u1EC5 c\xF3 m\u01B0a nh\u1EA5t quanh **${ctx.nextRainStart.time}** (x\xE1c su\u1EA5t ${ctx.nextRainStart.rainProbPct}%, ~${fmt(ctx.nextRainStart.rainMm, 1)} mm/h).` : `
+\u2022 **24h t\u1EDBi:** X\xE1c su\u1EA5t m\u01B0a t\u1ED1i \u0111a **${n24.rainProbPct}%** (~${fmt(n24.rainSumMm, 1)} mm).`;
+      return {
+        intentOverride: "rain_timing",
+        text: `\u{1F324}\uFE0F **T\xECnh h\xECnh ngay l\xFAc n\xE0y t\u1EA1i ${p.name}:**
+\u2022 **C\xF3 m\u01B0a kh\xF4ng:** ${yesNo}
+\u2022 **Nhi\u1EC7t \u0111\u1ED9 & gi\xF3:** **${fmt(cur.tempC, 1)}\xB0C** (c\u1EA3m gi\xE1c ${fmt(cur.feelsC, 1)}\xB0C) \xB7 \u1EA8m ${fmt(cur.humidityPct, 0)}% \xB7 Gi\xF3 ${fmt(cur.windKmh, 0)} km/h (${cur.windDir}).` + nextNote
+      };
+    }
+    if ((slot?.kind === "soon" || slot?.kind === "window") && winStats && !hasActCue && !/\b(mac gi|ao mua|quan ao|aqi|uv)\b/.test(norm)) {
+      const isWet = winStats.rainProbPct >= 50 || winStats.rainSumMm >= 1;
+      const verdict = winStats.isPastWindow ? `Khung **${winStats.label}** \u0111\xE3 tr\xF4i qua h\xF4m nay (nhi\u1EC7t ${fmt(winStats.tMin, 0)}\u2013${fmt(winStats.tMax, 0)}\xB0C, m\u01B0a ghi nh\u1EADn ~${fmt(winStats.rainSumMm, 1)} mm).` : isWet ? `**C\xF3 kh\u1EA3 n\u0103ng m\u01B0a** trong **${winStats.label}** (x\xE1c su\u1EA5t **${winStats.rainProbPct}%**, t\u1ED5ng ~**${fmt(winStats.rainSumMm, 1)} mm**${winStats.peak?.time ? `, cao nh\u1EA5t quanh ${winStats.peak.time}` : ""}).` : `**T\u01B0\u01A1ng \u0111\u1ED1i t\u1EA1nh r\xE1o / \xEDt m\u01B0a** trong **${winStats.label}** (x\xE1c su\u1EA5t m\u01B0a **${winStats.rainProbPct}%**, ~${fmt(winStats.rainSumMm, 1)} mm).`;
+      return {
+        intentOverride: primary === "rain_timing" ? "rain_timing" : "summary_today",
+        text: `\u23F1\uFE0F **D\u1EF1 b\xE1o ri\xEAng ${winStats.label} t\u1EA1i ${p.name}:**
+\u2022 ${verdict}
+\u2022 **Nhi\u1EC7t \u0111\u1ED9 & gi\xF3:** **${fmt(winStats.tMin, 1)}\u2013${fmt(winStats.tMax, 1)}\xB0C** \xB7 Gi\xF3 max **${winStats.windMaxKmh} km/h**` + (ctx.nextRainStart && slot.kind === "soon" ? `
+\u2022 **M\u1ED1c m\u01B0a g\u1EA7n nh\u1EA5t (24h):** ${ctx.nextRainStart.time} (${ctx.nextRainStart.rainProbPct}%).` : "")
+      };
+    }
+    if (/\b(mang ao mua|mang o|mang du|can ao mua)\b/.test(norm)) {
+      const rProb = winStats ? winStats.rainProbPct : n24.rainProbPct;
+      const rMm = winStats ? winStats.rainSumMm : n24.rainSumMm;
+      const need = rProb >= 45 || rMm >= 1.5;
+      return {
+        intentOverride: "outfit_advice",
+        text: need ? `\u2602\uFE0F **N\xEAn mang theo \xE1o m\u01B0a / \xF4** khi ra ngo\xE0i${winStats ? " v\xE0o " + winStats.label : " h\xF4m nay"} t\u1EA1i ${p.name} (x\xE1c su\u1EA5t m\u01B0a **${rProb}%**, t\u1ED5ng ~**${fmt(rMm, 1)} mm**${ctx.nextRainStart ? `, d\u1EC5 m\u01B0a l\xFAc ${ctx.nextRainStart.time}` : ""}).` : `\u2600\uFE0F **Ch\u01B0a c\u1EA7n mang \xE1o m\u01B0a c\u1ED3ng k\u1EC1nh**${winStats ? " v\xE0o " + winStats.label : " h\xF4m nay"} t\u1EA1i ${p.name} \u2014 x\xE1c su\u1EA5t m\u01B0a ch\u1EC9 **${rProb}%** (~${fmt(rMm, 1)} mm).`
+      };
+    }
+    if (/\b(nong khong|lanh khong|ret khong|mat khong|oi khong|co lanh|co nong|may do|bao nhieu do)\b/.test(norm) && !hasActCue) {
+      const tVal = winStats ? winStats.tMax ?? cur.tempC : cur.tempC;
+      const feelVal = cur.feelsC ?? tVal;
+      const feelText = !E.finite(tVal) ? "\u0111ang c\u1EADp nh\u1EADt" : tVal < 16 ? "Tr\u1EDDi r\xE9t / l\u1EA1nh r\xF5 r\u1EC7t" : tVal < 22 ? "Tr\u1EDDi se l\u1EA1nh / m\xE1t" : tVal <= 30 ? "Nhi\u1EC7t \u0111\u1ED9 \xF4n h\xF2a, kh\xE1 d\u1EC5 ch\u1ECBu" : tVal <= 34 ? "Tr\u1EDDi h\u01A1i n\xF3ng v\xE0o ban ng\xE0y" : "Tr\u1EDDi n\u1EAFng n\xF3ng gay g\u1EAFt";
+      return {
+        intentOverride: "summary_today",
+        text: `\u{1F321}\uFE0F **Nhi\u1EC7t \u0111\u1ED9 t\u1EA1i ${p.name}${winStats ? " (" + winStats.label + ")" : " l\xFAc n\xE0y"}:** **${feelText}**.
+\u2022 **Hi\u1EC7n t\u1EA1i (${nowHhmm}):** **${fmt(cur.tempC, 1)}\xB0C** (c\u1EA3m gi\xE1c th\u1EF1c **${fmt(feelVal, 1)}\xB0C**, \u1EA9m ${fmt(cur.humidityPct, 0)}%).
+\u2022 **Dao \u0111\u1ED9ng 24h t\u1EDBi:** **${fmt(n24.tMinC, 1)}\u2013${fmt(n24.tMaxC, 1)}\xB0C**` + (winStats ? ` (ri\xEAng ${winStats.label}: ${fmt(winStats.tMin, 1)}\u2013${fmt(winStats.tMax, 1)}\xB0C).` : ".")
+      };
+    }
+    return null;
+  }
   function runAtmosMetLM(rawQuery) {
     const ctx = buildLiveTelemetryContext();
     if (!ctx) {
@@ -7982,25 +8341,41 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     const norm = normalizeViForNlp(rawQuery);
     const profile = getAiProfile();
     const style = getAiStyle();
-    const isFollowUpWhy = /\b(tai sao|vi sao|ly do)\b/.test(norm) && aiConvState.lastIntent;
+    const hasExplicitTodayOrNow = /\b(hom nay|bay gio|luc nay|hien tai)\b/.test(norm);
+    const isBareWhy = /\b(tai sao|vi sao|ly do)\b/.test(norm) && aiConvState.lastIntent && !hasExplicitTodayOrNow;
+    const isFollowUpWhy = isBareWhy;
     const isFollowUpAltHour = /\b(gio nao|khung gio nao|chuyen sang|doi sang|doi gio)\b/.test(norm) && aiConvState.lastIntent;
-    const isFollowUpTimeOnly = !slot && false;
-    void isFollowUpTimeOnly;
+    const isFollowUpSlotOnly = Boolean(slot && pred.top1?.prob < 0.34 && aiConvState.lastIntent && !["greeting_help", "wiki_knowledge"].includes(aiConvState.lastIntent));
     const isFollowUpContext = Boolean(
-      aiConvState.lastIntent && (pred.top1?.prob < 0.34 || isFollowUpWhy || isFollowUpAltHour || /\b(the con|vay con|con chieu|con toi|con sang mai|con ngay mai)\b/.test(norm))
+      aiConvState.lastIntent && (pred.top1?.prob < 0.34 || isFollowUpWhy || isFollowUpAltHour || isFollowUpSlotOnly || /\b(the con|vay con|con chieu|con toi|con sang mai|con ngay mai)\b/.test(norm))
     );
     let primary = pred.top1?.prob >= 0.26 ? pred.top1.intent : "summary_today";
     if (isFollowUpWhy) {
       primary = aiConvState.lastIntent === "action_decision" || aiConvState.lastIntent === "model_consensus" ? "multi_source_fusion" : aiConvState.lastIntent;
     } else if (isFollowUpAltHour) {
       primary = aiConvState.lastIntent === "sport_outdoor" || aiConvState.lastIntent === "home_construction" || aiConvState.lastIntent === "agri_crop" ? aiConvState.lastIntent : "dry_window";
-    } else if (slot && pred.top1?.prob < 0.32 && aiConvState.lastIntent && !["greeting_help", "wiki_knowledge"].includes(aiConvState.lastIntent)) {
+    } else if (isFollowUpSlotOnly) {
       primary = aiConvState.lastIntent;
     }
-    if (!slot && aiConvState.lastTimeSlot && isFollowUpWhy) {
+    if (!slot && aiConvState.lastTimeSlot && isBareWhy) {
       slot = aiConvState.lastTimeSlot;
+    } else if (hasExplicitTodayOrNow && !slot) {
+      aiConvState.lastTimeSlot = null;
     }
     const winStats = summarizeHourlyWindow(slot);
+    const direct = buildDirectContextualAnswer(rawQuery, ctx, slot, winStats, norm, primary);
+    if (direct) {
+      const usedIntent = direct.intentOverride || primary;
+      aiConvState.lastIntent = usedIntent;
+      if (slot) aiConvState.lastTimeSlot = slot;
+      return {
+        text: direct.text,
+        meta: `\u26A1 Tr\u1EE3 l\xFD AI \xB7 Th\u1EF1c t\u1EBF & Si\xEAu t\u1ED5 h\u1EE3p (${Math.round((pred.top1?.prob || 0) * 100)}% \xB7 ${pred.elapsedMs.toFixed(1)} ms)`,
+        pred,
+        slot,
+        followUps: buildFollowUpChips(usedIntent, ctx)
+      };
+    }
     if (primary === "wiki_knowledge") {
       const kb = queryAtmosKb(rawQuery);
       if (kb) {
@@ -8257,38 +8632,37 @@ ${lines || "Ch\u01B0a c\xF3 d\u1EEF li\u1EC7u h\xE0ng ng\xE0y."}` + (!isConcise 
     });
   }
   function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
-    const actBrief = (ctx?.activities || []).slice().sort((a, b) => b.score - a.score).slice(0, 10).map((a) => `${a.title}: ${a.score}/100 (${a.badge}, ${a.window})`);
+    const p = ctx?.place || {};
+    const cur = ctx?.current || {};
+    const n24 = ctx?.next24h || {};
+    const fu = ctx?.fusion || {};
     const profileMap = { general: "T\u1ED5ng h\u1EE3p", agri: "N\xF4ng nghi\u1EC7p", travel: "Du l\u1ECBch", marine: "Bi\u1EC3n \u0111\u1EA3o" };
-    const compactSnapshot = {
-      location: ctx?.place,
-      current: ctx?.current,
-      next24h: ctx?.next24h,
-      sun: ctx?.sun,
-      fusion: ctx?.fusion,
-      aqi: ctx?.aqi ? { aqi: ctx.aqi.aqi, label: ctx.aqi.label, pm2_5: ctx.aqi.pm2_5 } : null,
-      rivers: (ctx?.rivers || []).slice(0, 4),
-      nchmfAlerts: ctx?.nchmfAlerts || [],
-      dryWindows48h: ctx?.dryWindows48h || [],
-      agriSprayWindows: ctx?.agriSprayWindows || [],
-      bestWeekDay: ctx?.weekRanking?.bestDay || null,
-      topActivities: actBrief,
-      realtimeModelRun: ctx?.realtimeModelRun || null,
-      benchmarks: ctx?.benchmarks || null,
-      externalSourcesFound: ragResult?.sources || [],
-      matchedIntent: pred?.top1?.intent || "summary_today",
-      userProfile: profileMap[getAiProfile()] || "T\u1ED5ng h\u1EE3p",
-      answerStyle: getAiStyle()
-    };
-    return `B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng th\xF4ng minh c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\xF2 chuy\u1EC7n t\u1EF1 nhi\xEAn, g\u1EA7n g\u0169i, d\u1EC5 hi\u1EC3u v\xE0 s\xE2u s\u1EAFc nh\u01B0 m\u1ED9t chuy\xEAn gia kh\xED t\u01B0\u1EE3ng th\u1EF1c th\u1EE5.
-NGUY\xCAN T\u1EAEC B\u1EAET BU\u1ED8C:
-1. Ch\u1EC9 s\u1EED d\u1EE5ng c\xE1c con s\u1ED1 c\xF3 th\u1EADt trong d\u1EEF li\u1EC7u \u0111\xE3 h\u1EE3p nh\u1EA5t b\xEAn d\u01B0\u1EDBi \u2014 TUY\u1EC6T \u0110\u1ED0I kh\xF4ng t\u1EF1 b\u1ECBa s\u1ED1 li\u1EC7u.
-2. T\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n r\xF5 r\xE0ng: n\xEAu ph\u01B0\u01A1ng \xE1n t\u1ED1i \u01B0u \u0111\u01B0\u1EE3c ch\u1ECDn, \u0111\u1ED9 tin c\u1EADy (%) v\xE0 c\u1EA3nh b\xE1o n\u1EBFu c\xF3 ngu\u1ED3n l\u1EC7ch chu\u1EA9n ho\u1EB7c thi\xEAn tai.
-3. B\xE1m s\xE1t b\u1ED1i c\u1EA3nh h\u1ED9i tho\u1EA1i tr\u01B0\u1EDBc v\xE0 tr\u1EA3 l\u1EDDi \u0111\xFAng tr\u1ECDng t\xE2m ho\u1EA1t \u0111\u1ED9ng ng\u01B0\u1EDDi d\xF9ng h\u1ECFi; n\u1EBFu th\u1EDDi ti\u1EBFt ch\u01B0a thu\u1EADn l\u1EE3i, ch\u1EE7 \u0111\u1ED9ng g\u1EE3i \xFD khung gi\u1EDD v\xE0ng thay th\u1EBF.
-4. D\xF9ng \u0111\u1ECBnh d\u1EA1ng Markdown ng\u1EAFn g\u1ECDn (**\u0111\u1EADm**, bullet \u2022).
+    const timeline3h = (ctx?.hourly24 || []).filter((_, idx) => idx % 3 === 0).slice(0, 8).map((s) => `${s.time}: ${s.tempC ?? "\u2014"}\xB0C, m\u01B0a ${s.rainMm}mm (${s.rainProbPct}%), gi\xF3 ${s.windKmh ?? "\u2014"}km/h`).join(" | ");
+    const dailyLines = (ctx?.daily7 || []).slice(0, 7).map((d, i) => `${i === 0 ? "H\xF4m nay" : i === 1 ? "Ng\xE0y mai" : d.date.slice(5, 10)}: ${fmt(d.tMin, 0)}\u2013${fmt(d.tMax, 0)}\xB0C, m\u01B0a ${fmt(i === 0 ? d.calibrated24hRainMm : d.rainMm, 1)}mm (${d.rainProbPct ?? "\u2014"}%), ${d.cond}`).join("\n");
+    const actBrief = (ctx?.activities || []).slice().sort((a, b) => b.score - a.score).slice(0, 6).map((a) => `${a.title}: ${a.score}/100 (${a.window})`).join(" | ");
+    const alertsTxt = (ctx?.nchmfAlerts || []).length ? ctx.nchmfAlerts.map((a) => a.title).join("; ") : "Kh\xF4ng c\xF3 c\u1EA3nh b\xE1o NCHMF v\xF9ng n\xE0y";
+    const histTxt = aiConvState.history.slice(-3).map((h) => `Ng\u01B0\u1EDDi d\xF9ng: ${h.user}
+Tr\u1EE3 l\xFD: ${String(h.bot).slice(0, 220)}`).join("\n---\n");
+    return `B\u1EA1n l\xE0 Tr\u1EE3 l\xFD AI Kh\xED t\u01B0\u1EE3ng c\u1EE7a h\u1EC7 th\u1ED1ng ATMOS Vi\u1EC7t Nam. H\xE3y tr\u1EA3 l\u1EDDi \u0111\xFAng tr\u1ECDng t\xE2m c\xE2u h\u1ECFi, t\u1EF1 nhi\xEAn, ch\xEDnh x\xE1c tuy\u1EC7t \u0111\u1ED1i theo s\u1ED1 li\u1EC7u th\u1EF1c t\u1EBF b\xEAn d\u01B0\u1EDBi.
+QUY T\u1EAEC C\u1EE8NG:
+1. Tr\u1EA3 l\u1EDDi TR\u1EF0C TI\u1EBEP c\xE2u h\u1ECFi c\u1EE7a ng\u01B0\u1EDDi d\xF9ng ngay c\xE2u \u0111\u1EA7u ti\xEAn (C\xF3/Kh\xF4ng, bao nhi\xEAu \u0111\u1ED9, m\u1EA5y gi\u1EDD m\u01B0a/t\u1EA1nh, hay \u0111\u1ECBa \u0111i\u1EC3m c\u1EE5 th\u1EC3 h\u1ECD h\u1ECFi).
+2. CH\u1EC8 d\xF9ng s\u1ED1 li\u1EC7u trong B\u1EA2NG S\u1EF0 TH\u1EACT ATMOS ho\u1EB7c k\u1EBFt qu\u1EA3 tra c\u1EE9u b\xEAn d\u01B0\u1EDBi; KH\xD4NG t\u1EF1 b\u1ECBa s\u1ED1, KH\xD4NG t\u1EF1 \u0111\u1ED5i sang th\xE0nh ph\u1ED1 kh\xE1c ho\u1EB7c khung gi\u1EDD kh\xE1c.
+3. Gi\u1EEF c\xE2u tr\u1EA3 l\u1EDDi g\u1ECDn g\xE0ng b\u1EB1ng ti\u1EBFng Vi\u1EC7t chu\u1EA9n (**\u0111\u1EADm**, bullet \u2022), ph\u1EA3n \xE1nh \u0111\xFAng tr\u1EA1ng th\xE1i \u0111ang m\u01B0a hay kh\xF4ng m\u01B0a.
 
-H\u1ED9i tho\u1EA1i g\u1EA7n nh\u1EA5t: ${JSON.stringify(aiConvState.history.slice(-4))}
-Ng\u1EEF li\u1EC7u th\u1EF1c \u0111a ngu\u1ED3n ATMOS: ${JSON.stringify(compactSnapshot)}
-Ph\xE2n t\xEDch n\u1EC1n & k\u1EBFt qu\u1EA3 tra c\u1EE9u tr\u1EF1c ti\u1EBFp cho c\xE2u h\u1ECFi "${rawQuery}":
+B\u1EA2NG S\u1EF0 TH\u1EACT ATMOS (${profileMap[getAiProfile()] || "T\u1ED5ng h\u1EE3p"} \xB7 \xDD \u0111\u1ECBnh: ${pred?.top1?.intent || "summary_today"}):
+- \u0110\u1ECAA \u0110I\u1EC2M & GI\u1EDC HI\u1EC6N T\u1EA0I: ${p.name || "\u2014"} (${p.lat}\xB0B, ${p.lon}\xB0\u0110${E.finite(p.elevM) ? ", cao " + p.elevM + "m" : ""}) \xB7 Gi\u1EDD \u0111\u1ECBa ph\u01B0\u01A1ng: ${cur.time || "\u2014"}
+- TH\u1EF0C T\u1EBE NGAY L\xDAC N\xC0Y: ${fmt(cur.tempC, 1)}\xB0C (c\u1EA3m gi\xE1c ${fmt(cur.feelsC, 1)}\xB0C) \xB7 ${cur.condition || "\u2014"} \xB7 \u0110ang m\u01B0a: ${cur.isRainingNow ? `C\xD3 (${cur.rainNowMmH} mm/h)` : "KH\xD4NG"} \xB7 \u1EA8m ${fmt(cur.humidityPct, 0)}% \xB7 \u0110i\u1EC3m s\u01B0\u01A1ng ${E.finite(cur.dewPointC) ? fmt(cur.dewPointC, 1) + "\xB0C" : "\u2014"} \xB7 Gi\xF3 ${fmt(cur.windKmh, 0)} km/h (${cur.windDir || "\u2014"}) \xB7 UV ${E.finite(cur.uv) ? fmt(cur.uv, 1) : "\u2014"}${ctx?.aqi ? ` \xB7 US AQI ${fmt(ctx.aqi.aqi, 0)} (${ctx.aqi.label}, PM2.5 ${fmt(ctx.aqi.pm2_5, 1)})` : ""}
+- 24H T\u1EDAI (SI\xCAU T\u1ED4 H\u1EE2P \xB7 ${fu.chosenShort || "EMOS"} \xB7 Tin c\u1EADy ${fu.confidencePct || "\u2014"}%): Nhi\u1EC7t ${fmt(n24.tMinC, 1)}\u2013${fmt(n24.tMaxC, 1)}\xB0C \xB7 T\u1ED5ng m\u01B0a ${fmt(n24.rainSumMm, 1)} mm (d\u1EA3i ${fmt(n24.rainLoMm, 1)}\u2013${fmt(n24.rainHiMm, 1)} mm) \xB7 X\xE1c su\u1EA5t m\u01B0a ${n24.rainProbPct ?? 0}% \xB7 M\u1ED1c m\u01B0a ti\u1EBFp theo: ${ctx?.nextRainStart ? `${ctx.nextRainStart.time} (${ctx.nextRainStart.rainProbPct}%)` : "Ch\u01B0a th\u1EA5y"} \xB7 Gi\u1EDD t\u1EA1nh d\u1EF1 ki\u1EBFn: ${ctx?.rainStopTime || "\u2014"} \xB7 Gi\xF3 gi\u1EADt P90: ${n24.gust90Kmh ?? "\u2014"} km/h
+- DI\u1EC4N BI\u1EBEN 3H/L\u1EA6N: ${timeline3h || "\u2014"}
+- 7 NG\xC0Y T\u1EDAI:
+${dailyLines || "\u2014"}
+- HO\u1EA0T \u0110\u1ED8NG N\u1ED4I B\u1EACT: ${actBrief || "\u2014"}
+- C\u1EA2NH B\xC1O NCHMF: ${alertsTxt}
+` + (histTxt ? `
+B\u1ED0I C\u1EA2NH H\u1ED8I THO\u1EA0I G\u1EA6N \u0110\xC2Y:
+${histTxt}
+` : "") + `
+K\u1EBET QU\u1EA2 T\xCDNH TO\xC1N & TRA C\u1EE8U TR\u1EF0C TI\u1EBEP CHO C\xC2U H\u1ECEI "${rawQuery}":
 ${String(ragResult?.text || "").slice(0, 2200)}`;
   }
   async function tryAskCloudProxyLlm(rawQuery, sysPrompt, proxyUrl) {
@@ -8422,6 +8796,12 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
       }
     }
   }
+  function isLocalWeatherOrActionQuery(q, norm) {
+    if (/\b(thoi tiet|nhiet do|nong|lanh|ret|mat|oi|mua|nang|gio|bao|dong|ap thap|do am|diem suong|ap suat|uv|tia cuc tim|aqi|khong khi|bui min|song ngap|lu|lu lut|binh minh|hoang hon|ngam sao|may|suong mu|nom am|hom nay|ngay mai|ngay kia|sang nay|trua nay|chieu nay|toi nay|dem nay|bay gio|luc nay|hien tai|chut nua|lat nua|cuoi tuan|tuan toi|3 ngay|7 ngay|mac gi|ao mua|chay bo|dap xe|da bong|phoi|giat|be tong|son|phun thuoc|nong nghiep|cau ca|tam bien|cam trai|du lich|ra khoi)\b/.test(norm)) {
+      return true;
+    }
+    return /\b(\d{1,2})\s*(?:h|gio|:00)\b/.test(norm) || q.includes("\xB0c");
+  }
   async function resolveAiAnswerOnlineOrLocal(rawQuery) {
     const q = String(rawQuery || "").toLowerCase().normalize("NFC");
     const norm = normalizeViForNlp(rawQuery);
@@ -8432,12 +8812,15 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     const topIntent = pred.top1?.intent || "summary_today";
     const topProb = pred.top1?.prob || 0;
     const ctx = buildLiveTelemetryContext();
-    const isConceptual = topIntent === "wiki_knowledge" && topProb >= 0.36 || has("l\xE0 g\xEC", "t\u1EA1i sao", "v\xEC sao", "kh\xE1c nhau", "kh\xE1c g\xEC", "gi\u1EA3i th\xEDch", "el nino", "el ni\xF1o", "la nina", "la ni\xF1a", "enso", "hi\u1EC7u \u1EE9ng", "ph\u01A1n", "gi\xF3 l\xE0o", "s\u01B0\u01A1ng mu\u1ED1i", "ngh\u1ECBch nhi\u1EC7t", "n\u1ED3m \u1EA9m", "glofas", "\u0111i\u1EC3m s\u01B0\u01A1ng", "tra c\u1EE9u", "t\xECm tr\xEAn m\u1EA1ng");
+    const isWeatherQ = isLocalWeatherOrActionQuery(q, norm);
+    const isDefinitionCue = has("l\xE0 g\xEC", "ngh\u0129a l\xE0 g\xEC", "kh\xE1i ni\u1EC7m", "kh\xE1c nhau", "kh\xE1c g\xEC", "gi\u1EA3i th\xEDch", "el nino", "el ni\xF1o", "la nina", "la ni\xF1a", "enso", "hi\u1EC7u \u1EE9ng", "ph\u01A1n", "gi\xF3 l\xE0o", "s\u01B0\u01A1ng mu\u1ED1i", "ngh\u1ECBch nhi\u1EC7t", "glofas", "tra c\u1EE9u", "t\xECm tr\xEAn m\u1EA1ng");
+    const isConceptual = isDefinitionCue || topIntent === "wiki_knowledge" && topProb >= 0.45 && !isWeatherQ;
     const isQuake = topIntent === "quake_disaster" && topProb >= 0.42 || has("\u0111\u1ED9ng \u0111\u1EA5t", "d\u01B0 ch\u1EA5n", "s\xF3ng th\u1EA7n", "dong dat");
     const isMarine = topIntent === "marine_wave" && topProb >= 0.42 || has("s\xF3ng bi\u1EC3n", "h\u1EA3i v\u0103n", "bi\u1EC3n \u0111\u1ED9ng", "ra kh\u01A1i", "t\xE0u thuy\u1EC1n", "chi\u1EC1u cao s\xF3ng", "song bien", "hoang sa", "truong sa");
     const isCompare = topIntent === "city_compare" && topProb >= 0.36 || has("so s\xE1nh", "so sanh", "so v\u1EDBi", "so voi", "kh\xE1c g\xEC gi\u1EEFa", "n\u01A1i n\xE0o n\xF3ng", "n\u01A1i n\xE0o m\xE1t", "ch\u1ED7 n\xE0o m\u01B0a", "ben nao", "cho nao");
     let extPlaces = !isConceptual ? extractExternalPlaces(rawQuery) : [];
-    const isFollowUpPlace = !extPlaces.length && !isConceptual && !isQuake && aiConvState.lastPlaceName && (/\b(o do|noi do|tai do|cho do|the con|vay con|con ngay mai|con cuoi tuan|con 7 ngay|con o do)\b/.test(" " + norm + " ") || /\b(ở đó|nơi đó|tại đó|chỗ đó|thế còn|vậy còn)\b/.test(q));
+    const mentionsHere = /\b(o day|tai day|cho nay|noi nay)\b/.test(" " + norm + " ");
+    const isFollowUpPlace = !extPlaces.length && !mentionsHere && !isConceptual && !isQuake && aiConvState.lastPlaceName && (/\b(o do|noi do|tai do|cho do|the con|vay con|con ngay mai|con cuoi tuan|con 7 ngay|con o do)\b/.test(" " + norm + " ") || /\b(ở đó|nơi đó|tại đó|chỗ đó|thế còn|vậy còn)\b/.test(q));
     if (isFollowUpPlace) {
       extPlaces = [aiConvState.lastPlaceName];
     }
@@ -8580,7 +8963,7 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
       }
     }
     const kb = queryAtmosKb(rawQuery);
-    const weakLocalMatch = (pred.top1?.prob || 0) < 0.3 && (!kb || kb.topScore < 0.38);
+    const weakLocalMatch = !isWeatherQ && (pred.top1?.prob || 0) < 0.28 && (!kb || kb.topScore < 0.38);
     if (isConceptual || weakLocalMatch) {
       if (kb && kb.topScore >= 0.34 && !weakLocalMatch) {
         let webSrc = [];
@@ -8631,12 +9014,13 @@ ${String(ragResult?.text || "").slice(0, 2200)}`;
     aiConvState.turnCount++;
     const pred = predictAtmosIntents(q);
     const norm = normalizeViForNlp(q);
+    const isWeatherQ = isLocalWeatherOrActionQuery(q.toLowerCase(), norm);
     const webEnabled = isAiWebSearchEnabled();
     const llmMode = getAiLlmMode();
     const proxyUrl = getAiProxyUrl();
     const canUseProxy = llmMode === "hybrid" && /^https?:\/\//i.test(proxyUrl);
     const canUseWebGpu = (llmMode === "hybrid" || llmMode === "webgpu") && !!webGpuEngine;
-    const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || !!extractRiverQueryName(q) || !!parseTargetDateIso(q) || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || pred.top1?.intent === "wiki_knowledge" || (pred.top1?.prob || 0) < 0.3 || /\b(con bao|xoay nhiet doi|khoi khi|850 hpa)\b/.test(" " + norm + " ") || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
+    const needsWeb = webEnabled && (extractExternalPlaces(q).length > 0 || !!extractRiverQueryName(q) || !!parseTargetDateIso(q) || pred.top1?.intent === "external_city" || pred.top1?.intent === "city_compare" || pred.top1?.intent === "marine_wave" || pred.top1?.intent === "quake_disaster" || pred.top1?.intent === "wiki_knowledge" && !isWeatherQ || !isWeatherQ && (pred.top1?.prob || 0) < 0.28 || /\b(con bao|xoay nhiet doi|khoi khi|850 hpa)\b/.test(" " + norm + " ") || /\b(o do|noi do|tai do|the con|vay con)\b/.test(" " + norm + " ") && !!aiConvState.lastPlaceName);
     const loadingMsg = needsWeb || canUseProxy || canUseWebGpu ? appendAiMessage("bot", canUseProxy ? "\u23F3 \u0110ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n qua Cloud LLM\u2026" : canUseWebGpu ? "\u23F3 WebGPU LLM \u0111ang suy lu\u1EADn t\u1EEB d\u1EEF li\u1EC7u \u0111a ngu\u1ED3n\u2026" : "\u23F3 Tr\u1EE3 l\xFD AI \u0111ang t\u1ED5ng h\u1EE3p \u0111a ngu\u1ED3n tr\u1EF1c tuy\u1EBFn\u2026", "", { loading: true }) : null;
     try {
       const ragRes = await resolveAiAnswerOnlineOrLocal(q);

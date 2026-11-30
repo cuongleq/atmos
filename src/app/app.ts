@@ -6634,6 +6634,7 @@ const AI_LLM_MODE_STORAGE = 'atmos-ai-llm-mode';
 const AI_LLM_MODEL_STORAGE = 'atmos-ai-llm-model';
 const AI_LLM_SAVED_STORAGE = 'atmos-ai-llm-saved-models';
 const AI_PROXY_URL_STORAGE = 'atmos-ai-proxy-url';
+const AI_PROXY_MODEL_STORAGE = 'atmos-ai-proxy-model';
 let aiAssistantInitialized = false;
 let aiGreetedPlaceKey = null;
 const aiConvState = {
@@ -6657,6 +6658,18 @@ function getAiLlmMode() {
 
 function getAiProxyUrl() {
   try { return String(localStorage.getItem(AI_PROXY_URL_STORAGE) || '').trim(); } catch (_e) { return ''; }
+}
+
+const VALID_PROXY_PRESETS = new Set([
+  'auto', 'qwen3.5-plus', 'qwen3.5-flash', 'qwen3.5-35b-a3b', 'qwen3.5-122b-a10b', 'qwen3.5-27b', 'qwen3.5-9b',
+]);
+
+function getAiProxyModel() {
+  try {
+    const v = String(localStorage.getItem(AI_PROXY_MODEL_STORAGE) || '').trim();
+    if (VALID_PROXY_PRESETS.has(v)) return v;
+  } catch (_e) {}
+  return 'auto';
 }
 
 function getAiFusionMode() {
@@ -9090,11 +9103,21 @@ function runAtmosMetLM(rawQuery) {
 }
 
 const WEBGPU_LLM_MODELS = {
-  'Qwen2.5-3B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-3B', sizeHint: '~1,8 GB', tier: '3B · Mạnh & Tiếng Việt sâu' },
-  'Qwen2.5-1.5B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-1.5B', sizeHint: '~950 MB', tier: '1,5B · Nhanh & Hợp Di động' },
-  'Llama-3.2-3B-Instruct-q4f16_1-MLC': { short: 'Llama-3.2-3B', sizeHint: '~1,9 GB', tier: '3,2B · Đa ngôn ngữ' },
-  'Qwen2.5-0.5B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-0.5B', sizeHint: '~380 MB', tier: '0,5B · Siêu nhẹ' },
+  'onnx-community/Qwen3.5-2B-ONNX': { short: 'Qwen3.5-2B', sizeHint: '~1,4 GB', tier: '2B · Qwen 3.5 ONNX', backend: 'transformers' },
+  'onnx-community/Qwen3.5-4B-ONNX': { short: 'Qwen3.5-4B', sizeHint: '~2,6 GB', tier: '4B · Qwen 3.5 Sâu', backend: 'transformers' },
+  'onnx-community/Qwen3.5-0.8B-ONNX': { short: 'Qwen3.5-0.8B', sizeHint: '~600 MB', tier: '0,8B · Qwen 3.5 Nhẹ', backend: 'transformers' },
+  'Qwen2.5-3B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-3B', sizeHint: '~1,8 GB', tier: '3B · WebLLM', backend: 'webllm' },
+  'Qwen2.5-1.5B-Instruct-q4f16_1-MLC': { short: 'Qwen2.5-1.5B', sizeHint: '~950 MB', tier: '1,5B · WebLLM', backend: 'webllm' },
+  'Llama-3.2-3B-Instruct-q4f16_1-MLC': { short: 'Llama-3.2-3B', sizeHint: '~1,9 GB', tier: '3,2B · WebLLM', backend: 'webllm' },
 };
+
+function stripLlmThinkTags(text) {
+  let s = String(text || '');
+  s = s.replace(/<think>[\s\S]*?<\/think>/gi, '');
+  const openIdx = s.toLowerCase().indexOf('<think>');
+  if (openIdx >= 0) s = s.slice(0, openIdx);
+  return s.replace(/^[\s\S]*?<\/think>/i, '').trim();
+}
 
 function isCompactDevice() {
   if (typeof window === 'undefined') return false;
@@ -9102,7 +9125,7 @@ function isCompactDevice() {
 }
 
 function getDefaultWebGpuModelId() {
-  return isCompactDevice() ? 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' : 'Qwen2.5-3B-Instruct-q4f16_1-MLC';
+  return isCompactDevice() ? 'onnx-community/Qwen3.5-0.8B-ONNX' : 'onnx-community/Qwen3.5-2B-ONNX';
 }
 
 function getPreferredLlmModelId() {
@@ -9222,13 +9245,13 @@ async function clearAllLlmCaches() {
     if (typeof caches !== 'undefined') {
       const keys = await caches.keys();
       for (const k of keys) {
-        if (/webllm|mlc|tvm|model|wasm/i.test(k)) await caches.delete(k);
+        if (/webllm|mlc|tvm|model|wasm|transformers|onnx|huggingface/i.test(k)) await caches.delete(k);
       }
     }
     if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
       const dbs = await indexedDB.databases();
       for (const db of dbs || []) {
-        if (db?.name && /webllm|mlc|tvm/i.test(db.name)) {
+        if (db?.name && /webllm|mlc|tvm|transformers|onnx/i.test(db.name)) {
           indexedDB.deleteDatabase(db.name);
         }
       }
@@ -9239,18 +9262,28 @@ async function clearAllLlmCaches() {
   syncAiAssistantLocation();
 }
 
+async function loadTransformersModule() {
+  const loader = new Function('u', 'return import(u)');
+  try {
+    return await loader('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4');
+  } catch (_e) {
+    return loader('https://esm.run/@huggingface/transformers');
+  }
+}
+
 async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = true) {
   const modelId = (requestedModelId && WEBGPU_LLM_MODELS[requestedModelId])
     ? requestedModelId
     : getPreferredLlmModelId();
   if (webGpuEngine && activeWebGpuModelId === modelId) return webGpuEngine;
-  if (!hasWebGpuSupport()) {
-    updateLlmStatusBadge('Trình duyệt chưa bật WebGPU — đang dùng Đa nguồn RAG <1 ms');
-    throw new Error('Trình duyệt không hỗ trợ WebGPU (cần Chrome/Edge 113+, Android Chrome, hoặc Safari 26+ bật WebGPU)');
+  const meta = WEBGPU_LLM_MODELS[modelId];
+  const isTransformers = meta?.backend === 'transformers';
+  if (!isTransformers && !hasWebGpuSupport()) {
+    updateLlmStatusBadge('Trình duyệt chưa bật WebGPU — đang dùng Đa nguồn RAG <1 ms (hoặc chọn Qwen3.5 ONNX)');
+    throw new Error('Mô hình WebLLM cần trình duyệt bật WebGPU (hoặc chọn Qwen3.5 ONNX để tự dự phòng WASM)');
   }
   if (webGpuLoadingPromise) return webGpuLoadingPromise;
 
-  const meta = WEBGPU_LLM_MODELS[modelId];
   const wasCached = getSavedLlmModels().includes(modelId);
 
   webGpuLoadingPromise = (async () => {
@@ -9265,21 +9298,68 @@ async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = 
       ? `⏳ Đang nạp ${meta.short} từ bộ nhớ thiết bị...`
       : `⬇️ Đang tải & lưu ${meta.short} (${meta.sizeHint}) vào máy...`);
 
-    const loader = new Function('u', 'return import(u)');
-    const webllm = await loader('https://esm.run/@mlc-ai/web-llm');
-    const appConfig = {
-      ...(webllm.prebuiltAppConfig || {}),
-      useIndexedDBCache: true,
-    };
-    const engine = await webllm.CreateMLCEngine(modelId, {
-      appConfig,
-      initProgressCallback: p => {
-        const pct = E.finite(p?.progress) ? Math.round(p.progress * 100) : null;
+    if (isTransformers) {
+      const tf = await loadTransformersModule();
+      if (tf?.env) {
+        tf.env.useBrowserCache = true;
+        tf.env.allowLocalModels = false;
+      }
+      const device = hasWebGpuSupport() ? 'webgpu' : 'wasm';
+      const filePcts = new Map();
+      const onProg = p => {
+        if (p?.file && E.finite(p?.progress)) filePcts.set(p.file, p.progress);
+        const vals = Array.from(filePcts.values());
+        const pct = vals.length
+          ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
+          : (E.finite(p?.progress) ? Math.round(p.progress) : null);
         if (pct != null) setLlmProgress(pct);
-        updateLlmStatusBadge(`${meta.short}: ${pct != null ? pct + '% · ' : ''}${String(p?.text || 'Đang khởi tạo...').slice(0, 48)}`);
-      },
-    });
-    webGpuEngine = engine;
+        const fName = p?.file ? String(p.file).split('/').pop() : (p?.status || 'Đang khởi tạo...');
+        updateLlmStatusBadge(`${meta.short} (${device.toUpperCase()}): ${pct != null ? pct + '% · ' : ''}${String(fName).slice(0, 36)}`);
+      };
+      const processor = tf.AutoProcessor
+        ? await tf.AutoProcessor.from_pretrained(modelId, { progress_callback: onProg })
+        : await tf.AutoTokenizer.from_pretrained(modelId, { progress_callback: onProg });
+      const ModelCls = tf.Qwen3_5ForConditionalGeneration || tf.AutoModelForImageTextToText || tf.AutoModelForCausalLM;
+      if (!ModelCls) throw new Error('Phiên bản Transformers.js chưa nạp được lớp mô hình Qwen3.5');
+      const model = await ModelCls.from_pretrained(modelId, {
+        device,
+        dtype: {
+          embed_tokens: 'q4',
+          vision_encoder: 'q4',
+          decoder_model_merged: 'q4',
+        },
+        progress_callback: onProg,
+      });
+      webGpuEngine = {
+        kind: 'transformers',
+        tf,
+        processor,
+        model,
+        device,
+        unload: () => model?.dispose?.(),
+      };
+    } else {
+      const loader = new Function('u', 'return import(u)');
+      const webllm = await loader('https://esm.run/@mlc-ai/web-llm');
+      const appConfig = {
+        ...(webllm.prebuiltAppConfig || {}),
+        useIndexedDBCache: true,
+      };
+      const engine = await webllm.CreateMLCEngine(modelId, {
+        appConfig,
+        initProgressCallback: p => {
+          const pct = E.finite(p?.progress) ? Math.round(p.progress * 100) : null;
+          if (pct != null) setLlmProgress(pct);
+          updateLlmStatusBadge(`${meta.short}: ${pct != null ? pct + '% · ' : ''}${String(p?.text || 'Đang khởi tạo...').slice(0, 48)}`);
+        },
+      });
+      webGpuEngine = {
+        kind: 'webllm',
+        engine,
+        unload: () => engine?.unload?.(),
+      };
+    }
+
     activeWebGpuModelId = modelId;
     setPreferredLlmModelId(modelId);
     markLlmModelSaved(modelId);
@@ -9289,7 +9369,7 @@ async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = 
     if (selEl) selEl.value = modelId;
     void refreshLlmCacheUi();
     syncAiAssistantLocation();
-    return engine;
+    return webGpuEngine;
   })();
 
   try {
@@ -9298,9 +9378,12 @@ async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = 
     webGpuLoadingPromise = null;
     setLlmProgress(null);
     const errMsg = String(err?.message || err);
-    if (allowAutoFallback && modelId !== 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC' && /memory|vram|alloc|buffer|oom|f16|device|limit/i.test(errMsg)) {
-      updateLlmStatusBadge(`⚠️ ${meta.short} vượt VRAM — tự chuyển sang Qwen2.5-1.5B...`);
-      return initWebGpuLlmEngine('Qwen2.5-1.5B-Instruct-q4f16_1-MLC', false);
+    if (allowAutoFallback && /memory|vram|alloc|buffer|oom|f16|device|limit/i.test(errMsg)) {
+      const fallbackId = isTransformers ? 'onnx-community/Qwen3.5-0.8B-ONNX' : 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+      if (modelId !== fallbackId) {
+        updateLlmStatusBadge(`⚠️ ${meta.short} vượt VRAM — tự chuyển sang ${WEBGPU_LLM_MODELS[fallbackId]?.short || fallbackId}...`);
+        return initWebGpuLlmEngine(fallbackId, false);
+      }
     }
     updateLlmStatusBadge(`⚠️ Lỗi WebGPU: ${errMsg.slice(0, 64)}`);
     void refreshLlmCacheUi();
@@ -9310,13 +9393,15 @@ async function initWebGpuLlmEngine(requestedModelId = null, allowAutoFallback = 
 
 let autoRestoreTried = false;
 function autoRestoreSavedWebGpuLlm() {
-  if (autoRestoreTried || webGpuEngine || webGpuLoadingPromise || !hasWebGpuSupport()) return;
+  if (autoRestoreTried || webGpuEngine || webGpuLoadingPromise) return;
   if (getAiLlmMode() === 'local') return;
   const saved = getSavedLlmModels();
   if (!saved.length) return;
-  autoRestoreTried = true;
   const pref = getPreferredLlmModelId();
   const target = saved.includes(pref) ? pref : saved[saved.length - 1];
+  const isTf = WEBGPU_LLM_MODELS[target]?.backend === 'transformers';
+  if (!isTf && !hasWebGpuSupport()) return;
+  autoRestoreTried = true;
   void initWebGpuLlmEngine(target, false).catch(() => {});
 }
 
@@ -9369,6 +9454,7 @@ function buildLlmSystemPrompt(rawQuery, ctx, ragResult, pred) {
 }
 
 async function tryAskCloudProxyLlm(rawQuery, sysPrompt, proxyUrl) {
+  const preset = getAiProxyModel();
   const res = await fetch(proxyUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -9377,23 +9463,74 @@ async function tryAskCloudProxyLlm(rawQuery, sysPrompt, proxyUrl) {
       query: rawQuery,
       systemPrompt: sysPrompt,
       history: aiConvState.history.slice(-5),
+      modelPreset: preset !== 'auto' ? preset : undefined,
     }),
   });
   const j = await res.json().catch(() => null);
   if (!res.ok || !j?.text) {
     throw new Error(j?.error || `Proxy HTTP ${res.status}`);
   }
-  return { text: String(j.text).trim(), model: j.model || 'Cloud LLM' };
+  return { text: stripLlmThinkTags(j.text), model: j.model || 'Cloud LLM' };
 }
 
 async function tryAskWebGpuLlm(rawQuery, sysPrompt, onStreamText) {
-  const engine = await initWebGpuLlmEngine();
+  const eng = await initWebGpuLlmEngine();
   const messages = [
     { role: 'system', content: sysPrompt },
     ...aiConvState.history.slice(-4).flatMap(h => (h?.user && h?.bot ? [{ role: 'user', content: h.user }, { role: 'assistant', content: String(h.bot).slice(0, 600) }] : [])),
     { role: 'user', content: rawQuery },
   ];
-  const chunks = await engine.chat.completions.create({
+
+  if (eng?.kind === 'transformers') {
+    const { tf, processor, model } = eng;
+    let promptText;
+    try {
+      promptText = processor.apply_chat_template(messages, {
+        tokenize: false,
+        add_generation_prompt: true,
+        enable_thinking: false,
+      });
+    } catch (_e) {
+      promptText = processor.apply_chat_template(messages, {
+        tokenize: false,
+        add_generation_prompt: true,
+      });
+    }
+    const inputs = typeof processor === 'function'
+      ? await processor(promptText)
+      : await processor.tokenizer(promptText, { return_tensors: 'pt' });
+    let rawAcc = '';
+    const tok = processor.tokenizer || processor;
+    const streamer = tf?.TextStreamer
+      ? new tf.TextStreamer(tok, {
+          skip_prompt: true,
+          skip_special_tokens: true,
+          callback_function: chunk => {
+            if (!chunk) return;
+            rawAcc += chunk;
+            const clean = stripLlmThinkTags(rawAcc);
+            if (clean && onStreamText) onStreamText(clean);
+          },
+        })
+      : undefined;
+    const outputs = await model.generate({
+      ...inputs,
+      max_new_tokens: 512,
+      do_sample: true,
+      temperature: 0.25,
+      top_p: 0.88,
+      ...(streamer ? { streamer } : {}),
+    });
+    if (!rawAcc && typeof processor?.batch_decode === 'function' && outputs) {
+      const promptLen = inputs?.input_ids?.dims?.at?.(-1) ?? 0;
+      const sliced = typeof outputs.slice === 'function' ? outputs.slice(null, [promptLen, null]) : outputs;
+      rawAcc = (processor.batch_decode(sliced, { skip_special_tokens: true }) || [''])[0];
+    }
+    return stripLlmThinkTags(rawAcc);
+  }
+
+  const rawEngine = eng?.engine || eng;
+  const chunks = await rawEngine.chat.completions.create({
     messages,
     temperature: 0.25,
     top_p: 0.88,
@@ -9405,10 +9542,11 @@ async function tryAskWebGpuLlm(rawQuery, sysPrompt, onStreamText) {
     const delta = chunk?.choices?.[0]?.delta?.content || '';
     if (delta) {
       full += delta;
-      if (onStreamText) onStreamText(full);
+      const clean = stripLlmThinkTags(full);
+      if (clean && onStreamText) onStreamText(clean);
     }
   }
-  return full.trim();
+  return stripLlmThinkTags(full);
 }
 
 function answerWeatherLocally(rawQuery) {
@@ -9476,8 +9614,9 @@ function syncAiAssistantLocation() {
   const webOn = isAiWebSearchEnabled();
   const profileLabel = { general: 'Tổng hợp', agri: 'Nông nghiệp', travel: 'Du lịch', marine: 'Biển đảo' }[getAiProfile()] || 'Tổng hợp';
   const fusionLabel = { auto: 'Đa nguồn tối ưu', conservative: 'Phòng ngừa P90', consensus: 'Trung vị EMOS' }[getAiFusionMode()] || 'Đa nguồn tối ưu';
+  const proxyPreset = getAiProxyModel();
   const llmTag = getAiProxyUrl()
-    ? 'LLM Proxy'
+    ? (proxyPreset !== 'auto' ? `Cloud ${proxyPreset}` : 'LLM Proxy')
     : (webGpuEngine ? `${WEBGPU_LLM_MODELS[activeWebGpuModelId]?.short || 'WebGPU'} LLM` : 'Đa nguồn <1ms');
   const modeLabel = webOn ? `${llmTag} · ${fusionLabel} · ${profileLabel}` : `${llmTag} · ${fusionLabel} (Offline)`;
   if (badge) badge.textContent = `${place?.name || 'Việt Nam'} · ${modeLabel}`;
@@ -9496,9 +9635,9 @@ function syncAiAssistantLocation() {
   if (!webGpuEngine && !webGpuLoadingPromise) {
     const prefMeta = WEBGPU_LLM_MODELS[getPreferredLlmModelId()];
     const hasSaved = getSavedLlmModels().length > 0;
-    if (getAiProxyUrl()) updateLlmStatusBadge('☁️ Đã cấu hình Cloud Worker Proxy');
-    else if (hasSaved) updateLlmStatusBadge(`💾 Đã lưu ${prefMeta?.short || 'LLM'} trên máy (tự nạp khi mở chat)`);
-    else if (hasWebGpuSupport()) updateLlmStatusBadge(`🚀 Sẵn sàng tải & lưu ${prefMeta?.short || 'Qwen2.5-3B'} (${prefMeta?.sizeHint || ''})`);
+    if (getAiProxyUrl()) updateLlmStatusBadge(`☁️ Cloud Worker Proxy${proxyPreset !== 'auto' ? ` (${proxyPreset})` : ''}`);
+    else if (hasSaved) updateLlmStatusBadge(`💾 Đã lưu ${prefMeta?.short || 'Qwen3.5'} trên máy (tự nạp khi mở chat)`);
+    else if (hasWebGpuSupport() || prefMeta?.backend === 'transformers') updateLlmStatusBadge(`🚀 Sẵn sàng tải & lưu ${prefMeta?.short || 'Qwen3.5-2B'} (${prefMeta?.sizeHint || ''})`);
     else updateLlmStatusBadge('⚡ Trình duyệt chưa bật WebGPU — dùng Đa nguồn RAG <1 ms');
   }
   void refreshLlmCacheUi();
@@ -9842,7 +9981,7 @@ function initAiAssistant() {
   const setBtn = $('atmosAiSettingsBtn'), setPane = $('atmosAiSettings'), clrBtn = $('atmosAiClearBtn');
   const llmSel = $('atmosAiLlmMode'), llmModelSel = $('atmosAiLlmModel');
   const webGpuBtn = $('atmosAiLoadWebGpu'), clearCacheBtn = $('atmosAiClearLlmCache'), quickLoadBtn = $('atmosAiQuickLoadBtn');
-  const proxyIn = $('atmosAiProxyUrl');
+  const proxyIn = $('atmosAiProxyUrl'), proxyModelSel = $('atmosAiProxyModel');
   const fusSel = $('atmosAiFusionMode'), profSel = $('atmosAiProfile'), styleSel = $('atmosAiStyle'), webChk = $('atmosAiWebSearch');
   const form = $('atmosAiForm'), input = $('atmosAiInput');
   if (!fab || !drawer || !form || !input) return;
@@ -9852,6 +9991,7 @@ function initAiAssistant() {
     if (llmSel) llmSel.value = getAiLlmMode();
     if (llmModelSel) llmModelSel.value = getPreferredLlmModelId();
     if (proxyIn) proxyIn.value = getAiProxyUrl();
+    if (proxyModelSel) proxyModelSel.value = getAiProxyModel();
     if (fusSel) fusSel.value = getAiFusionMode();
     if (profSel) profSel.value = getAiProfile();
     if (styleSel) styleSel.value = getAiStyle();
@@ -9873,6 +10013,12 @@ function initAiAssistant() {
   if (proxyIn) {
     proxyIn.onchange = () => {
       try { localStorage.setItem(AI_PROXY_URL_STORAGE, (proxyIn.value || '').trim()); } catch (_e) {}
+      syncAiAssistantLocation();
+    };
+  }
+  if (proxyModelSel) {
+    proxyModelSel.onchange = () => {
+      try { localStorage.setItem(AI_PROXY_MODEL_STORAGE, proxyModelSel.value || 'auto'); } catch (_e) {}
       syncAiAssistantLocation();
     };
   }

@@ -1416,6 +1416,7 @@ async function loadAirMassAndRivers() {
     if (token !== levelsToken) return;
     renderAirMass();
     renderTrajectory();
+    if (disasterFollow) void ensureMapAnalysisLoaded(false);
   } catch (e) {
     notes.push('Không lấy được trường mức áp lực: ' + esc(e.message));
     if (massBox) massBox.innerHTML = '<p class="small">Không lấy được trường mức áp lực: ' + esc(e.message) + '</p>';
@@ -4793,6 +4794,7 @@ function updateLiveWindyMap() {
   });
   const sel = $('windyModel');
   if (sel && sel.value !== liveMapState.product) sel.value = liveMapState.product;
+  renderLiveMapHud();
 }
 
 async function setMapSource(src) {
@@ -4825,7 +4827,672 @@ function applyDisasterLoc(reloadAlerts) {
     radarMap.setView([loc.lat, loc.lon], Math.max(radarMap.getZoom(), 5));
     drawDisasterPin();
   }
+  if (!$('disaster')?.hidden || (disasterFollow && live?.base)) {
+    void ensureMapAnalysisLoaded(false);
+  }
   if (reloadAlerts) loadAlerts();
+}
+
+/* ---------- bản đồ khí quyển: phân tích thời gian thực & dự báo tiếp theo ---------- */
+
+const MAP_FORECAST_LEADS = [0, 3, 6, 12, 24, 36, 48, 72];
+const MAP_ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1000;
+const mapAnalysisState = {
+  cache: new Map(),
+  token: 0,
+  selectedLead: 0,
+  analysis: null,
+  locKey: '',
+  hudCollapsed: false,
+};
+const mapLocKey = loc => `${Number(loc.lat).toFixed(2)},${Number(loc.lon).toFixed(2)}`;
+
+function beaufortInfo(kmh) {
+  if (!E.finite(kmh)) return { level: null, label: '—' };
+  const table = [
+    [1, 0, 'Cấp 0 · Lặng gió'],
+    [6, 1, 'Cấp 1 · Gió nhẹ'],
+    [12, 2, 'Cấp 2 · Gió nhẹ'],
+    [20, 3, 'Cấp 3 · Gió yếu'],
+    [29, 4, 'Cấp 4 · Gió vừa'],
+    [39, 5, 'Cấp 5 · Khá mạnh'],
+    [50, 6, 'Cấp 6 · Gió mạnh'],
+    [62, 7, 'Cấp 7 · Rất mạnh'],
+    [75, 8, 'Cấp 8 · Gió bão'],
+    [89, 9, 'Cấp 9 · Bão mạnh'],
+    [103, 10, 'Cấp 10 · Rất mạnh'],
+    [118, 11, 'Cấp 11 · Cực mạnh'],
+  ];
+  for (const [maxV, level, label] of table) {
+    if (kmh < maxV) return { level, label };
+  }
+  return { level: 12, label: 'Cấp 12+ · Cuồng phong' };
+}
+
+function windArrowHtml(deg) {
+  if (!E.finite(deg)) return '';
+  const rot = Math.round((deg + 180) % 360);
+  return `<span class="h24-wind-arrow" style="transform:rotate(${rot}deg)" aria-hidden="true">↑</span>`;
+}
+
+function mapAirToneToBadge(tone) {
+  if (tone === 'cold') return 'cold';
+  if (tone === 'cool') return 'cool';
+  if (tone === 'warm') return 'hot';
+  if (tone === 'mild') return 'warm';
+  return 'mild';
+}
+
+function buildLocalSeedDataset(loc) {
+  if (!live?.base?.hourly?.time?.length) return null;
+  if (E.distanceKm(place, loc) > 5) return null;
+  const bh = live.base.hourly;
+  const time = bh.time || [];
+  const hourly = {
+    time,
+    temperature_2m: bh.temperature_2m || [],
+    precipitation: bh.precipitation || [],
+    precipitation_probability: bh.precipitation_probability || [],
+    weather_code: bh.weather_code || [],
+    cloud_cover: bh.cloud_cover || [],
+    pressure_msl: bh.pressure_msl || [],
+    wind_speed_10m: bh.wind_speed_10m || [],
+    wind_direction_10m: bh.wind_direction_10m || [],
+    wind_gusts_10m: bh.wind_gusts_10m || [],
+    cape: new Array(time.length).fill(null),
+    temperature_850hPa: new Array(time.length).fill(null),
+    wind_speed_850hPa: new Array(time.length).fill(null),
+    wind_direction_850hPa: new Array(time.length).fill(null),
+    relative_humidity_850hPa: new Array(time.length).fill(null),
+    geopotential_height_850hPa: new Array(time.length).fill(null),
+    geopotential_height_500hPa: new Array(time.length).fill(null),
+  };
+  if (levels?.time?.length) {
+    const lt = levels.time;
+    const t850Mean = levelMean(lt, 'temperature_850hPa') || [];
+    const spd850Mean = levelMean(lt, 'wind_speed_850hPa') || [];
+    const dir850Mean = levelMean(lt, 'wind_direction_850hPa') || [];
+    const rh850Mean = levelMean(lt, 'relative_humidity_850hPa') || [];
+    const z850Mean = levelMean(lt, 'geopotential_height_850hPa') || [];
+    const z500Mean = levelMean(lt, 'geopotential_height_500hPa') || [];
+    const lIdx = new Map(lt.map((t, i) => [t, i]));
+    for (let i = 0; i < time.length; i++) {
+      const k = lIdx.get(time[i]);
+      if (k == null) continue;
+      hourly.temperature_850hPa[i] = t850Mean[k] ?? null;
+      hourly.wind_speed_850hPa[i] = spd850Mean[k] ?? null;
+      hourly.wind_direction_850hPa[i] = dir850Mean[k] ?? null;
+      hourly.relative_humidity_850hPa[i] = rh850Mean[k] ?? null;
+      hourly.geopotential_height_850hPa[i] = z850Mean[k] ?? null;
+      hourly.geopotential_height_500hPa[i] = z500Mean[k] ?? null;
+    }
+  }
+  return {
+    fetchedAt: Date.now(),
+    isSeed: true,
+    offsetSeconds: live.base.utc_offset_seconds || 0,
+    timezone: live.base.timezone || 'Asia/Ho_Chi_Minh',
+    current: live.base.current || {},
+    hourly,
+  };
+}
+
+async function fetchMapAnalysisDataset(loc, force = false) {
+  const key = mapLocKey(loc);
+  const cached = mapAnalysisState.cache.get(key);
+  if (!force && cached && !cached.isSeed && (Date.now() - cached.fetchedAt) < MAP_ANALYSIS_CACHE_TTL_MS) {
+    return cached;
+  }
+  const u = {
+    latitude: Number(loc.lat).toFixed(4),
+    longitude: Number(loc.lon).toFixed(4),
+    timezone: 'auto',
+    past_days: '3',
+    forecast_days: '4',
+    wind_speed_unit: 'kmh',
+    current: 'temperature_2m,relative_humidity_2m,weather_code,precipitation,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+    hourly: 'temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,temperature_850hPa,wind_speed_850hPa,wind_direction_850hPa,relative_humidity_850hPa,geopotential_height_850hPa,geopotential_height_500hPa',
+  };
+  const j = await api('https://api.open-meteo.com/v1/forecast', u);
+  const ds = {
+    fetchedAt: Date.now(),
+    isSeed: false,
+    offsetSeconds: j.utc_offset_seconds || 0,
+    timezone: j.timezone || 'Asia/Ho_Chi_Minh',
+    current: j.current || {},
+    hourly: j.hourly || {},
+  };
+  mapAnalysisState.cache.set(key, ds);
+  return ds;
+}
+
+function formatMapIsoShort(iso) {
+  if (!iso) return '—';
+  const s = String(iso);
+  const hhmm = s.slice(11, 16) || '00:00';
+  const dd = s.slice(8, 10), mm = s.slice(5, 7);
+  return (dd && mm) ? `${hhmm} ${dd}/${mm}` : hhmm;
+}
+
+function analyzeMapDataset(ds, loc) {
+  const h = ds?.hourly || {};
+  const times = h.time || [];
+  if (!times.length) return null;
+
+  const offSec = ds.offsetSeconds || 0;
+  const localNow = new Date(Date.now() + offSec * 1000);
+  const nowPrefix = localNow.toISOString().slice(0, 13);
+  let nowIdx = times.findIndex(t => String(t).slice(0, 13) >= nowPrefix);
+  if (nowIdx < 0) {
+    let best = 0, bestGap = Infinity;
+    const t0 = localNow.getTime();
+    for (let i = 0; i < times.length; i++) {
+      const gap = Math.abs(new Date(times[i] + 'Z').getTime() - t0);
+      if (gap < bestGap) { bestGap = gap; best = i; }
+    }
+    nowIdx = best;
+  }
+
+  const arr = k => h[k] || [];
+  const t850Arr = arr('temperature_850hPa');
+  const wSpd850Arr = arr('wind_speed_850hPa');
+  const wDir850Arr = arr('wind_direction_850hPa');
+  const rh850Arr = arr('relative_humidity_850hPa');
+  const z850Arr = arr('geopotential_height_850hPa');
+  const z500Arr = arr('geopotential_height_500hPa');
+  const t2mArr = arr('temperature_2m');
+  const rainArr = arr('precipitation');
+  const probArr = arr('precipitation_probability');
+  const codeArr = arr('weather_code');
+  const cloudArr = arr('cloud_cover');
+  const presArr = arr('pressure_msl');
+  const wSpd10Arr = arr('wind_speed_10m');
+  const wDir10Arr = arr('wind_direction_10m');
+  const wGust10Arr = arr('wind_gusts_10m');
+  const capeArr = arr('cape');
+
+  const thickArr = times.map((_, i) => E.thickness(z500Arr[i], z850Arr[i]));
+  const baseStart = Math.max(0, nowIdx - 72);
+  const t850Past = t850Arr.slice(baseStart, nowIdx).filter(E.finite);
+  const t850Base = t850Past.length ? E.meanS(t850Past) : (E.finite(t850Arr[nowIdx]) ? t850Arr[nowIdx] : null);
+  const thickPast = thickArr.slice(baseStart, nowIdx).filter(E.finite);
+  const thickBase = thickPast.length ? E.meanS(thickPast) : (E.finite(thickArr[nowIdx]) ? thickArr[nowIdx] : null);
+
+  const cur = ds.current || {};
+  const t850Now = t850Arr[nowIdx] ?? null;
+  const rh850Now = rh850Arr[nowIdx] ?? null;
+  const wDir850Now = wDir850Arr[nowIdx] ?? null;
+  const thickNow = thickArr[nowIdx] ?? null;
+
+  const frontNow = E.frontalPassage({
+    dir850: wDir850Arr.slice(0, nowIdx + 1),
+    t850: t850Arr.slice(0, nowIdx + 1),
+    hoursBack: 12,
+  });
+
+  // Quet +3h..+36h tim dau hieu front lanh/am sap tran toi
+  let upcomingFront = null;
+  const scanEnd = Math.min(times.length - 1, nowIdx + 36);
+  for (let i = nowIdx + 3; i <= scanEnd; i++) {
+    const prev = i - 12;
+    if (prev < 0) continue;
+    const dt = t850Arr[i] - t850Arr[prev];
+    const d1 = wDir850Arr[i], d0 = wDir850Arr[prev];
+    if (!E.finite(dt) || !E.finite(d1) || !E.finite(d0)) continue;
+    const shift = Math.abs(((d1 - d0 + 540) % 360) - 180);
+    if (dt <= -2.2 && shift >= 35) {
+      upcomingFront = { kind: 'Front lạnh sắp tràn tới', leadH: i - nowIdx, dT: E.round(dt, 1), shift: Math.round(shift) };
+      break;
+    }
+    if (dt >= 2.2 && shift >= 35 && !upcomingFront) {
+      upcomingFront = { kind: 'Khối khí nóng/front ấm tăng cường', leadH: i - nowIdx, dT: E.round(dt, 1), shift: Math.round(shift) };
+    }
+  }
+
+  const dp3h = (nowIdx >= 3 && E.finite(presArr[nowIdx]) && E.finite(presArr[nowIdx - 3]))
+    ? presArr[nowIdx] - presArr[nowIdx - 3]
+    : null;
+  const dpNext6h = (nowIdx + 6 < times.length && E.finite(presArr[nowIdx + 6]) && E.finite(presArr[nowIdx]))
+    ? presArr[nowIdx + 6] - presArr[nowIdx]
+    : null;
+
+  const end24 = Math.min(times.length - 1, nowIdx + 24);
+  const end72 = Math.min(times.length - 1, nowIdx + 72);
+  let rainSum24 = 0, rainSum72 = 0;
+  let peakRain24 = { mm: -1, lead: 0, iso: times[nowIdx] };
+  let nextRainLead = null;
+  let peakGust24 = { kmh: -1, lead: 0, iso: times[nowIdx] };
+  let peakCape24 = { val: -1, lead: 0, iso: times[nowIdx] };
+
+  for (let i = nowIdx; i <= end72; i++) {
+    const r = E.finite(rainArr[i]) ? rainArr[i] : 0;
+    rainSum72 += r;
+    if (i <= end24) {
+      rainSum24 += r;
+      if (r >= 0.2 && nextRainLead === null) nextRainLead = i - nowIdx;
+      if (r > peakRain24.mm) peakRain24 = { mm: r, lead: i - nowIdx, iso: times[i] };
+      const g = E.finite(wGust10Arr[i]) ? wGust10Arr[i] : (E.finite(wSpd10Arr[i]) ? wSpd10Arr[i] : -1);
+      if (g > peakGust24.kmh) peakGust24 = { kmh: g, lead: i - nowIdx, iso: times[i] };
+      const cp = E.finite(capeArr[i]) ? capeArr[i] : -1;
+      if (cp > peakCape24.val) peakCape24 = { val: cp, lead: i - nowIdx, iso: times[i] };
+    }
+  }
+
+  const steps = [];
+  let nowT850 = t850Now;
+  let nowT2m = E.finite(cur.temperature_2m) ? cur.temperature_2m : (t2mArr[nowIdx] ?? null);
+  let nowPres = E.finite(cur.pressure_msl) ? cur.pressure_msl : (presArr[nowIdx] ?? null);
+
+  for (const lead of MAP_FORECAST_LEADS) {
+    const idx = Math.min(times.length - 1, nowIdx + lead);
+    const isNow = lead === 0;
+    const t850 = t850Arr[idx] ?? null;
+    const wSpd850 = wSpd850Arr[idx] ?? null;
+    const wDir850 = wDir850Arr[idx] ?? null;
+    const rh850 = rh850Arr[idx] ?? null;
+    const thick = thickArr[idx] ?? null;
+    const t2m = isNow && E.finite(cur.temperature_2m) ? cur.temperature_2m : (t2mArr[idx] ?? null);
+    const rain = isNow && E.finite(cur.precipitation) ? cur.precipitation : (rainArr[idx] ?? null);
+    const prob = probArr[idx] ?? null;
+    const code = isNow && E.finite(cur.weather_code) ? cur.weather_code : (codeArr[idx] ?? null);
+    const cloud = isNow && E.finite(cur.cloud_cover) ? cur.cloud_cover : (cloudArr[idx] ?? null);
+    const pres = isNow && E.finite(cur.pressure_msl) ? cur.pressure_msl : (presArr[idx] ?? null);
+    const wSpd10 = isNow && E.finite(cur.wind_speed_10m) ? cur.wind_speed_10m : (wSpd10Arr[idx] ?? null);
+    const wDir10 = isNow && E.finite(cur.wind_direction_10m) ? cur.wind_direction_10m : (wDir10Arr[idx] ?? null);
+    const wGust10 = isNow && E.finite(cur.wind_gusts_10m) ? cur.wind_gusts_10m : (wGust10Arr[idx] ?? null);
+    const cape = capeArr[idx] ?? null;
+
+    if (isNow) {
+      if (E.finite(t850)) nowT850 = t850;
+      if (E.finite(t2m)) nowT2m = t2m;
+      if (E.finite(pres)) nowPres = pres;
+    }
+
+    let cumRain = 0, maxGust = -1;
+    for (let k = nowIdx; k <= idx; k++) {
+      if (E.finite(rainArr[k])) cumRain += rainArr[k];
+      const gk = E.finite(wGust10Arr[k]) ? wGust10Arr[k] : (E.finite(wSpd10Arr[k]) ? wSpd10Arr[k] : -1);
+      if (gk > maxGust) maxGust = gk;
+    }
+
+    const am = E.airMass({
+      t850,
+      t850Baseline: t850Base,
+      thick,
+      thickBaseline: thickBase,
+      rh850,
+      source: wDir850,
+    });
+
+    steps.push({
+      lead,
+      label: isNow ? 'Hiện tại' : `+${lead}h`,
+      iso: times[idx],
+      timeShort: formatMapIsoShort(times[idx]),
+      t850,
+      wSpd850,
+      wDir850,
+      rh850,
+      thick,
+      t2m,
+      rain,
+      prob,
+      code,
+      cloud,
+      pres,
+      wSpd10,
+      wDir10,
+      wGust10,
+      cape,
+      airMass: am,
+      dT850: (E.finite(t850) && E.finite(nowT850)) ? t850 - nowT850 : null,
+      dT2m: (E.finite(t2m) && E.finite(nowT2m)) ? t2m - nowT2m : null,
+      dPres: (E.finite(pres) && E.finite(nowPres)) ? pres - nowPres : null,
+      cumRain: E.round(cumRain, 1),
+      maxGust: maxGust >= 0 ? maxGust : null,
+    });
+  }
+
+  const nowStep = steps[0];
+  const step24 = steps.find(s => s.lead === 24) || steps[steps.length - 1];
+  const parts = [];
+  if (nowStep.airMass) {
+    parts.push(
+      `Hiện tại ở ${loc.name}: <strong>${esc(nowStep.airMass.tag)}</strong> (850 hPa: ${fmt(nowStep.t850, 1)}°C${E.finite(nowStep.wDir850) ? `, gió tầng dẫn từ ${compass(nowStep.wDir850)} ${fmt(nowStep.wSpd850, 0)} km/h` : ''})`
+    );
+  } else {
+    parts.push(`Hiện tại ở ${loc.name}: nhiệt độ 2 m ${fmt(nowStep.t2m, 1)}°C, gió 10 m ${fmt(nowStep.wSpd10, 0)} km/h`);
+  }
+
+  if (frontNow) {
+    parts.push(`đang có <strong>${esc(frontNow.kind.toLowerCase())}</strong> đi qua (gió 850 hPa xoay ${fmt(frontNow.windShift, 0)}°, ΔT ${fmt(frontNow.dT, 1)}°C)`);
+  } else if (upcomingFront) {
+    parts.push(`cảnh báo <strong>${esc(upcomingFront.kind)}</strong> quanh <strong>+${upcomingFront.leadH}h</strong> (ΔT850 ${upcomingFront.dT > 0 ? '+' : ''}${upcomingFront.dT}°C, gió xoay ${upcomingFront.shift}°)`);
+  } else if (step24 && E.finite(step24.dT850)) {
+    const trend = Math.abs(step24.dT850) < 0.8
+      ? 'khối khí 24h tới ổn định'
+      : (step24.dT850 < 0 ? `nhiệt 850 hPa giảm ${fmt(Math.abs(step24.dT850), 1)}°C sau +24h` : `nhiệt 850 hPa tăng +${fmt(step24.dT850, 1)}°C sau +24h`);
+    parts.push(trend);
+  }
+
+  if (rainSum24 >= 2) {
+    parts.push(`tổng mưa 24h tới ~<strong>${fmt(rainSum24, 1)} mm</strong> (đỉnh lúc ${formatMapIsoShort(peakRain24.iso)}: ${fmt(peakRain24.mm, 1)} mm/h)`);
+  } else {
+    parts.push(`24h tới ít mưa (~${fmt(rainSum24, 1)} mm)`);
+  }
+
+  if (peakGust24.kmh >= 40) {
+    parts.push(`lưu ý gió giật đạt ${fmt(peakGust24.kmh, 0)} km/h quanh +${peakGust24.lead}h`);
+  } else if (peakCape24.val >= 1000) {
+    parts.push(`CAPE đỉnh 24h ${fmt(peakCape24.val, 0)} J/kg (có đối lưu dông)`);
+  }
+
+  const briefWarn = !!(
+    frontNow
+    || upcomingFront
+    || rainSum24 >= 25
+    || peakGust24.kmh >= 45
+    || (E.finite(dp3h) && dp3h <= -2.5)
+    || peakCape24.val >= 1200
+  );
+
+  return {
+    loc: { name: loc.name, lat: loc.lat, lon: loc.lon },
+    fetchedAt: ds.fetchedAt,
+    isSeed: !!ds.isSeed,
+    timezone: ds.timezone,
+    nowIso: times[nowIdx],
+    t850Base,
+    thickBase,
+    frontNow,
+    upcomingFront,
+    dp3h,
+    dpNext6h,
+    rainSum24,
+    rainSum72,
+    peakRain24,
+    nextRainLead,
+    peakGust24,
+    peakCape24,
+    brief: parts.join(' · ') + '.',
+    briefWarn,
+    steps,
+    hourlySeries: {
+      times,
+      t850: t850Arr,
+      t2m: t2mArr,
+      rain: rainArr,
+      wSpd10: wSpd10Arr,
+      wDir10: wDir10Arr,
+      pres: presArr,
+    },
+  };
+}
+
+function getActiveMapStep(analysis) {
+  if (!analysis?.steps?.length) return null;
+  return analysis.steps.find(s => s.lead === mapAnalysisState.selectedLead) || analysis.steps[0];
+}
+
+function renderLiveMapHud() {
+  const hud = $('liveMapHud');
+  const body = $('liveMapHudBody');
+  const modeLabel = $('lmhModeLabel');
+  if (!hud || !body) return;
+  hud.classList.toggle('collapsed', !!mapAnalysisState.hudCollapsed);
+  const toggleBtn = $('liveMapHudToggle');
+  if (toggleBtn) {
+    toggleBtn.setAttribute('aria-expanded', mapAnalysisState.hudCollapsed ? 'false' : 'true');
+    toggleBtn.textContent = mapAnalysisState.hudCollapsed ? 'Mở thông số ▾' : 'Thu gọn ▴';
+  }
+  const dot = hud.querySelector('.lmh-dot');
+  const an = mapAnalysisState.analysis;
+  const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
+  if (!an) {
+    if (modeLabel) modeLabel.textContent = 'THỜI GIAN THỰC';
+    if (dot) dot.classList.remove('lmh-dot-fc');
+    body.innerHTML = `<div class="lmh-loc">📍 ${esc(loc.name)}</div><div class="lmh-layer-note">Đang đồng bộ dữ liệu thời gian thực…</div>`;
+    return;
+  }
+  const step = getActiveMapStep(an);
+  const isNow = !step || step.lead === 0;
+  if (modeLabel) modeLabel.textContent = isNow ? 'THỜI GIAN THỰC' : `DỰ BÁO +${step.lead}H · ${step.timeShort}`;
+  if (dot) dot.classList.toggle('lmh-dot-fc', !isNow);
+
+  const key = `${liveMapState.overlay}/${liveMapState.level}`;
+  let titleLayer = 'Khối khí 850 hPa';
+  let mainHtml = '—';
+  let noteHtml = '';
+
+  if (key === 'temp/850h') {
+    titleLayer = 'Khối khí 850 hPa';
+    const dTxt = step.airMass && E.finite(step.airMass.dT)
+      ? ` (${step.airMass.dT >= 0 ? '+' : ''}${fmt(step.airMass.dT, 1)}° so nền 72h)`
+      : '';
+    mainHtml = `${E.finite(step.t850) ? fmt(step.t850, 1) + ' °C' : '—'} · ${esc(step.airMass?.tag || '—')}`;
+    noteHtml = `850 hPa${dTxt} · Gió dẫn ${E.finite(step.wSpd850) ? fmt(step.wSpd850, 0) + ' km/h ' + compass(step.wDir850) : '—'}`;
+  } else if (key === 'wind/850h') {
+    titleLayer = 'Gió tầng dẫn 850 hPa';
+    mainHtml = `${E.finite(step.wSpd850) ? fmt(step.wSpd850, 0) + ' km/h' : '—'} ${windArrowHtml(step.wDir850)} ${compass(step.wDir850)}`;
+    noteHtml = `Khối khí ${esc(step.airMass?.tag || '—')} (${E.finite(step.t850) ? fmt(step.t850, 1) + '°C' : '—'})`;
+  } else if (key === 'wind/surface') {
+    titleLayer = 'Gió bề mặt 10 m';
+    const bf = beaufortInfo(step.wSpd10);
+    mainHtml = `${E.finite(step.wSpd10) ? fmt(step.wSpd10, 0) + ' km/h' : '—'} ${windArrowHtml(step.wDir10)} ${compass(step.wDir10)}`;
+    noteHtml = `${bf.label} · Giật ${E.finite(step.wGust10) ? fmt(step.wGust10, 0) + ' km/h' : '—'}`;
+  } else if (key === 'rain/surface' || key === 'radar/surface') {
+    titleLayer = key === 'radar/surface' ? 'Mưa & Radar' : 'Mưa & Dông';
+    mainHtml = `${E.finite(step.rain) ? fmt(step.rain, 1) + ' mm/h' : '—'} · XS ${E.finite(step.prob) ? Math.round(step.prob) + '%' : '—'}`;
+    noteHtml = isNow
+      ? `24h tới ~${fmt(an.rainSum24, 1)} mm · Đỉnh ${formatMapIsoShort(an.peakRain24.iso)} (${fmt(an.peakRain24.mm, 1)} mm/h)`
+      : `Tích lũy 0→+${step.lead}h: ~${fmt(step.cumRain, 1)} mm · CAPE ${E.finite(step.cape) ? Math.round(step.cape) : '—'} J/kg`;
+  } else if (key === 'pressure/surface') {
+    titleLayer = 'Áp suất mực biển (MSL)';
+    const trendTxt = isNow && E.finite(an.dp3h)
+      ? `${an.dp3h >= 0 ? '+' : ''}${fmt(an.dp3h, 1)} hPa / 3h`
+      : (E.finite(step.dPres) ? `${step.dPres >= 0 ? '+' : ''}${fmt(step.dPres, 1)} hPa so 0h` : '—');
+    mainHtml = `${E.finite(step.pres) ? fmt(step.pres, 1) + ' hPa' : '—'} (${trendTxt})`;
+    noteHtml = `Mây ${E.finite(step.cloud) ? Math.round(step.cloud) + '%' : '—'} · CAPE ${E.finite(step.cape) ? Math.round(step.cape) : '—'} J/kg`;
+  } else if (key === 'temp/surface') {
+    titleLayer = 'Nhiệt độ 2 m';
+    const d2 = !isNow && E.finite(step.dT2m) ? ` (${step.dT2m >= 0 ? '+' : ''}${fmt(step.dT2m, 1)}° so 0h)` : '';
+    mainHtml = `${E.finite(step.t2m) ? fmt(step.t2m, 1) + ' °C' : '—'}${d2}`;
+    noteHtml = `${weatherFamily(step.code)} ${condition(step.code)}`;
+  } else {
+    titleLayer = 'Độ phủ mây';
+    mainHtml = `${E.finite(step.cloud) ? Math.round(step.cloud) + ' %' : '—'} mây`;
+    noteHtml = `${weatherFamily(step.code)} ${condition(step.code)} · XS mưa ${E.finite(step.prob) ? Math.round(step.prob) + '%' : '—'}`;
+  }
+
+  body.innerHTML =
+    `<div class="lmh-loc">📍 ${esc(an.loc.name)} · ${esc(titleLayer)} (${esc(liveMapState.product.toUpperCase())})</div>` +
+    `<div class="lmh-main-val">${mainHtml}</div>` +
+    `<div class="lmh-layer-note">${noteHtml}</div>` +
+    `<div class="lmh-sub-grid">` +
+      `<span>🌡️ 2m: ${E.finite(step.t2m) ? fmt(step.t2m, 1) + '°C' : '—'}</span>` +
+      `<span>💨 Gió: ${E.finite(step.wSpd10) ? fmt(step.wSpd10, 0) + ' km/h' : '—'}</span>` +
+      `<span>🌧️ Mưa: ${E.finite(step.rain) ? fmt(step.rain, 1) + ' mm' : '—'}</span>` +
+      `<span>🧭 ${E.finite(step.pres) ? fmt(step.pres, 0) + ' hPa' : '—'}</span>` +
+    `</div>`;
+}
+
+function renderMapAnalysis() {
+  const meta = $('mapAnalysisMeta');
+  const briefEl = $('mapAnalysisBrief');
+  const rtGrid = $('mapRealtimeGrid');
+  const timeline = $('mapForecastTimeline');
+  const detailEl = $('mapStepDetail');
+  const an = mapAnalysisState.analysis;
+
+  if (!an) {
+    renderLiveMapHud();
+    return;
+  }
+
+  if (meta) {
+    const tStr = new Date(an.fetchedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const srcTag = an.isSeed ? 'Đồng bộ từ nền dự báo' : 'Thời gian thực Open-Meteo + 850 hPa';
+    meta.textContent = `${an.loc.name} · cập nhật ${tStr} (${srcTag})`;
+  }
+  if (briefEl) {
+    briefEl.innerHTML = an.brief;
+    briefEl.classList.toggle('warn', !!an.briefWarn);
+  }
+
+  const nowStep = an.steps[0];
+  const bf = beaufortInfo(nowStep.wSpd10);
+  const am = nowStep.airMass;
+  const amBadgeCls = mapAirToneToBadge(am?.tone);
+  const dpTxt = E.finite(an.dp3h)
+    ? `${an.dp3h >= 0 ? '+' : ''}${fmt(an.dp3h, 1)} hPa/3h`
+    : (E.finite(an.dpNext6h) ? `6h tới: ${an.dpNext6h >= 0 ? '+' : ''}${fmt(an.dpNext6h, 1)} hPa` : 'Ổn định');
+  const dpTone = (E.finite(an.dp3h) && an.dp3h <= -2.0) || (E.finite(an.dpNext6h) && an.dpNext6h <= -2.5) ? 'warn' : 'info';
+
+  let frontHtml = 'Chưa ghi nhận mặt front 12h qua.';
+  if (an.frontNow) {
+    frontHtml = `⚡ <strong>${esc(an.frontNow.kind)}</strong> vừa qua (xoay ${fmt(an.frontNow.windShift, 0)}°, ΔT ${fmt(an.frontNow.dT, 1)}°C)`;
+  } else if (an.upcomingFront) {
+    frontHtml = `⏳ <strong>${esc(an.upcomingFront.kind)}</strong> quanh <strong>+${an.upcomingFront.leadH}h</strong> (ΔT850 ${an.upcomingFront.dT > 0 ? '+' : ''}${an.upcomingFront.dT}°C)`;
+  }
+
+  let radarLiveHtml = 'Chuyển sang tab <strong>Radar RainViewer</strong> để xem ảnh phản hồi mây mưa.';
+  if (radarFrames?.frames?.length) {
+    const spanH = ((radarFrames.frames[radarFrames.frames.length - 1].time - radarFrames.frames[0].time) / 3600).toFixed(1);
+    radarLiveHtml = `Radar RainViewer: <strong>${radarFrames.frames.length} khung</strong> (${spanH}h${radarFrames.nowcast ? `, +${radarFrames.nowcast} nowcast` : ''})`;
+  }
+
+  if (rtGrid) {
+    const capeNow = nowStep.cape;
+    const capeBadge = an.peakCape24.val >= 1500 ? ['warn', 'Đối lưu mạnh'] : (an.peakCape24.val >= 600 ? ['cool', 'Trung bình'] : ['mild', 'Ổn định']);
+    const rainBadge = an.rainSum24 >= 25 ? ['warn', 'Mưa to 24h'] : (an.rainSum24 >= 2 ? ['cool', 'Có mưa'] : ['mild', 'Ít mưa']);
+    const windBadge = (nowStep.wGust10 >= 45 || nowStep.wSpd10 >= 35) ? ['warn', bf.label] : ['info', bf.label];
+
+    rtGrid.innerHTML =
+      `<div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Khối khí 850 hPa</span><span class="map-badge ${amBadgeCls}">${esc(am?.tag || '—')}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.t850) ? fmt(nowStep.t850, 1) + ' °C' : '—'}</div>
+        <div class="map-rt-sub">${am && E.finite(am.dT) ? `Lệch <strong>${am.dT >= 0 ? '+' : ''}${fmt(am.dT, 1)}°C</strong> so nền 72h · ` : ''}Độ dày 500–850: <strong>${E.finite(nowStep.thick) ? fmt(nowStep.thick / 100, 1) + ' dam' : '—'}</strong></div>
+        <div class="map-rt-sub">${frontHtml}</div>
+      </div>` +
+      `<div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Gió 10 m &amp; Tầng dẫn</span><span class="map-badge ${windBadge[0]}">${esc(windBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.wSpd10) ? fmt(nowStep.wSpd10, 0) + ' km/h' : '—'} ${windArrowHtml(nowStep.wDir10)}</div>
+        <div class="map-rt-sub">Hướng 10 m: <strong>${compass(nowStep.wDir10)}</strong> · Giật: <strong>${E.finite(nowStep.wGust10) ? fmt(nowStep.wGust10, 0) + ' km/h' : '—'}</strong> (đỉnh 24h: ${fmt(an.peakGust24.kmh, 0)})</div>
+        <div class="map-rt-sub">Gió dẫn 850 hPa: <strong>${E.finite(nowStep.wSpd850) ? fmt(nowStep.wSpd850, 0) + ' km/h' : '—'}</strong> từ ${compass(nowStep.wDir850)}</div>
+      </div>` +
+      `<div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Mưa &amp; Radar thực tế</span><span class="map-badge ${rainBadge[0]}">${esc(rainBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.rain) ? fmt(nowStep.rain, 1) + ' mm/h' : '—'}</div>
+        <div class="map-rt-sub">${weatherFamily(nowStep.code)} ${esc(condition(nowStep.code))} · XS hiện tại ${E.finite(nowStep.prob) ? Math.round(nowStep.prob) + '%' : '—'}</div>
+        <div class="map-rt-sub">Tổng 24h: <strong>${fmt(an.rainSum24, 1)} mm</strong> (72h: ${fmt(an.rainSum72, 1)} mm) · ${radarLiveHtml}</div>
+      </div>` +
+      `<div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Áp suất &amp; Đối lưu</span><span class="map-badge ${capeBadge[0]}">${esc(capeBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.pres) ? fmt(nowStep.pres, 1) + ' hPa' : '—'}</div>
+        <div class="map-rt-sub">Biến thiên: <span class="map-badge ${dpTone}">${esc(dpTxt)}</span> · Mây: <strong>${E.finite(nowStep.cloud) ? Math.round(nowStep.cloud) + '%' : '—'}</strong></div>
+        <div class="map-rt-sub">CAPE hiện tại: <strong>${E.finite(capeNow) ? Math.round(capeNow) : '—'} J/kg</strong> (đỉnh 24h: ${an.peakCape24.val >= 0 ? Math.round(an.peakCape24.val) + ' J/kg' : '—'})</div>
+      </div>`;
+  }
+
+  const sel = getActiveMapStep(an);
+  if (detailEl && sel) {
+    const dt850 = E.finite(sel.dT850) ? ` (${sel.dT850 >= 0 ? '+' : ''}${fmt(sel.dT850, 1)}° so 0h)` : '';
+    const dt2m = E.finite(sel.dT2m) ? ` (${sel.dT2m >= 0 ? '+' : ''}${fmt(sel.dT2m, 1)}° so 0h)` : '';
+    detailEl.textContent = sel.lead === 0
+      ? `Đang xem: Thời gian thực (${sel.timeShort}) · ${sel.airMass?.tag || '—'} · 2m ${fmt(sel.t2m, 1)}°C`
+      : `Đang xem: ${sel.label} (${sel.timeShort}) · 850 hPa ${fmt(sel.t850, 1)}°C${dt850} · 2m ${fmt(sel.t2m, 1)}°C${dt2m} · Mưa lũy kế ~${fmt(sel.cumRain, 1)} mm`;
+  }
+
+  if (timeline) {
+    timeline.innerHTML = an.steps.map(s => {
+      const active = s.lead === (sel?.lead ?? 0);
+      const tone = mapAirToneToBadge(s.airMass?.tone);
+      const dt850Str = s.lead > 0 && E.finite(s.dT850)
+        ? ` (${s.dT850 >= 0 ? '+' : ''}${fmt(s.dT850, 1)}°)`
+        : '';
+      return `<button type="button" role="tab" aria-selected="${active ? 'true' : 'false'}" class="map-fc-card${active ? ' active' : ''}" data-map-lead="${s.lead}">` +
+        `<div class="map-fc-lead"><span>${esc(s.label)}</span><span class="map-badge ${tone}">${esc(s.airMass?.tag || '—')}</span></div>` +
+        `<div class="map-fc-time">${esc(s.timeShort)}</div>` +
+        `<div class="map-fc-t850">850hPa: ${E.finite(s.t850) ? fmt(s.t850, 1) + '°' : '—'}${esc(dt850Str)}</div>` +
+        `<div class="map-fc-row"><span>${weatherFamily(s.code)} ${E.finite(s.t2m) ? fmt(s.t2m, 1) + '°' : '—'}</span><span>💨 ${E.finite(s.wSpd10) ? fmt(s.wSpd10, 0) : '—'}</span></div>` +
+        `<div class="map-fc-row"><span>🌧️ ${E.finite(s.rain) ? fmt(s.rain, 1) + 'mm' : '—'}</span><span>${E.finite(s.prob) ? Math.round(s.prob) + '%' : '—'}</span></div>` +
+        `</button>`;
+    }).join('');
+    timeline.querySelectorAll('[data-map-lead]').forEach(btn => {
+      btn.onclick = () => selectMapForecastLead(+btn.dataset.mapLead);
+    });
+  }
+
+  renderLiveMapHud();
+  if (anim.on && anim.grid) animUpdateHud();
+}
+
+function selectMapForecastLead(lead) {
+  const an = mapAnalysisState.analysis;
+  if (!an) return;
+  mapAnalysisState.selectedLead = lead;
+  renderMapAnalysis();
+
+  if (liveMapState.source === 'local' && anim.on && anim.grid?.hours?.length) {
+    const step = getActiveMapStep(an);
+    if (step?.iso) {
+      const targetMs = new Date(step.iso + 'Z').getTime();
+      let bestIdx = -1, bestGap = Infinity;
+      for (let i = 0; i < anim.grid.hours.length; i++) {
+        const gap = Math.abs(new Date(anim.grid.hours[i] + 'Z').getTime() - targetMs);
+        if (gap < bestGap) { bestGap = gap; bestIdx = i; }
+      }
+      if (bestIdx >= 0 && bestGap <= 6 * 3600 * 1000) {
+        if (anim.playing) animPlay(false);
+        anim.hour = bestIdx;
+        anim.dirty = true;
+        animUpdateTimeLabel();
+        animUpdateHud();
+      }
+    }
+  }
+}
+
+async function ensureMapAnalysisLoaded(force = false) {
+  const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
+  const key = mapLocKey(loc);
+  if (key !== mapAnalysisState.locKey) {
+    mapAnalysisState.locKey = key;
+    mapAnalysisState.selectedLead = 0;
+  }
+  const token = ++mapAnalysisState.token;
+
+  if (!force) {
+    const seed = buildLocalSeedDataset(loc);
+    const cached = mapAnalysisState.cache.get(key);
+    if (cached && !cached.isSeed && (Date.now() - cached.fetchedAt) < MAP_ANALYSIS_CACHE_TTL_MS) {
+      mapAnalysisState.analysis = analyzeMapDataset(cached, loc);
+      renderMapAnalysis();
+      return;
+    }
+    if (seed) {
+      mapAnalysisState.analysis = analyzeMapDataset(seed, loc);
+      renderMapAnalysis();
+    }
+  }
+
+  const meta = $('mapAnalysisMeta');
+  if (meta && (!mapAnalysisState.analysis || force)) {
+    meta.textContent = `Đang tải phân tích thực tế cho ${loc.name}…`;
+  }
+  try {
+    const ds = await fetchMapAnalysisDataset(loc, force);
+    if (token !== mapAnalysisState.token) return;
+    mapAnalysisState.analysis = analyzeMapDataset(ds, loc);
+    renderMapAnalysis();
+  } catch (e) {
+    if (token !== mapAnalysisState.token) return;
+    if (!mapAnalysisState.analysis) {
+      const brief = $('mapAnalysisBrief');
+      if (brief) brief.textContent = `Chưa tải được dữ liệu phân tích bản đồ cho ${loc.name}: ${e.message}.`;
+      if (meta) meta.textContent = 'Lỗi tải dữ liệu';
+    }
+  }
 }
 
 /** Ghim vị trí đang xem trên bản đồ radar. */
@@ -4964,6 +5631,7 @@ async function initRadar() {
       + (radarFrames.nowcast ? ' (gồm ' + radarFrames.nowcast + ' khung dự báo nowcast)' : ' (không có khung dự báo)')
       + '.';
     initRadarControls();
+    if (mapAnalysisState.analysis) renderMapAnalysis();
     const al = $('airLegend');
     if (al) al.innerHTML = airGrid ? airMassLegendHtml() : '';
     const tg = $('airGridToggle');
@@ -6015,11 +6683,26 @@ function animUpdateHud() {
     timeZone: 'Asia/Ho_Chi_Minh', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   });
   const first = s[0][0], mid = s[Math.floor(s.length / 2)][0], last = s[s.length - 1][0];
+  let telemetryLine = '';
+  const an = mapAnalysisState.analysis;
+  const targetIso = String(anim.grid.hours[anim.hour] || '').slice(0, 13);
+  if (an?.hourlySeries?.times?.length && targetIso) {
+    const idx = an.hourlySeries.times.findIndex(t => String(t).slice(0, 13) === targetIso);
+    if (idx >= 0) {
+      const t85 = an.hourlySeries.t850[idx];
+      const t2m = an.hourlySeries.t2m[idx];
+      const wsp = an.hourlySeries.wSpd10[idx];
+      const rn = an.hourlySeries.rain[idx];
+      const pr = an.hourlySeries.pres[idx];
+      telemetryLine = `<div class="anim-hud-telemetry">📍 ${esc(an.loc.name)}: 850hPa ${E.finite(t85) ? fmt(t85, 1) + '°C' : '—'} · 2m ${E.finite(t2m) ? fmt(t2m, 1) + '°C' : '—'} · Gió ${E.finite(wsp) ? fmt(wsp, 0) + ' km/h' : '—'} · Mưa ${E.finite(rn) ? fmt(rn, 1) + ' mm' : '—'}${E.finite(pr) ? ' · ' + fmt(pr, 0) + ' hPa' : ''}</div>`;
+    }
+  }
   hud.hidden = false;
   hud.innerHTML =
     `<div class="anim-hud-head"><span>${esc(spec.label)} (${esc(spec.unit)})</span><span class="anim-hud-time">${esc(timeTxt)}</span></div>` +
     `<div class="anim-hud-bar" style="background:linear-gradient(90deg,${bar})"></div>` +
-    `<div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>`;
+    `<div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>` +
+    telemetryLine;
 }
 
 function animTick(now) {
@@ -6425,6 +7108,17 @@ function initDisasterTab() {
       updateLiveWindyMap();
     };
   }
+  const hudBtn = $('liveMapHudToggle');
+  if (hudBtn) {
+    hudBtn.onclick = () => {
+      mapAnalysisState.hudCollapsed = !mapAnalysisState.hudCollapsed;
+      renderLiveMapHud();
+    };
+  }
+  const marBtn = $('mapAnalysisRefresh');
+  if (marBtn) {
+    marBtn.onclick = () => { void ensureMapAnalysisLoaded(true); };
+  }
   updateLiveWindyMap();
   $('disasterRefreshRadar').onclick = () => {
     radarStop(false);
@@ -6565,6 +7259,7 @@ async function openInteractiveMap(mode = 'airmass') {
     liveMapState.level = '850h';
   }
   await setMapSource('windy');
+  void ensureMapAnalysisLoaded(false);
   if (!$('tcMeta').textContent.match(/\d/)) loadTropicalCyclones();
   $('liveMapWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -6587,6 +7282,7 @@ function wireTabs() {
       const viewId = b.dataset.view;
       switchToTab(viewId);
       if (viewId === 'disaster') {
+        void ensureMapAnalysisLoaded(false);
         if (liveMapState.source === 'local') {
           await initRadar();
           setTimeout(() => { if (radarMap) radarMap.invalidateSize(); }, 150);

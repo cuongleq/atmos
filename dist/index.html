@@ -943,6 +943,71 @@ footer strong{color:#fff}
   .top-live-strip .tls-time{margin-left:0}
 }
 
+/* Tab 05 Map Telemetry Overlay & Real-Time + Upcoming Forecast Analysis Dock */
+.live-map-hud{position:absolute;top:10px;left:10px;z-index:12;max-width:min(330px,calc(100% - 20px));pointer-events:none;background:rgba(12,24,42,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f1f5f9;border:1px solid rgba(148,163,184,.28);border-radius:12px;padding:9px 11px;box-shadow:0 8px 24px rgba(7,15,28,.35);font-size:12px;line-height:1.4}
+.live-map-hud.collapsed .lmh-body{display:none}
+.lmh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lmh-live-badge{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:750;letter-spacing:.45px;color:#e2e8f0;text-transform:uppercase}
+.lmh-dot{width:7px;height:7px;border-radius:50%;background:#34d399;display:inline-block;box-shadow:0 0 0 3px rgba(52,211,153,.24)}
+.lmh-dot.lmh-dot-fc{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.24)}
+.live-map-hud .lmh-toggle{pointer-events:auto;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#e2e8f0;border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:650;cursor:pointer;line-height:1.3}
+.live-map-hud .lmh-toggle:hover{background:rgba(255,255,255,.2)}
+.lmh-body{margin-top:6px}
+.lmh-loc{font-size:11.5px;font-weight:650;color:#93c5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lmh-main-val{font-size:16px;font-weight:750;color:#fff;margin:2px 0;line-height:1.25}
+.lmh-layer-note{font-size:11px;color:#dbeafe;margin-bottom:3px}
+.lmh-sub-grid{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:4px;font-size:11px;color:#cbd5e1}
+.lmh-sub-grid span{white-space:nowrap}
+
+.map-analysis-dock{margin-top:14px;padding-top:14px;border-top:1px solid #e1e9f4}
+.map-analysis-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.map-analysis-head h4{margin:2px 0 0;font-size:15.5px;color:var(--ink)}
+.map-analysis-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.map-analysis-refresh-btn{padding:5px 10px!important;font-size:12px!important}
+.map-analysis-brief{padding:10px 13px;border-radius:11px;border:1px solid #d5e3f3;background:#f4f8fe;font-size:13px;line-height:1.5;color:var(--ink);margin-bottom:12px}
+.map-analysis-brief.warn{background:#fff8eb;border-color:#f6d49b;color:#78350f}
+.map-rt-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.map-rt-card{border:1px solid #dfe8f3;border-radius:12px;padding:11px 12px;background:#fbfdff;display:flex;flex-direction:column;gap:4px;min-width:0}
+.map-rt-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.map-rt-label{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.35px;color:var(--muted)}
+.map-rt-val{font-size:19px;font-weight:750;color:var(--ink);line-height:1.2}
+.map-rt-sub{font-size:12px;color:var(--ink-2);line-height:1.4}
+.map-badge{display:inline-flex;align-items:center;font-size:10.5px;font-weight:750;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.map-badge.cold{background:#dbeafe;color:#1d4ed8}
+.map-badge.cool{background:#e0f2fe;color:#0369a1}
+.map-badge.mild{background:#dcfce7;color:#166534}
+.map-badge.warm{background:#ffedd5;color:#c2410c}
+.map-badge.hot{background:#fee2e2;color:#b91c1c}
+.map-badge.warn{background:#fef3c7;color:#92400e}
+.map-badge.info{background:#eef2ff;color:#3730a3}
+
+.map-fc-wrap{background:#f8fbff;border:1px solid #e2ebf5;border-radius:12px;padding:11px 12px}
+.map-fc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:9px}
+.map-fc-title{font-size:12.5px;font-weight:700;color:var(--ink)}
+.map-step-detail{font-size:12px;color:#0f4c81;font-weight:600}
+.map-fc-timeline{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}
+.map-fc-card{text-align:left;border:1px solid #d9e4f1;border-radius:10px;padding:8px;background:#fff;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0;transition:border-color .15s,box-shadow .15s,background .15s;color:var(--ink)}
+.map-fc-card:hover{border-color:#60a5fa}
+.map-fc-card.active{border-color:#1f6feb;background:#eef5ff;box-shadow:0 0 0 2px rgba(31,111,235,.16)}
+.map-fc-lead{font-size:11.5px;font-weight:750;color:var(--ink);display:flex;justify-content:space-between;align-items:center;gap:4px}
+.map-fc-time{font-size:10.5px;color:var(--muted)}
+.map-fc-t850{font-size:11.5px;font-weight:700;color:var(--ink)}
+.map-fc-row{font-size:11px;color:var(--ink-2);display:flex;align-items:center;justify-content:space-between;gap:4px}
+.anim-hud-telemetry{margin-top:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,.16);font-size:10.5px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+@media(max-width:1050px){
+  .map-fc-timeline{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:900px){
+  .map-rt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+  .live-map-hud{max-width:calc(100% - 16px);top:8px;left:8px;padding:7px 9px;font-size:11px}
+  .map-rt-grid{grid-template-columns:minmax(0,1fr)}
+  .map-fc-timeline{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(118px,126px);overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}
+  .map-fc-card{scroll-snap-align:start}
+}
+
 
 
 
@@ -1174,7 +1239,18 @@ footer strong{color:#fff}
       <option value="icon">DWD ICON</option>
     </select>
   </div>
-  <div class="live-map-frame-wrap"><iframe id="liveWindyFrame" class="live-windy-frame" title="Bản đồ khí quyển trực tuyến Windy" loading="lazy" allowfullscreen></iframe></div>
+  <div class="live-map-frame-wrap">
+    <iframe id="liveWindyFrame" class="live-windy-frame" title="Bản đồ khí quyển trực tuyến Windy" loading="lazy" allowfullscreen></iframe>
+    <div id="liveMapHud" class="live-map-hud" aria-live="polite">
+      <div class="lmh-top">
+        <span class="lmh-live-badge"><i class="lmh-dot"></i><span id="lmhModeLabel">THỜI GIAN THỰC</span></span>
+        <button type="button" id="liveMapHudToggle" class="lmh-toggle" aria-expanded="true" title="Thu gọn / Mở rộng lớp thông số trên bản đồ">Thu gọn ▴</button>
+      </div>
+      <div id="liveMapHudBody" class="lmh-body">
+        <div class="lmh-loc">Đang nạp phân tích bản đồ…</div>
+      </div>
+    </div>
+  </div>
   <p class="small">Bản đồ trực tuyến trực tiếp từ Windy bám theo vị trí đang xem (mặc định hiển thị nhiệt &amp; gió tầng 850 hPa để theo dõi không khí lạnh/nóng). Muốn dùng radar RainViewer hoặc bản đồ dự báo động ATMOS, chọn tab <strong>Radar RainViewer &amp; Lớp ATMOS</strong> ở trên.</p>
 </div>
 <div id="localRadarWrap" hidden>
@@ -1245,6 +1321,27 @@ footer strong{color:#fff}
 <p class="small" id="airGridNote">Lớp khối khí chưa nạp.</p>
 <p class="small">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · Nền bản đồ: Esri / OSM · <a id="windyLink" href="https://www.windy.com/" target="_blank" rel="noopener">Mở Windy tại vị trí dự báo</a>.</p>
 </div>
+<section id="mapAnalysisDock" class="map-analysis-dock" aria-label="Phân tích dữ liệu bản đồ thời gian thực và dự báo tiếp theo">
+  <div id="mapAnalysisHead" class="map-analysis-head">
+    <div>
+      <p class="eyebrow">PHÂN TÍCH DỮ LIỆU TRÊN BẢN ĐỒ · THỜI GIAN THỰC &amp; DỰ BÁO TIẾP THEO</p>
+      <h4>Diễn biến khối khí, gió, mưa &amp; áp suất tại vị trí đang xem</h4>
+    </div>
+    <div class="map-analysis-actions">
+      <span id="mapAnalysisMeta" class="small muted">Đang đồng bộ dữ liệu…</span>
+      <button type="button" id="mapAnalysisRefresh" class="secondary map-analysis-refresh-btn">↻ Cập nhật phân tích</button>
+    </div>
+  </div>
+  <div id="mapAnalysisBrief" class="map-analysis-brief">Đang tổng hợp tín hiệu thời gian thực và dự báo 72 giờ tới cho bản đồ…</div>
+  <div id="mapRealtimeGrid" class="map-rt-grid" aria-live="polite"></div>
+  <div id="mapForecastWrap" class="map-fc-wrap">
+    <div class="map-fc-head">
+      <span class="map-fc-title">⏱️ Các mốc dự báo tiếp theo (bấm mốc để đối chiếu trên bản đồ)</span>
+      <span id="mapStepDetail" class="small map-step-detail">Đang xem: Thời gian thực (0h)</span>
+    </div>
+    <div id="mapForecastTimeline" class="map-fc-timeline" role="tablist" aria-label="Mốc thời gian dự báo trên bản đồ"></div>
+  </div>
+</section>
 </article>
 
 <article class="panel"><div class="section-head"><div><p class="eyebrow">KHỐI KHÍ LẠNH / NÓNG · HƯỚNG ĐI</p><h3>Khối khí này đến từ đâu và sẽ đi đâu</h3></div><span class="small">tích phân gió 850 hPa</span></div>
@@ -2817,6 +2914,7 @@ var AtmosApp = (() => {
       if (token !== levelsToken) return;
       renderAirMass();
       renderTrajectory();
+      if (disasterFollow) void ensureMapAnalysisLoaded(false);
     } catch (e) {
       notes.push("Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c tr\u01B0\u1EDDng m\u1EE9c \xE1p l\u1EF1c: " + esc(e.message));
       if (massBox) massBox.innerHTML = '<p class="small">Kh\xF4ng l\u1EA5y \u0111\u01B0\u1EE3c tr\u01B0\u1EDDng m\u1EE9c \xE1p l\u1EF1c: ' + esc(e.message) + "</p>";
@@ -5668,6 +5766,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
     });
     const sel = $("windyModel");
     if (sel && sel.value !== liveMapState.product) sel.value = liveMapState.product;
+    renderLiveMapHud();
   }
   async function setMapSource(src) {
     liveMapState.source = src === "local" ? "local" : "windy";
@@ -5699,7 +5798,581 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       radarMap.setView([loc.lat, loc.lon], Math.max(radarMap.getZoom(), 5));
       drawDisasterPin();
     }
+    if (!$("disaster")?.hidden || disasterFollow && live?.base) {
+      void ensureMapAnalysisLoaded(false);
+    }
     if (reloadAlerts) loadAlerts();
+  }
+  var MAP_FORECAST_LEADS = [0, 3, 6, 12, 24, 36, 48, 72];
+  var MAP_ANALYSIS_CACHE_TTL_MS = 10 * 60 * 1e3;
+  var mapAnalysisState = {
+    cache: /* @__PURE__ */ new Map(),
+    token: 0,
+    selectedLead: 0,
+    analysis: null,
+    locKey: "",
+    hudCollapsed: false
+  };
+  var mapLocKey = (loc) => `${Number(loc.lat).toFixed(2)},${Number(loc.lon).toFixed(2)}`;
+  function beaufortInfo(kmh) {
+    if (!E.finite(kmh)) return { level: null, label: "\u2014" };
+    const table = [
+      [1, 0, "C\u1EA5p 0 \xB7 L\u1EB7ng gi\xF3"],
+      [6, 1, "C\u1EA5p 1 \xB7 Gi\xF3 nh\u1EB9"],
+      [12, 2, "C\u1EA5p 2 \xB7 Gi\xF3 nh\u1EB9"],
+      [20, 3, "C\u1EA5p 3 \xB7 Gi\xF3 y\u1EBFu"],
+      [29, 4, "C\u1EA5p 4 \xB7 Gi\xF3 v\u1EEBa"],
+      [39, 5, "C\u1EA5p 5 \xB7 Kh\xE1 m\u1EA1nh"],
+      [50, 6, "C\u1EA5p 6 \xB7 Gi\xF3 m\u1EA1nh"],
+      [62, 7, "C\u1EA5p 7 \xB7 R\u1EA5t m\u1EA1nh"],
+      [75, 8, "C\u1EA5p 8 \xB7 Gi\xF3 b\xE3o"],
+      [89, 9, "C\u1EA5p 9 \xB7 B\xE3o m\u1EA1nh"],
+      [103, 10, "C\u1EA5p 10 \xB7 R\u1EA5t m\u1EA1nh"],
+      [118, 11, "C\u1EA5p 11 \xB7 C\u1EF1c m\u1EA1nh"]
+    ];
+    for (const [maxV, level, label] of table) {
+      if (kmh < maxV) return { level, label };
+    }
+    return { level: 12, label: "C\u1EA5p 12+ \xB7 Cu\u1ED3ng phong" };
+  }
+  function windArrowHtml(deg) {
+    if (!E.finite(deg)) return "";
+    const rot = Math.round((deg + 180) % 360);
+    return `<span class="h24-wind-arrow" style="transform:rotate(${rot}deg)" aria-hidden="true">\u2191</span>`;
+  }
+  function mapAirToneToBadge(tone) {
+    if (tone === "cold") return "cold";
+    if (tone === "cool") return "cool";
+    if (tone === "warm") return "hot";
+    if (tone === "mild") return "warm";
+    return "mild";
+  }
+  function buildLocalSeedDataset(loc) {
+    if (!live?.base?.hourly?.time?.length) return null;
+    if (E.distanceKm(place, loc) > 5) return null;
+    const bh = live.base.hourly;
+    const time = bh.time || [];
+    const hourly = {
+      time,
+      temperature_2m: bh.temperature_2m || [],
+      precipitation: bh.precipitation || [],
+      precipitation_probability: bh.precipitation_probability || [],
+      weather_code: bh.weather_code || [],
+      cloud_cover: bh.cloud_cover || [],
+      pressure_msl: bh.pressure_msl || [],
+      wind_speed_10m: bh.wind_speed_10m || [],
+      wind_direction_10m: bh.wind_direction_10m || [],
+      wind_gusts_10m: bh.wind_gusts_10m || [],
+      cape: new Array(time.length).fill(null),
+      temperature_850hPa: new Array(time.length).fill(null),
+      wind_speed_850hPa: new Array(time.length).fill(null),
+      wind_direction_850hPa: new Array(time.length).fill(null),
+      relative_humidity_850hPa: new Array(time.length).fill(null),
+      geopotential_height_850hPa: new Array(time.length).fill(null),
+      geopotential_height_500hPa: new Array(time.length).fill(null)
+    };
+    if (levels?.time?.length) {
+      const lt = levels.time;
+      const t850Mean = levelMean(lt, "temperature_850hPa") || [];
+      const spd850Mean = levelMean(lt, "wind_speed_850hPa") || [];
+      const dir850Mean = levelMean(lt, "wind_direction_850hPa") || [];
+      const rh850Mean = levelMean(lt, "relative_humidity_850hPa") || [];
+      const z850Mean = levelMean(lt, "geopotential_height_850hPa") || [];
+      const z500Mean = levelMean(lt, "geopotential_height_500hPa") || [];
+      const lIdx = new Map(lt.map((t, i) => [t, i]));
+      for (let i = 0; i < time.length; i++) {
+        const k = lIdx.get(time[i]);
+        if (k == null) continue;
+        hourly.temperature_850hPa[i] = t850Mean[k] ?? null;
+        hourly.wind_speed_850hPa[i] = spd850Mean[k] ?? null;
+        hourly.wind_direction_850hPa[i] = dir850Mean[k] ?? null;
+        hourly.relative_humidity_850hPa[i] = rh850Mean[k] ?? null;
+        hourly.geopotential_height_850hPa[i] = z850Mean[k] ?? null;
+        hourly.geopotential_height_500hPa[i] = z500Mean[k] ?? null;
+      }
+    }
+    return {
+      fetchedAt: Date.now(),
+      isSeed: true,
+      offsetSeconds: live.base.utc_offset_seconds || 0,
+      timezone: live.base.timezone || "Asia/Ho_Chi_Minh",
+      current: live.base.current || {},
+      hourly
+    };
+  }
+  async function fetchMapAnalysisDataset(loc, force = false) {
+    const key = mapLocKey(loc);
+    const cached = mapAnalysisState.cache.get(key);
+    if (!force && cached && !cached.isSeed && Date.now() - cached.fetchedAt < MAP_ANALYSIS_CACHE_TTL_MS) {
+      return cached;
+    }
+    const u = {
+      latitude: Number(loc.lat).toFixed(4),
+      longitude: Number(loc.lon).toFixed(4),
+      timezone: "auto",
+      past_days: "3",
+      forecast_days: "4",
+      wind_speed_unit: "kmh",
+      current: "temperature_2m,relative_humidity_2m,weather_code,precipitation,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
+      hourly: "temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cape,temperature_850hPa,wind_speed_850hPa,wind_direction_850hPa,relative_humidity_850hPa,geopotential_height_850hPa,geopotential_height_500hPa"
+    };
+    const j = await api("https://api.open-meteo.com/v1/forecast", u);
+    const ds = {
+      fetchedAt: Date.now(),
+      isSeed: false,
+      offsetSeconds: j.utc_offset_seconds || 0,
+      timezone: j.timezone || "Asia/Ho_Chi_Minh",
+      current: j.current || {},
+      hourly: j.hourly || {}
+    };
+    mapAnalysisState.cache.set(key, ds);
+    return ds;
+  }
+  function formatMapIsoShort(iso) {
+    if (!iso) return "\u2014";
+    const s = String(iso);
+    const hhmm = s.slice(11, 16) || "00:00";
+    const dd = s.slice(8, 10), mm = s.slice(5, 7);
+    return dd && mm ? `${hhmm} ${dd}/${mm}` : hhmm;
+  }
+  function analyzeMapDataset(ds, loc) {
+    const h = ds?.hourly || {};
+    const times = h.time || [];
+    if (!times.length) return null;
+    const offSec = ds.offsetSeconds || 0;
+    const localNow = new Date(Date.now() + offSec * 1e3);
+    const nowPrefix = localNow.toISOString().slice(0, 13);
+    let nowIdx = times.findIndex((t) => String(t).slice(0, 13) >= nowPrefix);
+    if (nowIdx < 0) {
+      let best = 0, bestGap = Infinity;
+      const t0 = localNow.getTime();
+      for (let i = 0; i < times.length; i++) {
+        const gap = Math.abs((/* @__PURE__ */ new Date(times[i] + "Z")).getTime() - t0);
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = i;
+        }
+      }
+      nowIdx = best;
+    }
+    const arr = (k) => h[k] || [];
+    const t850Arr = arr("temperature_850hPa");
+    const wSpd850Arr = arr("wind_speed_850hPa");
+    const wDir850Arr = arr("wind_direction_850hPa");
+    const rh850Arr = arr("relative_humidity_850hPa");
+    const z850Arr = arr("geopotential_height_850hPa");
+    const z500Arr = arr("geopotential_height_500hPa");
+    const t2mArr = arr("temperature_2m");
+    const rainArr = arr("precipitation");
+    const probArr = arr("precipitation_probability");
+    const codeArr = arr("weather_code");
+    const cloudArr = arr("cloud_cover");
+    const presArr = arr("pressure_msl");
+    const wSpd10Arr = arr("wind_speed_10m");
+    const wDir10Arr = arr("wind_direction_10m");
+    const wGust10Arr = arr("wind_gusts_10m");
+    const capeArr = arr("cape");
+    const thickArr = times.map((_, i) => E.thickness(z500Arr[i], z850Arr[i]));
+    const baseStart = Math.max(0, nowIdx - 72);
+    const t850Past = t850Arr.slice(baseStart, nowIdx).filter(E.finite);
+    const t850Base = t850Past.length ? E.meanS(t850Past) : E.finite(t850Arr[nowIdx]) ? t850Arr[nowIdx] : null;
+    const thickPast = thickArr.slice(baseStart, nowIdx).filter(E.finite);
+    const thickBase = thickPast.length ? E.meanS(thickPast) : E.finite(thickArr[nowIdx]) ? thickArr[nowIdx] : null;
+    const cur = ds.current || {};
+    const t850Now = t850Arr[nowIdx] ?? null;
+    const rh850Now = rh850Arr[nowIdx] ?? null;
+    const wDir850Now = wDir850Arr[nowIdx] ?? null;
+    const thickNow = thickArr[nowIdx] ?? null;
+    const frontNow = E.frontalPassage({
+      dir850: wDir850Arr.slice(0, nowIdx + 1),
+      t850: t850Arr.slice(0, nowIdx + 1),
+      hoursBack: 12
+    });
+    let upcomingFront = null;
+    const scanEnd = Math.min(times.length - 1, nowIdx + 36);
+    for (let i = nowIdx + 3; i <= scanEnd; i++) {
+      const prev = i - 12;
+      if (prev < 0) continue;
+      const dt = t850Arr[i] - t850Arr[prev];
+      const d1 = wDir850Arr[i], d0 = wDir850Arr[prev];
+      if (!E.finite(dt) || !E.finite(d1) || !E.finite(d0)) continue;
+      const shift = Math.abs((d1 - d0 + 540) % 360 - 180);
+      if (dt <= -2.2 && shift >= 35) {
+        upcomingFront = { kind: "Front l\u1EA1nh s\u1EAFp tr\xE0n t\u1EDBi", leadH: i - nowIdx, dT: E.round(dt, 1), shift: Math.round(shift) };
+        break;
+      }
+      if (dt >= 2.2 && shift >= 35 && !upcomingFront) {
+        upcomingFront = { kind: "Kh\u1ED1i kh\xED n\xF3ng/front \u1EA5m t\u0103ng c\u01B0\u1EDDng", leadH: i - nowIdx, dT: E.round(dt, 1), shift: Math.round(shift) };
+      }
+    }
+    const dp3h = nowIdx >= 3 && E.finite(presArr[nowIdx]) && E.finite(presArr[nowIdx - 3]) ? presArr[nowIdx] - presArr[nowIdx - 3] : null;
+    const dpNext6h = nowIdx + 6 < times.length && E.finite(presArr[nowIdx + 6]) && E.finite(presArr[nowIdx]) ? presArr[nowIdx + 6] - presArr[nowIdx] : null;
+    const end24 = Math.min(times.length - 1, nowIdx + 24);
+    const end72 = Math.min(times.length - 1, nowIdx + 72);
+    let rainSum24 = 0, rainSum72 = 0;
+    let peakRain24 = { mm: -1, lead: 0, iso: times[nowIdx] };
+    let nextRainLead = null;
+    let peakGust24 = { kmh: -1, lead: 0, iso: times[nowIdx] };
+    let peakCape24 = { val: -1, lead: 0, iso: times[nowIdx] };
+    for (let i = nowIdx; i <= end72; i++) {
+      const r = E.finite(rainArr[i]) ? rainArr[i] : 0;
+      rainSum72 += r;
+      if (i <= end24) {
+        rainSum24 += r;
+        if (r >= 0.2 && nextRainLead === null) nextRainLead = i - nowIdx;
+        if (r > peakRain24.mm) peakRain24 = { mm: r, lead: i - nowIdx, iso: times[i] };
+        const g = E.finite(wGust10Arr[i]) ? wGust10Arr[i] : E.finite(wSpd10Arr[i]) ? wSpd10Arr[i] : -1;
+        if (g > peakGust24.kmh) peakGust24 = { kmh: g, lead: i - nowIdx, iso: times[i] };
+        const cp = E.finite(capeArr[i]) ? capeArr[i] : -1;
+        if (cp > peakCape24.val) peakCape24 = { val: cp, lead: i - nowIdx, iso: times[i] };
+      }
+    }
+    const steps = [];
+    let nowT850 = t850Now;
+    let nowT2m = E.finite(cur.temperature_2m) ? cur.temperature_2m : t2mArr[nowIdx] ?? null;
+    let nowPres = E.finite(cur.pressure_msl) ? cur.pressure_msl : presArr[nowIdx] ?? null;
+    for (const lead of MAP_FORECAST_LEADS) {
+      const idx = Math.min(times.length - 1, nowIdx + lead);
+      const isNow = lead === 0;
+      const t850 = t850Arr[idx] ?? null;
+      const wSpd850 = wSpd850Arr[idx] ?? null;
+      const wDir850 = wDir850Arr[idx] ?? null;
+      const rh850 = rh850Arr[idx] ?? null;
+      const thick = thickArr[idx] ?? null;
+      const t2m = isNow && E.finite(cur.temperature_2m) ? cur.temperature_2m : t2mArr[idx] ?? null;
+      const rain = isNow && E.finite(cur.precipitation) ? cur.precipitation : rainArr[idx] ?? null;
+      const prob = probArr[idx] ?? null;
+      const code = isNow && E.finite(cur.weather_code) ? cur.weather_code : codeArr[idx] ?? null;
+      const cloud = isNow && E.finite(cur.cloud_cover) ? cur.cloud_cover : cloudArr[idx] ?? null;
+      const pres = isNow && E.finite(cur.pressure_msl) ? cur.pressure_msl : presArr[idx] ?? null;
+      const wSpd10 = isNow && E.finite(cur.wind_speed_10m) ? cur.wind_speed_10m : wSpd10Arr[idx] ?? null;
+      const wDir10 = isNow && E.finite(cur.wind_direction_10m) ? cur.wind_direction_10m : wDir10Arr[idx] ?? null;
+      const wGust10 = isNow && E.finite(cur.wind_gusts_10m) ? cur.wind_gusts_10m : wGust10Arr[idx] ?? null;
+      const cape = capeArr[idx] ?? null;
+      if (isNow) {
+        if (E.finite(t850)) nowT850 = t850;
+        if (E.finite(t2m)) nowT2m = t2m;
+        if (E.finite(pres)) nowPres = pres;
+      }
+      let cumRain = 0, maxGust = -1;
+      for (let k = nowIdx; k <= idx; k++) {
+        if (E.finite(rainArr[k])) cumRain += rainArr[k];
+        const gk = E.finite(wGust10Arr[k]) ? wGust10Arr[k] : E.finite(wSpd10Arr[k]) ? wSpd10Arr[k] : -1;
+        if (gk > maxGust) maxGust = gk;
+      }
+      const am = E.airMass({
+        t850,
+        t850Baseline: t850Base,
+        thick,
+        thickBaseline: thickBase,
+        rh850,
+        source: wDir850
+      });
+      steps.push({
+        lead,
+        label: isNow ? "Hi\u1EC7n t\u1EA1i" : `+${lead}h`,
+        iso: times[idx],
+        timeShort: formatMapIsoShort(times[idx]),
+        t850,
+        wSpd850,
+        wDir850,
+        rh850,
+        thick,
+        t2m,
+        rain,
+        prob,
+        code,
+        cloud,
+        pres,
+        wSpd10,
+        wDir10,
+        wGust10,
+        cape,
+        airMass: am,
+        dT850: E.finite(t850) && E.finite(nowT850) ? t850 - nowT850 : null,
+        dT2m: E.finite(t2m) && E.finite(nowT2m) ? t2m - nowT2m : null,
+        dPres: E.finite(pres) && E.finite(nowPres) ? pres - nowPres : null,
+        cumRain: E.round(cumRain, 1),
+        maxGust: maxGust >= 0 ? maxGust : null
+      });
+    }
+    const nowStep = steps[0];
+    const step24 = steps.find((s) => s.lead === 24) || steps[steps.length - 1];
+    const parts = [];
+    if (nowStep.airMass) {
+      parts.push(
+        `Hi\u1EC7n t\u1EA1i \u1EDF ${loc.name}: <strong>${esc(nowStep.airMass.tag)}</strong> (850 hPa: ${fmt(nowStep.t850, 1)}\xB0C${E.finite(nowStep.wDir850) ? `, gi\xF3 t\u1EA7ng d\u1EABn t\u1EEB ${compass(nowStep.wDir850)} ${fmt(nowStep.wSpd850, 0)} km/h` : ""})`
+      );
+    } else {
+      parts.push(`Hi\u1EC7n t\u1EA1i \u1EDF ${loc.name}: nhi\u1EC7t \u0111\u1ED9 2 m ${fmt(nowStep.t2m, 1)}\xB0C, gi\xF3 10 m ${fmt(nowStep.wSpd10, 0)} km/h`);
+    }
+    if (frontNow) {
+      parts.push(`\u0111ang c\xF3 <strong>${esc(frontNow.kind.toLowerCase())}</strong> \u0111i qua (gi\xF3 850 hPa xoay ${fmt(frontNow.windShift, 0)}\xB0, \u0394T ${fmt(frontNow.dT, 1)}\xB0C)`);
+    } else if (upcomingFront) {
+      parts.push(`c\u1EA3nh b\xE1o <strong>${esc(upcomingFront.kind)}</strong> quanh <strong>+${upcomingFront.leadH}h</strong> (\u0394T850 ${upcomingFront.dT > 0 ? "+" : ""}${upcomingFront.dT}\xB0C, gi\xF3 xoay ${upcomingFront.shift}\xB0)`);
+    } else if (step24 && E.finite(step24.dT850)) {
+      const trend = Math.abs(step24.dT850) < 0.8 ? "kh\u1ED1i kh\xED 24h t\u1EDBi \u1ED5n \u0111\u1ECBnh" : step24.dT850 < 0 ? `nhi\u1EC7t 850 hPa gi\u1EA3m ${fmt(Math.abs(step24.dT850), 1)}\xB0C sau +24h` : `nhi\u1EC7t 850 hPa t\u0103ng +${fmt(step24.dT850, 1)}\xB0C sau +24h`;
+      parts.push(trend);
+    }
+    if (rainSum24 >= 2) {
+      parts.push(`t\u1ED5ng m\u01B0a 24h t\u1EDBi ~<strong>${fmt(rainSum24, 1)} mm</strong> (\u0111\u1EC9nh l\xFAc ${formatMapIsoShort(peakRain24.iso)}: ${fmt(peakRain24.mm, 1)} mm/h)`);
+    } else {
+      parts.push(`24h t\u1EDBi \xEDt m\u01B0a (~${fmt(rainSum24, 1)} mm)`);
+    }
+    if (peakGust24.kmh >= 40) {
+      parts.push(`l\u01B0u \xFD gi\xF3 gi\u1EADt \u0111\u1EA1t ${fmt(peakGust24.kmh, 0)} km/h quanh +${peakGust24.lead}h`);
+    } else if (peakCape24.val >= 1e3) {
+      parts.push(`CAPE \u0111\u1EC9nh 24h ${fmt(peakCape24.val, 0)} J/kg (c\xF3 \u0111\u1ED1i l\u01B0u d\xF4ng)`);
+    }
+    const briefWarn = !!(frontNow || upcomingFront || rainSum24 >= 25 || peakGust24.kmh >= 45 || E.finite(dp3h) && dp3h <= -2.5 || peakCape24.val >= 1200);
+    return {
+      loc: { name: loc.name, lat: loc.lat, lon: loc.lon },
+      fetchedAt: ds.fetchedAt,
+      isSeed: !!ds.isSeed,
+      timezone: ds.timezone,
+      nowIso: times[nowIdx],
+      t850Base,
+      thickBase,
+      frontNow,
+      upcomingFront,
+      dp3h,
+      dpNext6h,
+      rainSum24,
+      rainSum72,
+      peakRain24,
+      nextRainLead,
+      peakGust24,
+      peakCape24,
+      brief: parts.join(" \xB7 ") + ".",
+      briefWarn,
+      steps,
+      hourlySeries: {
+        times,
+        t850: t850Arr,
+        t2m: t2mArr,
+        rain: rainArr,
+        wSpd10: wSpd10Arr,
+        wDir10: wDir10Arr,
+        pres: presArr
+      }
+    };
+  }
+  function getActiveMapStep(analysis) {
+    if (!analysis?.steps?.length) return null;
+    return analysis.steps.find((s) => s.lead === mapAnalysisState.selectedLead) || analysis.steps[0];
+  }
+  function renderLiveMapHud() {
+    const hud = $("liveMapHud");
+    const body = $("liveMapHudBody");
+    const modeLabel = $("lmhModeLabel");
+    if (!hud || !body) return;
+    hud.classList.toggle("collapsed", !!mapAnalysisState.hudCollapsed);
+    const toggleBtn = $("liveMapHudToggle");
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", mapAnalysisState.hudCollapsed ? "false" : "true");
+      toggleBtn.textContent = mapAnalysisState.hudCollapsed ? "M\u1EDF th\xF4ng s\u1ED1 \u25BE" : "Thu g\u1ECDn \u25B4";
+    }
+    const dot = hud.querySelector(".lmh-dot");
+    const an = mapAnalysisState.analysis;
+    const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
+    if (!an) {
+      if (modeLabel) modeLabel.textContent = "TH\u1EDCI GIAN TH\u1EF0C";
+      if (dot) dot.classList.remove("lmh-dot-fc");
+      body.innerHTML = `<div class="lmh-loc">\u{1F4CD} ${esc(loc.name)}</div><div class="lmh-layer-note">\u0110ang \u0111\u1ED3ng b\u1ED9 d\u1EEF li\u1EC7u th\u1EDDi gian th\u1EF1c\u2026</div>`;
+      return;
+    }
+    const step = getActiveMapStep(an);
+    const isNow = !step || step.lead === 0;
+    if (modeLabel) modeLabel.textContent = isNow ? "TH\u1EDCI GIAN TH\u1EF0C" : `D\u1EF0 B\xC1O +${step.lead}H \xB7 ${step.timeShort}`;
+    if (dot) dot.classList.toggle("lmh-dot-fc", !isNow);
+    const key = `${liveMapState.overlay}/${liveMapState.level}`;
+    let titleLayer = "Kh\u1ED1i kh\xED 850 hPa";
+    let mainHtml = "\u2014";
+    let noteHtml = "";
+    if (key === "temp/850h") {
+      titleLayer = "Kh\u1ED1i kh\xED 850 hPa";
+      const dTxt = step.airMass && E.finite(step.airMass.dT) ? ` (${step.airMass.dT >= 0 ? "+" : ""}${fmt(step.airMass.dT, 1)}\xB0 so n\u1EC1n 72h)` : "";
+      mainHtml = `${E.finite(step.t850) ? fmt(step.t850, 1) + " \xB0C" : "\u2014"} \xB7 ${esc(step.airMass?.tag || "\u2014")}`;
+      noteHtml = `850 hPa${dTxt} \xB7 Gi\xF3 d\u1EABn ${E.finite(step.wSpd850) ? fmt(step.wSpd850, 0) + " km/h " + compass(step.wDir850) : "\u2014"}`;
+    } else if (key === "wind/850h") {
+      titleLayer = "Gi\xF3 t\u1EA7ng d\u1EABn 850 hPa";
+      mainHtml = `${E.finite(step.wSpd850) ? fmt(step.wSpd850, 0) + " km/h" : "\u2014"} ${windArrowHtml(step.wDir850)} ${compass(step.wDir850)}`;
+      noteHtml = `Kh\u1ED1i kh\xED ${esc(step.airMass?.tag || "\u2014")} (${E.finite(step.t850) ? fmt(step.t850, 1) + "\xB0C" : "\u2014"})`;
+    } else if (key === "wind/surface") {
+      titleLayer = "Gi\xF3 b\u1EC1 m\u1EB7t 10 m";
+      const bf = beaufortInfo(step.wSpd10);
+      mainHtml = `${E.finite(step.wSpd10) ? fmt(step.wSpd10, 0) + " km/h" : "\u2014"} ${windArrowHtml(step.wDir10)} ${compass(step.wDir10)}`;
+      noteHtml = `${bf.label} \xB7 Gi\u1EADt ${E.finite(step.wGust10) ? fmt(step.wGust10, 0) + " km/h" : "\u2014"}`;
+    } else if (key === "rain/surface" || key === "radar/surface") {
+      titleLayer = key === "radar/surface" ? "M\u01B0a & Radar" : "M\u01B0a & D\xF4ng";
+      mainHtml = `${E.finite(step.rain) ? fmt(step.rain, 1) + " mm/h" : "\u2014"} \xB7 XS ${E.finite(step.prob) ? Math.round(step.prob) + "%" : "\u2014"}`;
+      noteHtml = isNow ? `24h t\u1EDBi ~${fmt(an.rainSum24, 1)} mm \xB7 \u0110\u1EC9nh ${formatMapIsoShort(an.peakRain24.iso)} (${fmt(an.peakRain24.mm, 1)} mm/h)` : `T\xEDch l\u0169y 0\u2192+${step.lead}h: ~${fmt(step.cumRain, 1)} mm \xB7 CAPE ${E.finite(step.cape) ? Math.round(step.cape) : "\u2014"} J/kg`;
+    } else if (key === "pressure/surface") {
+      titleLayer = "\xC1p su\u1EA5t m\u1EF1c bi\u1EC3n (MSL)";
+      const trendTxt = isNow && E.finite(an.dp3h) ? `${an.dp3h >= 0 ? "+" : ""}${fmt(an.dp3h, 1)} hPa / 3h` : E.finite(step.dPres) ? `${step.dPres >= 0 ? "+" : ""}${fmt(step.dPres, 1)} hPa so 0h` : "\u2014";
+      mainHtml = `${E.finite(step.pres) ? fmt(step.pres, 1) + " hPa" : "\u2014"} (${trendTxt})`;
+      noteHtml = `M\xE2y ${E.finite(step.cloud) ? Math.round(step.cloud) + "%" : "\u2014"} \xB7 CAPE ${E.finite(step.cape) ? Math.round(step.cape) : "\u2014"} J/kg`;
+    } else if (key === "temp/surface") {
+      titleLayer = "Nhi\u1EC7t \u0111\u1ED9 2 m";
+      const d2 = !isNow && E.finite(step.dT2m) ? ` (${step.dT2m >= 0 ? "+" : ""}${fmt(step.dT2m, 1)}\xB0 so 0h)` : "";
+      mainHtml = `${E.finite(step.t2m) ? fmt(step.t2m, 1) + " \xB0C" : "\u2014"}${d2}`;
+      noteHtml = `${weatherFamily(step.code)} ${condition(step.code)}`;
+    } else {
+      titleLayer = "\u0110\u1ED9 ph\u1EE7 m\xE2y";
+      mainHtml = `${E.finite(step.cloud) ? Math.round(step.cloud) + " %" : "\u2014"} m\xE2y`;
+      noteHtml = `${weatherFamily(step.code)} ${condition(step.code)} \xB7 XS m\u01B0a ${E.finite(step.prob) ? Math.round(step.prob) + "%" : "\u2014"}`;
+    }
+    body.innerHTML = `<div class="lmh-loc">\u{1F4CD} ${esc(an.loc.name)} \xB7 ${esc(titleLayer)} (${esc(liveMapState.product.toUpperCase())})</div><div class="lmh-main-val">${mainHtml}</div><div class="lmh-layer-note">${noteHtml}</div><div class="lmh-sub-grid"><span>\u{1F321}\uFE0F 2m: ${E.finite(step.t2m) ? fmt(step.t2m, 1) + "\xB0C" : "\u2014"}</span><span>\u{1F4A8} Gi\xF3: ${E.finite(step.wSpd10) ? fmt(step.wSpd10, 0) + " km/h" : "\u2014"}</span><span>\u{1F327}\uFE0F M\u01B0a: ${E.finite(step.rain) ? fmt(step.rain, 1) + " mm" : "\u2014"}</span><span>\u{1F9ED} ${E.finite(step.pres) ? fmt(step.pres, 0) + " hPa" : "\u2014"}</span></div>`;
+  }
+  function renderMapAnalysis() {
+    const meta = $("mapAnalysisMeta");
+    const briefEl = $("mapAnalysisBrief");
+    const rtGrid = $("mapRealtimeGrid");
+    const timeline = $("mapForecastTimeline");
+    const detailEl = $("mapStepDetail");
+    const an = mapAnalysisState.analysis;
+    if (!an) {
+      renderLiveMapHud();
+      return;
+    }
+    if (meta) {
+      const tStr = new Date(an.fetchedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      const srcTag = an.isSeed ? "\u0110\u1ED3ng b\u1ED9 t\u1EEB n\u1EC1n d\u1EF1 b\xE1o" : "Th\u1EDDi gian th\u1EF1c Open-Meteo + 850 hPa";
+      meta.textContent = `${an.loc.name} \xB7 c\u1EADp nh\u1EADt ${tStr} (${srcTag})`;
+    }
+    if (briefEl) {
+      briefEl.innerHTML = an.brief;
+      briefEl.classList.toggle("warn", !!an.briefWarn);
+    }
+    const nowStep = an.steps[0];
+    const bf = beaufortInfo(nowStep.wSpd10);
+    const am = nowStep.airMass;
+    const amBadgeCls = mapAirToneToBadge(am?.tone);
+    const dpTxt = E.finite(an.dp3h) ? `${an.dp3h >= 0 ? "+" : ""}${fmt(an.dp3h, 1)} hPa/3h` : E.finite(an.dpNext6h) ? `6h t\u1EDBi: ${an.dpNext6h >= 0 ? "+" : ""}${fmt(an.dpNext6h, 1)} hPa` : "\u1ED4n \u0111\u1ECBnh";
+    const dpTone = E.finite(an.dp3h) && an.dp3h <= -2 || E.finite(an.dpNext6h) && an.dpNext6h <= -2.5 ? "warn" : "info";
+    let frontHtml = "Ch\u01B0a ghi nh\u1EADn m\u1EB7t front 12h qua.";
+    if (an.frontNow) {
+      frontHtml = `\u26A1 <strong>${esc(an.frontNow.kind)}</strong> v\u1EEBa qua (xoay ${fmt(an.frontNow.windShift, 0)}\xB0, \u0394T ${fmt(an.frontNow.dT, 1)}\xB0C)`;
+    } else if (an.upcomingFront) {
+      frontHtml = `\u23F3 <strong>${esc(an.upcomingFront.kind)}</strong> quanh <strong>+${an.upcomingFront.leadH}h</strong> (\u0394T850 ${an.upcomingFront.dT > 0 ? "+" : ""}${an.upcomingFront.dT}\xB0C)`;
+    }
+    let radarLiveHtml = "Chuy\u1EC3n sang tab <strong>Radar RainViewer</strong> \u0111\u1EC3 xem \u1EA3nh ph\u1EA3n h\u1ED3i m\xE2y m\u01B0a.";
+    if (radarFrames?.frames?.length) {
+      const spanH = ((radarFrames.frames[radarFrames.frames.length - 1].time - radarFrames.frames[0].time) / 3600).toFixed(1);
+      radarLiveHtml = `Radar RainViewer: <strong>${radarFrames.frames.length} khung</strong> (${spanH}h${radarFrames.nowcast ? `, +${radarFrames.nowcast} nowcast` : ""})`;
+    }
+    if (rtGrid) {
+      const capeNow = nowStep.cape;
+      const capeBadge = an.peakCape24.val >= 1500 ? ["warn", "\u0110\u1ED1i l\u01B0u m\u1EA1nh"] : an.peakCape24.val >= 600 ? ["cool", "Trung b\xECnh"] : ["mild", "\u1ED4n \u0111\u1ECBnh"];
+      const rainBadge = an.rainSum24 >= 25 ? ["warn", "M\u01B0a to 24h"] : an.rainSum24 >= 2 ? ["cool", "C\xF3 m\u01B0a"] : ["mild", "\xCDt m\u01B0a"];
+      const windBadge = nowStep.wGust10 >= 45 || nowStep.wSpd10 >= 35 ? ["warn", bf.label] : ["info", bf.label];
+      rtGrid.innerHTML = `<div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Kh\u1ED1i kh\xED 850 hPa</span><span class="map-badge ${amBadgeCls}">${esc(am?.tag || "\u2014")}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.t850) ? fmt(nowStep.t850, 1) + " \xB0C" : "\u2014"}</div>
+        <div class="map-rt-sub">${am && E.finite(am.dT) ? `L\u1EC7ch <strong>${am.dT >= 0 ? "+" : ""}${fmt(am.dT, 1)}\xB0C</strong> so n\u1EC1n 72h \xB7 ` : ""}\u0110\u1ED9 d\xE0y 500\u2013850: <strong>${E.finite(nowStep.thick) ? fmt(nowStep.thick / 100, 1) + " dam" : "\u2014"}</strong></div>
+        <div class="map-rt-sub">${frontHtml}</div>
+      </div><div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">Gi\xF3 10 m &amp; T\u1EA7ng d\u1EABn</span><span class="map-badge ${windBadge[0]}">${esc(windBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.wSpd10) ? fmt(nowStep.wSpd10, 0) + " km/h" : "\u2014"} ${windArrowHtml(nowStep.wDir10)}</div>
+        <div class="map-rt-sub">H\u01B0\u1EDBng 10 m: <strong>${compass(nowStep.wDir10)}</strong> \xB7 Gi\u1EADt: <strong>${E.finite(nowStep.wGust10) ? fmt(nowStep.wGust10, 0) + " km/h" : "\u2014"}</strong> (\u0111\u1EC9nh 24h: ${fmt(an.peakGust24.kmh, 0)})</div>
+        <div class="map-rt-sub">Gi\xF3 d\u1EABn 850 hPa: <strong>${E.finite(nowStep.wSpd850) ? fmt(nowStep.wSpd850, 0) + " km/h" : "\u2014"}</strong> t\u1EEB ${compass(nowStep.wDir850)}</div>
+      </div><div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">M\u01B0a &amp; Radar th\u1EF1c t\u1EBF</span><span class="map-badge ${rainBadge[0]}">${esc(rainBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.rain) ? fmt(nowStep.rain, 1) + " mm/h" : "\u2014"}</div>
+        <div class="map-rt-sub">${weatherFamily(nowStep.code)} ${esc(condition(nowStep.code))} \xB7 XS hi\u1EC7n t\u1EA1i ${E.finite(nowStep.prob) ? Math.round(nowStep.prob) + "%" : "\u2014"}</div>
+        <div class="map-rt-sub">T\u1ED5ng 24h: <strong>${fmt(an.rainSum24, 1)} mm</strong> (72h: ${fmt(an.rainSum72, 1)} mm) \xB7 ${radarLiveHtml}</div>
+      </div><div class="map-rt-card">
+        <div class="map-rt-top"><span class="map-rt-label">\xC1p su\u1EA5t &amp; \u0110\u1ED1i l\u01B0u</span><span class="map-badge ${capeBadge[0]}">${esc(capeBadge[1])}</span></div>
+        <div class="map-rt-val">${E.finite(nowStep.pres) ? fmt(nowStep.pres, 1) + " hPa" : "\u2014"}</div>
+        <div class="map-rt-sub">Bi\u1EBFn thi\xEAn: <span class="map-badge ${dpTone}">${esc(dpTxt)}</span> \xB7 M\xE2y: <strong>${E.finite(nowStep.cloud) ? Math.round(nowStep.cloud) + "%" : "\u2014"}</strong></div>
+        <div class="map-rt-sub">CAPE hi\u1EC7n t\u1EA1i: <strong>${E.finite(capeNow) ? Math.round(capeNow) : "\u2014"} J/kg</strong> (\u0111\u1EC9nh 24h: ${an.peakCape24.val >= 0 ? Math.round(an.peakCape24.val) + " J/kg" : "\u2014"})</div>
+      </div>`;
+    }
+    const sel = getActiveMapStep(an);
+    if (detailEl && sel) {
+      const dt850 = E.finite(sel.dT850) ? ` (${sel.dT850 >= 0 ? "+" : ""}${fmt(sel.dT850, 1)}\xB0 so 0h)` : "";
+      const dt2m = E.finite(sel.dT2m) ? ` (${sel.dT2m >= 0 ? "+" : ""}${fmt(sel.dT2m, 1)}\xB0 so 0h)` : "";
+      detailEl.textContent = sel.lead === 0 ? `\u0110ang xem: Th\u1EDDi gian th\u1EF1c (${sel.timeShort}) \xB7 ${sel.airMass?.tag || "\u2014"} \xB7 2m ${fmt(sel.t2m, 1)}\xB0C` : `\u0110ang xem: ${sel.label} (${sel.timeShort}) \xB7 850 hPa ${fmt(sel.t850, 1)}\xB0C${dt850} \xB7 2m ${fmt(sel.t2m, 1)}\xB0C${dt2m} \xB7 M\u01B0a l\u0169y k\u1EBF ~${fmt(sel.cumRain, 1)} mm`;
+    }
+    if (timeline) {
+      timeline.innerHTML = an.steps.map((s) => {
+        const active = s.lead === (sel?.lead ?? 0);
+        const tone = mapAirToneToBadge(s.airMass?.tone);
+        const dt850Str = s.lead > 0 && E.finite(s.dT850) ? ` (${s.dT850 >= 0 ? "+" : ""}${fmt(s.dT850, 1)}\xB0)` : "";
+        return `<button type="button" role="tab" aria-selected="${active ? "true" : "false"}" class="map-fc-card${active ? " active" : ""}" data-map-lead="${s.lead}"><div class="map-fc-lead"><span>${esc(s.label)}</span><span class="map-badge ${tone}">${esc(s.airMass?.tag || "\u2014")}</span></div><div class="map-fc-time">${esc(s.timeShort)}</div><div class="map-fc-t850">850hPa: ${E.finite(s.t850) ? fmt(s.t850, 1) + "\xB0" : "\u2014"}${esc(dt850Str)}</div><div class="map-fc-row"><span>${weatherFamily(s.code)} ${E.finite(s.t2m) ? fmt(s.t2m, 1) + "\xB0" : "\u2014"}</span><span>\u{1F4A8} ${E.finite(s.wSpd10) ? fmt(s.wSpd10, 0) : "\u2014"}</span></div><div class="map-fc-row"><span>\u{1F327}\uFE0F ${E.finite(s.rain) ? fmt(s.rain, 1) + "mm" : "\u2014"}</span><span>${E.finite(s.prob) ? Math.round(s.prob) + "%" : "\u2014"}</span></div></button>`;
+      }).join("");
+      timeline.querySelectorAll("[data-map-lead]").forEach((btn) => {
+        btn.onclick = () => selectMapForecastLead(+btn.dataset.mapLead);
+      });
+    }
+    renderLiveMapHud();
+    if (anim.on && anim.grid) animUpdateHud();
+  }
+  function selectMapForecastLead(lead) {
+    const an = mapAnalysisState.analysis;
+    if (!an) return;
+    mapAnalysisState.selectedLead = lead;
+    renderMapAnalysis();
+    if (liveMapState.source === "local" && anim.on && anim.grid?.hours?.length) {
+      const step = getActiveMapStep(an);
+      if (step?.iso) {
+        const targetMs = (/* @__PURE__ */ new Date(step.iso + "Z")).getTime();
+        let bestIdx = -1, bestGap = Infinity;
+        for (let i = 0; i < anim.grid.hours.length; i++) {
+          const gap = Math.abs((/* @__PURE__ */ new Date(anim.grid.hours[i] + "Z")).getTime() - targetMs);
+          if (gap < bestGap) {
+            bestGap = gap;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= 0 && bestGap <= 6 * 3600 * 1e3) {
+          if (anim.playing) animPlay(false);
+          anim.hour = bestIdx;
+          anim.dirty = true;
+          animUpdateTimeLabel();
+          animUpdateHud();
+        }
+      }
+    }
+  }
+  async function ensureMapAnalysisLoaded(force = false) {
+    const loc = disasterLoc || { name: place.name, lat: place.lat, lon: place.lon };
+    const key = mapLocKey(loc);
+    if (key !== mapAnalysisState.locKey) {
+      mapAnalysisState.locKey = key;
+      mapAnalysisState.selectedLead = 0;
+    }
+    const token = ++mapAnalysisState.token;
+    if (!force) {
+      const seed = buildLocalSeedDataset(loc);
+      const cached = mapAnalysisState.cache.get(key);
+      if (cached && !cached.isSeed && Date.now() - cached.fetchedAt < MAP_ANALYSIS_CACHE_TTL_MS) {
+        mapAnalysisState.analysis = analyzeMapDataset(cached, loc);
+        renderMapAnalysis();
+        return;
+      }
+      if (seed) {
+        mapAnalysisState.analysis = analyzeMapDataset(seed, loc);
+        renderMapAnalysis();
+      }
+    }
+    const meta = $("mapAnalysisMeta");
+    if (meta && (!mapAnalysisState.analysis || force)) {
+      meta.textContent = `\u0110ang t\u1EA3i ph\xE2n t\xEDch th\u1EF1c t\u1EBF cho ${loc.name}\u2026`;
+    }
+    try {
+      const ds = await fetchMapAnalysisDataset(loc, force);
+      if (token !== mapAnalysisState.token) return;
+      mapAnalysisState.analysis = analyzeMapDataset(ds, loc);
+      renderMapAnalysis();
+    } catch (e) {
+      if (token !== mapAnalysisState.token) return;
+      if (!mapAnalysisState.analysis) {
+        const brief = $("mapAnalysisBrief");
+        if (brief) brief.textContent = `Ch\u01B0a t\u1EA3i \u0111\u01B0\u1EE3c d\u1EEF li\u1EC7u ph\xE2n t\xEDch b\u1EA3n \u0111\u1ED3 cho ${loc.name}: ${e.message}.`;
+        if (meta) meta.textContent = "L\u1ED7i t\u1EA3i d\u1EEF li\u1EC7u";
+      }
+    }
   }
   function drawDisasterPin() {
     if (!radarMap || !disasterLoc) return;
@@ -5836,6 +6509,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       const spanH = ((latest.time - frames[0].time) / 3600).toFixed(1);
       $("radarMsg").textContent = "Radar hi\u1EC7n t\u1EA1i \xB7 khung " + new Date(latest.time * 1e3).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) + " (ICT) \xB7 " + frames.length + " khung trong " + spanH + " gi\u1EDD" + (radarFrames.nowcast ? " (g\u1ED3m " + radarFrames.nowcast + " khung d\u1EF1 b\xE1o nowcast)" : " (kh\xF4ng c\xF3 khung d\u1EF1 b\xE1o)") + ".";
       initRadarControls();
+      if (mapAnalysisState.analysis) renderMapAnalysis();
       const al = $("airLegend");
       if (al) al.innerHTML = airGrid ? airMassLegendHtml() : "";
       const tg = $("airGridToggle");
@@ -6873,8 +7547,22 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       minute: "2-digit"
     });
     const first = s[0][0], mid = s[Math.floor(s.length / 2)][0], last = s[s.length - 1][0];
+    let telemetryLine = "";
+    const an = mapAnalysisState.analysis;
+    const targetIso = String(anim.grid.hours[anim.hour] || "").slice(0, 13);
+    if (an?.hourlySeries?.times?.length && targetIso) {
+      const idx = an.hourlySeries.times.findIndex((t) => String(t).slice(0, 13) === targetIso);
+      if (idx >= 0) {
+        const t85 = an.hourlySeries.t850[idx];
+        const t2m = an.hourlySeries.t2m[idx];
+        const wsp = an.hourlySeries.wSpd10[idx];
+        const rn = an.hourlySeries.rain[idx];
+        const pr = an.hourlySeries.pres[idx];
+        telemetryLine = `<div class="anim-hud-telemetry">\u{1F4CD} ${esc(an.loc.name)}: 850hPa ${E.finite(t85) ? fmt(t85, 1) + "\xB0C" : "\u2014"} \xB7 2m ${E.finite(t2m) ? fmt(t2m, 1) + "\xB0C" : "\u2014"} \xB7 Gi\xF3 ${E.finite(wsp) ? fmt(wsp, 0) + " km/h" : "\u2014"} \xB7 M\u01B0a ${E.finite(rn) ? fmt(rn, 1) + " mm" : "\u2014"}${E.finite(pr) ? " \xB7 " + fmt(pr, 0) + " hPa" : ""}</div>`;
+      }
+    }
     hud.hidden = false;
-    hud.innerHTML = `<div class="anim-hud-head"><span>${esc(spec.label)} (${esc(spec.unit)})</span><span class="anim-hud-time">${esc(timeTxt)}</span></div><div class="anim-hud-bar" style="background:linear-gradient(90deg,${bar})"></div><div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>`;
+    hud.innerHTML = `<div class="anim-hud-head"><span>${esc(spec.label)} (${esc(spec.unit)})</span><span class="anim-hud-time">${esc(timeTxt)}</span></div><div class="anim-hud-bar" style="background:linear-gradient(90deg,${bar})"></div><div class="anim-hud-labels"><span>${first}</span><span>${mid}</span><span>${last} ${esc(spec.unit)}</span></div>` + telemetryLine;
   }
   function animTick(now) {
     if (!anim.on || !anim.grid) return;
@@ -7268,6 +7956,19 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         updateLiveWindyMap();
       };
     }
+    const hudBtn = $("liveMapHudToggle");
+    if (hudBtn) {
+      hudBtn.onclick = () => {
+        mapAnalysisState.hudCollapsed = !mapAnalysisState.hudCollapsed;
+        renderLiveMapHud();
+      };
+    }
+    const marBtn = $("mapAnalysisRefresh");
+    if (marBtn) {
+      marBtn.onclick = () => {
+        void ensureMapAnalysisLoaded(true);
+      };
+    }
     updateLiveWindyMap();
     $("disasterRefreshRadar").onclick = () => {
       radarStop(false);
@@ -7410,6 +8111,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
       liveMapState.level = "850h";
     }
     await setMapSource("windy");
+    void ensureMapAnalysisLoaded(false);
     if (!$("tcMeta").textContent.match(/\d/)) loadTropicalCyclones();
     $("liveMapWrap")?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
@@ -7432,6 +8134,7 @@ Hi\u1EC7u ch\u1EC9nh: ${fmt(c.median, dg)} (10\u201390%: ${fmt(c.p10, dg)} \u201
         const viewId = b.dataset.view;
         switchToTab(viewId);
         if (viewId === "disaster") {
+          void ensureMapAnalysisLoaded(false);
           if (liveMapState.source === "local") {
             await initRadar();
             setTimeout(() => {
